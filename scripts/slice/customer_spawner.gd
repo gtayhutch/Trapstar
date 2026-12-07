@@ -22,6 +22,13 @@ const BODY_COLORS: Array[Color] = [
 ]
 
 var current: Customer
+## When false no new customers come (the tutorial holds them back until it
+## reaches the selling step). Turning it back on starts the first_delay timer.
+var active := true:
+	set(value):
+		active = value
+		if active and current == null and _timer and _timer.is_stopped():
+			_timer.start(first_delay)
 var _timer: Timer
 
 
@@ -34,7 +41,7 @@ func _ready() -> void:
 
 
 func spawn_customer() -> void:
-	if current != null or wanted_items.is_empty():
+	if not active or current != null or wanted_items.is_empty():
 		return
 	var item_id: StringName = wanted_items.pick_random()
 	var qty := randi_range(min_qty, max_qty)

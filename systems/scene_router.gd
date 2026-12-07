@@ -8,6 +8,7 @@ signal scene_changing(path: String, fade_time: float)
 
 const SPLASH_SCENE := "res://scenes/boot/splash.tscn"
 const MENU_SCENE := "res://ui/main_menu/main_menu.tscn"
+const CHARACTER_SCENE := "res://ui/character_creation/character_creation.tscn"
 ## First existing path wins. Put the real gameplay scene first.
 const GAME_SCENES: Array[String] = [
 	"res://scenes/slice/slice.tscn",
@@ -39,7 +40,7 @@ func _ready() -> void:
 ## editor (F6) still works because only the splash and menu pause the clock.
 func _sync_clock_with_scene() -> void:
 	var scene := get_tree().current_scene
-	if scene and scene.scene_file_path in [SPLASH_SCENE, MENU_SCENE]:
+	if scene and scene.scene_file_path in [SPLASH_SCENE, MENU_SCENE, CHARACTER_SCENE]:
 		GameClock.paused = true
 
 
@@ -58,9 +59,17 @@ func go_to_menu() -> void:
 	_change(MENU_SCENE, false)
 
 
-## Resets every system and starts a new game in the given save slot.
+## Resets every system for a new game in the given save slot and opens
+## Character Creation. Nothing is written to the slot until the character is made.
 func start_new_game(slot: int) -> void:
 	SaveManager.new_game(slot)
+	_change(CHARACTER_SCENE, false)
+
+
+## Called by Character Creation once the player confirms: saves the fresh game
+## to its slot and drops the player into the world.
+func enter_new_game() -> void:
+	SaveManager.save_game(SaveManager.current_slot)
 	_change(game_scene(), true)
 
 

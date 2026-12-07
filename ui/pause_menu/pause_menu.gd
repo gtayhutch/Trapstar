@@ -75,7 +75,7 @@ func can_open() -> bool:
 	var scene := get_tree().current_scene
 	if scene == null or SceneRouter.is_busy():
 		return false
-	return not scene.scene_file_path in [SceneRouter.SPLASH_SCENE, SceneRouter.MENU_SCENE]
+	return not scene.scene_file_path in [SceneRouter.SPLASH_SCENE, SceneRouter.MENU_SCENE, SceneRouter.CHARACTER_SCENE]
 
 
 func open() -> void:

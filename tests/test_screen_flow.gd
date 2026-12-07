@@ -1,5 +1,5 @@
 extends SceneTree
-## Headless test for splash -> menu -> new game / load game.
+## Headless test for splash -> menu -> character creation -> game, and load game.
 ## Run: godot --headless --path . -s res://tests/test_screen_flow.gd
 
 var _failures := 0
@@ -33,10 +33,17 @@ func _initialize() -> void:
 	check(menu.get_node("%SlotList").get_child_count() == saves.SLOT_COUNT, "one row per slot")
 	await process_frame
 	menu.get_node("%SlotList").get_slot_button(1).pressed.emit()
+	await _wait_for_scene(router.CHARACTER_SCENE, 5.0)
+	check(current_scene.scene_file_path == router.CHARACTER_SCENE, "new game opens character creation")
+	check(clock.paused, "clock paused in character creation")
+	check(not saves.has_save(1), "nothing saved before the character is made")
+	current_scene.set_tutorial_enabled(false)
+	current_scene.confirm()
 	await _wait_for_scene(router.game_scene(), 5.0)
 	check(current_scene.scene_file_path == router.game_scene(), "new game opens game scene")
 	check(not clock.paused, "clock runs in game")
 	check(saves.current_slot == 1, "new game uses chosen slot")
+	check(saves.has_save(1), "new game saved once the character is made")
 
 	econ.add_cash(1234)
 	saves.save_game()
@@ -48,6 +55,7 @@ func _initialize() -> void:
 	check(menu.latest_slot() == 1, "latest slot detected")
 	var row_text: String = menu.get_node("%SlotList").slot_text(1, saves.get_slot_info(1))
 	check(row_text.contains("$1,734"), "slot row shows cash: " + row_text)
+	check(row_text.contains(root.get_node("PlayerProfile").display_name), "slot row shows the name: " + row_text)
 
 	saves.new_game(0)  # scramble state, then continue should restore it
 	menu.get_node("%ContinueButton").pressed.emit()
