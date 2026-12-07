@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="ClockConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://data/clock_config.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+real_seconds_per_game_minute = 1.0
+wake_hour = 7
+day_rollover_hour = 4
+night_start_hour = 21
+night_end_hour = 6
