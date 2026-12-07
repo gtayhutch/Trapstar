@@ -1,0 +1,11 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/kenney/retro-urban-kit/Textures/dirt.png" id="1_tm6u5"]
+
+[resource]
+albedo_color = Color(0.8, 0.78, 0.74, 1)
+albedo_texture = ExtResource("1_tm6u5")
+uv1_scale = Vector3(0.25, 0.25, 0.25)
+uv1_triplanar = true
+uv1_world_triplanar = true
+texture_filter = 2

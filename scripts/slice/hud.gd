@@ -3,11 +3,16 @@ extends CanvasLayer
 ## On-screen info for the slice: cash, clock, carried items, interaction prompt, toasts.
 
 const TOAST_SECONDS := 3.0
+const CROSSHAIR := preload("res://assets/kenney/ui/crosshair_dot.png")
+const KEY_ICON := preload("res://assets/kenney/ui/key_e.png")
+const KEY_TAG := "[E] "
 
 var _cash: Label
 var _clock: Label
 var _items: Label
 var _prompt: Label
+var _prompt_row: HBoxContainer
+var _prompt_icon: TextureRect
 var _toasts: VBoxContainer
 
 
@@ -36,8 +41,10 @@ func show_toast(text: String) -> void:
 
 
 func _on_prompt_changed(text: String) -> void:
-	_prompt.text = text
-	_prompt.visible = text != ""
+	var has_key := text.begins_with(KEY_TAG)
+	_prompt_icon.visible = has_key
+	_prompt.text = text.substr(KEY_TAG.length()) if has_key else text
+	_prompt_row.visible = text != ""
 
 
 func _refresh_cash() -> void:
@@ -103,22 +110,38 @@ func _build() -> void:
 	_clock.offset_top = 18
 	root.add_child(_clock)
 
-	var crosshair := ColorRect.new()
-	crosshair.color = Color(1, 1, 1, 0.8)
-	crosshair.size = Vector2(6, 6)
+	var crosshair := TextureRect.new()
+	crosshair.texture = CROSSHAIR
+	crosshair.modulate = Color(1, 1, 1, 0.85)
+	crosshair.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	crosshair.size = Vector2(32, 32)
 	crosshair.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_KEEP_SIZE)
 	crosshair.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(crosshair)
 
+	_prompt_row = HBoxContainer.new()
+	_prompt_row.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_prompt_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_prompt_row.offset_left = -600
+	_prompt_row.offset_right = 600
+	_prompt_row.offset_top = -226
+	_prompt_row.offset_bottom = -178
+	_prompt_row.add_theme_constant_override("separation", 10)
+	_prompt_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_prompt_row.visible = false
+	root.add_child(_prompt_row)
+
+	_prompt_icon = TextureRect.new()
+	_prompt_icon.texture = KEY_ICON
+	_prompt_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_prompt_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_prompt_icon.custom_minimum_size = Vector2(44, 44)
+	_prompt_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_prompt_row.add_child(_prompt_icon)
+
 	_prompt = _make_label(26)
-	_prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_prompt.offset_left = -600
-	_prompt.offset_right = 600
-	_prompt.offset_top = -220
-	_prompt.offset_bottom = -180
-	_prompt.visible = false
-	root.add_child(_prompt)
+	_prompt.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_prompt_row.add_child(_prompt)
 
 	_toasts = VBoxContainer.new()
 	_toasts.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)

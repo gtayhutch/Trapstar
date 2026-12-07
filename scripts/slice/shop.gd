@@ -35,12 +35,15 @@ func price_of(item_id: StringName) -> int:
 func buy(item_id: StringName, qty := 1) -> String:
 	var total := price_of(item_id) * qty
 	if not Economy.can_afford(total):
+		Sfx.play_ui(self, Sfx.ERROR)
 		return "Not enough cash for %s." % SliceUtil.item_name(item_id)
 	var leftover := Inventory.add_item(item_id, qty)
 	var added := qty - leftover
 	if added <= 0:
+		Sfx.play_ui(self, Sfx.ERROR)
 		return "Your pockets are full."
 	Economy.spend_cash(price_of(item_id) * added, "shop:%s" % item_id)
+	Sfx.play_ui(self, Sfx.BUY)
 	return "Bought %dx %s for %s." % [added, SliceUtil.item_name(item_id), SliceUtil.money(price_of(item_id) * added)]
 
 
