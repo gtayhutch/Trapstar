@@ -1,8 +1,7 @@
 class_name Customer
 extends Node3D
 ## An NPC who walks to a meeting spot, asks for a product, pays, and leaves.
-## Built in code so the spawner needs no extra scene: a low poly capsule body,
-## a head, a collider for the interaction ray, and a Label3D speech bubble.
+## Built in code so the spawner needs no extra scene: an animated low poly person, a collider for the interaction ray, and a Label3D speech bubble.
 
 signal finished(customer: Customer)
 
@@ -20,6 +19,7 @@ var state := State.ARRIVING
 var _said := ""
 var _label: Label3D
 var _tween: Tween
+var _model: StreetCharacter
 
 
 func setup(item_id: StringName, qty: int, price: int, body_color: Color) -> void:
@@ -36,6 +36,8 @@ func walk_to(target: Vector3, then_state: State) -> void:
 	if global_position.distance_to(flat_target) > 0.01:
 		look_at(flat_target, Vector3.UP)
 	var duration := global_position.distance_to(flat_target) / WALK_SPEED
+	if _model:
+		_model.play(&"walk")
 	_tween = create_tween()
 	_tween.tween_property(self, "global_position", flat_target, duration)
 	_tween.tween_callback(func() -> void: _arrived(then_state))
@@ -43,6 +45,8 @@ func walk_to(target: Vector3, then_state: State) -> void:
 
 func _arrived(then_state: State) -> void:
 	state = then_state
+	if _model:
+		_model.play(&"idle")
 	if state == State.WAITING:
 		var player := get_tree().get_first_node_in_group("player") as Node3D
 		if player:
@@ -91,11 +95,13 @@ func interact(_player: Node) -> void:
 		return
 	if not Inventory.has(wanted_id, wanted_qty):
 		SliceUtil.toast(get_tree(), "You don't have %dx %s." % [wanted_qty, SliceUtil.item_name(wanted_id)])
+		Sfx.play_ui(self, Sfx.ERROR)
 		return
 	if not Inventory.remove_item(wanted_id, wanted_qty):
 		return
 	Economy.add_cash(offer, "sale:%s" % wanted_id)
 	SliceUtil.toast(get_tree(), "Sold %dx %s for %s." % [wanted_qty, SliceUtil.item_name(wanted_id), SliceUtil.money(offer)])
+	Sfx.play_ui(self, Sfx.SELL)
 	_say("Pleasure doing business.")
 	leave()
 
@@ -115,34 +121,11 @@ func _update_label() -> void:
 		_label.text = ""
 
 
-func _build_body(body_color: Color) -> void:
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = body_color
-	mat.roughness = 1.0
-
-	var body := MeshInstance3D.new()
-	var capsule := CapsuleMesh.new()
-	capsule.radius = 0.3
-	capsule.height = 1.4
-	capsule.radial_segments = 8
-	capsule.rings = 2
-	body.mesh = capsule
-	body.material_override = mat
-	body.position.y = 0.7
-	add_child(body)
-
-	var head_mat := StandardMaterial3D.new()
-	head_mat.albedo_color = Color(0.85, 0.68, 0.52)
-	var head := MeshInstance3D.new()
-	var sphere := SphereMesh.new()
-	sphere.radius = 0.2
-	sphere.height = 0.4
-	sphere.radial_segments = 8
-	sphere.rings = 4
-	head.mesh = sphere
-	head.material_override = head_mat
-	head.position.y = 1.6
-	add_child(head)
+func _build_body(_body_color: Color) -> void:
+	_model = StreetCharacter.new()
+	_model.name = "Body"
+	_model.start_animation = &"walk"
+	add_child(_model)
 
 	var hit := StaticBody3D.new()
 	var shape := CollisionShape3D.new()

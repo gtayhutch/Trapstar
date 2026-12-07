@@ -9,6 +9,8 @@ signal prompt_changed(text: String)
 @export var jump_velocity := 4.2
 @export var mouse_sensitivity := 0.0025
 @export var interact_distance := 2.6
+## Metres walked between footstep sounds.
+@export var step_length := 2.0
 
 @onready var head: Node3D = $Head
 @onready var camera: Camera3D = $Head/Camera3D
@@ -20,6 +22,7 @@ var input_locked := false
 
 var _current_target: Node = null
 var _last_prompt := ""
+var _step_travel := 0.0
 
 
 func _ready() -> void:
@@ -77,8 +80,22 @@ func _physics_process(delta: float) -> void:
 	velocity.x = dir.x * speed
 	velocity.z = dir.z * speed
 	move_and_slide()
+	_update_footsteps(delta)
 
 	_update_target()
+
+
+func _update_footsteps(delta: float) -> void:
+	if not is_on_floor():
+		return
+	var horizontal := Vector2(velocity.x, velocity.z).length()
+	if horizontal < 0.5:
+		_step_travel = step_length * 0.6
+		return
+	_step_travel += horizontal * delta
+	if _step_travel >= step_length:
+		_step_travel = 0.0
+		Sfx.play_ui(self, Sfx.FOOTSTEPS.pick_random(), -14.0)
 
 
 func _update_target() -> void:

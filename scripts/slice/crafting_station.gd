@@ -21,6 +21,7 @@ func _process(delta: float) -> void:
 			time_left = 0.0
 			state = State.READY
 			SliceUtil.toast(get_tree(), "%s is done." % station_name)
+			Sfx.play_ui(self, Sfx.DONE)
 	_update_label()
 
 
@@ -48,6 +49,7 @@ func interact(_player: Node) -> void:
 				time_left = recipe.craft_seconds
 			else:
 				SliceUtil.toast(get_tree(), "You need %s." % recipe.describe_inputs())
+				Sfx.play_ui(self, Sfx.ERROR)
 		State.READY:
 			var leftover := Inventory.add_item(recipe.output_id, recipe.output_qty)
 			if leftover >= recipe.output_qty:
