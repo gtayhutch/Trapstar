@@ -12,7 +12,7 @@ the extra models (with any textures they reference) into the matching folder.
 | `city-kit-industrial/` | City Kit (Industrial) 2.0 | Warehouses, chimney and water tower north of the lot (stockyards edge) |
 | `city-kit-commercial/` | City Kit (Commercial) 2.1 | Apartment blocks east and west of the lot |
 | `city-kit-suburban/` | City Kit (Suburban) 2.0 | Houses across the street, trees |
-| `city-kit-roads/` | City Kit (Roads) 2.2 | Street lights, power poles, street sign, cones |
+| `city-kit-roads/` | City Kit (Roads) 2.2 | Street lights (light-square in the slice, light-curved as the map's cobra-head lamps at x12), power poles, street sign, cones |
 | `retro-urban-kit/` | Retro Urban Kit | Dumpsters, pallets, barriers, bench, awning; its textures skin the blockout walls, floors and street (`assets/materials/`) |
 | `car-kit/` | Car Kit | Parked cars |
 | `furniture-kit/` | Furniture Kit | Store shelves and coolers, hideout sofa, table, TV, boxes |
