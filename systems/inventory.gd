@@ -1,0 +1,156 @@
+extends Node
+## Autoload "Inventory". The player's slot-based inventory.
+## Item types come from ItemDB. Stacks are capped by ItemData.max_stack.
+## Tunables live in res://data/config/inventory_config.tres.
+
+signal inventory_changed
+signal item_added(id: StringName, qty: int)
+signal item_removed(id: StringName, qty: int)
+
+const CONFIG_PATH := "res://data/config/inventory_config.tres"
+
+var config: InventoryConfig
+## Each slot is {} when empty, or { "id": StringName, "qty": int }.
+var slots: Array[Dictionary] = []
+
+
+func _ready() -> void:
+	config = load(CONFIG_PATH) as InventoryConfig
+	if config == null:
+		push_warning("Inventory: %s missing, using defaults" % CONFIG_PATH)
+		config = InventoryConfig.new()
+	reset_to_defaults()
+	SaveManager.register("inventory", self)
+
+
+## Adds up to qty of an item. Fills existing stacks first, then empty slots.
+## Returns how many did NOT fit (0 means everything was added).
+func add_item(id: StringName, qty: int = 1) -> int:
+	var item := ItemDB.get_item(id)
+	if item == null:
+		push_error("Inventory: unknown item '%s'" % id)
+		return qty
+	if qty <= 0:
+		return 0
+	var left := qty
+	for slot in slots:
+		if left == 0:
+			break
+		if not slot.is_empty() and slot.id == id and slot.qty < item.max_stack:
+			var n := mini(left, item.max_stack - slot.qty)
+			slot.qty += n
+			left -= n
+	for slot in slots:
+		if left == 0:
+			break
+		if slot.is_empty():
+			var n := mini(left, item.max_stack)
+			slot.id = id
+			slot.qty = n
+			left -= n
+	var added := qty - left
+	if added > 0:
+		item_added.emit(id, added)
+		inventory_changed.emit()
+	return left
+
+
+## How many of an item would fit right now.
+func space_for(id: StringName) -> int:
+	var item := ItemDB.get_item(id)
+	if item == null:
+		return 0
+	var room := 0
+	for slot in slots:
+		if slot.is_empty():
+			room += item.max_stack
+		elif slot.id == id:
+			room += item.max_stack - slot.qty
+	return room
+
+
+## Removes qty of an item only if there is enough. Returns false otherwise.
+func remove_item(id: StringName, qty: int = 1) -> bool:
+	if qty <= 0:
+		return true
+	if count(id) < qty:
+		return false
+	var left := qty
+	# Take from the last stacks first so the first slots stay full.
+	for i in range(slots.size() - 1, -1, -1):
+		var slot := slots[i]
+		if left == 0:
+			break
+		if not slot.is_empty() and slot.id == id:
+			var n := mini(left, slot.qty)
+			slot.qty -= n
+			left -= n
+			if slot.qty == 0:
+				slot.clear()
+	item_removed.emit(id, qty)
+	inventory_changed.emit()
+	return true
+
+
+func count(id: StringName) -> int:
+	var total := 0
+	for slot in slots:
+		if not slot.is_empty() and slot.id == id:
+			total += slot.qty
+	return total
+
+
+func has(id: StringName, qty: int = 1) -> bool:
+	return count(id) >= qty
+
+
+func get_slots() -> Array[Dictionary]:
+	return slots
+
+
+func is_full() -> bool:
+	for slot in slots:
+		if slot.is_empty():
+			return false
+	return true
+
+
+func clear() -> void:
+	for slot in slots:
+		slot.clear()
+	inventory_changed.emit()
+
+
+# --- Save ---
+
+func reset_to_defaults() -> void:
+	slots.clear()
+	for i in config.slot_count:
+		slots.append({})
+	for id in config.starting_items:
+		add_item(StringName(id), int(config.starting_items[id]))
+	inventory_changed.emit()
+
+
+func get_save_data() -> Dictionary:
+	var out := []
+	for slot in slots:
+		out.append([] if slot.is_empty() else [String(slot.id), slot.qty])
+	return {"slots": out}
+
+
+func load_save_data(data: Dictionary) -> void:
+	slots.clear()
+	for i in config.slot_count:
+		slots.append({})
+	var saved: Array = data.get("slots", [])
+	for i in mini(saved.size(), slots.size()):
+		var entry: Array = saved[i]
+		if entry.size() != 2:
+			continue
+		var id := StringName(entry[0])
+		if not ItemDB.has_item(id):
+			push_warning("Inventory: dropping unknown item '%s' from save" % id)
+			continue
+		slots[i] = {"id": id, "qty": int(entry[1])}
+	inventory_changed.emit()
