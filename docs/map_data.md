@@ -80,16 +80,28 @@ This downloads into `tools/map_pipeline/raw/` (git ignored) and writes
   guessed from footprint size (house, building, industrial).
 - Gable roof detection thresholds and street widths.
 
-## Facades (test)
+## Facades
 
-`scenes/world/facade_test.tscn` dresses the buildings between 47th and 48th, Marshwood and
-Justina with modular wall pieces from the Quaternius Downtown City MegaKit
-(`scripts/world/facade_builder.gd`, `scripts/world/facade_test_map.gd`). Every footprint edge
-is split into 2 m wall modules per 3 m floor, stretched so a whole number fits. The edge that
-faces the nearest street gets the door; buildings fronting 47th or Ashland get storefronts.
-Pieces are batched into one MultiMeshInstance3D per piece per 64 m cell. The plain massing stays
-underneath for collision and, with `facade_range` set, as the far view.
+Near the player, buildings are dressed with modular wall pieces from the Quaternius Downtown
+City MegaKit (Source version). `scripts/world/facade_streamer.gd` splits the map into 96 m
+cells and builds facades for every cell within 170 m of the camera (two cells per frame,
+about 6 ms each), freeing cells past 200 m. `scripts/world/facade_builder.gd` does the
+dressing:
 
-Measured on the test block (149 buildings): about 18,700 pieces, about 125 per building. The
-whole map would be about 576,000 pieces and 113 million triangles, so a full rollout has to
-stream facades only near the player and keep massings in the distance.
+- Every footprint edge is split into 2 m or 4 m wall modules per 3 m floor, stretched so a
+  whole number fits. Windows line up in columns.
+- The edge facing the nearest street gets the door. Buildings fronting 47th, Ashland or
+  another arterial get storefronts and awnings.
+- Styles: red brick, worn brick, cream brick, greystone (flat roofs only), store and
+  industrial, picked per building from its position. Red brick and greystone fronts can get a
+  bay window; some flat-roofed buildings of 3+ floors get a fire escape on a side wall.
+- Pieces are drawn as one MultiMesh per piece per cell. Only fire escapes, bays and awnings
+  cast shadows; the plain massing behind the walls casts the building shadow.
+
+The plain massings stay everywhere, pulled 0.3 m in behind the facade walls, so the far view
+and collision don't change when cells stream. Turn `facades` off on the Map node to see the
+plain blockout. Facades are not built in the editor.
+
+Materials come from the kit's Godot project (grime shader, fake window interiors). The fake
+interior shader was converted from a visual shader to text so every window instance picks
+its own room (`M_FakeInterior.gdshader`).

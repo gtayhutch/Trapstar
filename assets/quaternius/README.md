@@ -6,9 +6,15 @@ required but is given here anyway. Each pack's original license file is kept nex
 
 | Folder | Pack | Used for |
 | --- | --- | --- |
-| `downtown/` | [Downtown City MegaKit](https://quaternius.com/packs/downtowncitymegakit.html), Standard (free) version, May 2026 | Modular brick, greystone and storefront facades on the map test block (`scenes/world/facade_test.tscn`) |
+| `downtown/` | [Downtown City MegaKit](https://quaternius.itch.io/downtown-city-megakit), Source version, May 2026 | Building facades streamed around the player (`scripts/world/facade_builder.gd`) |
 
-Only the pieces the facade builder uses are committed (`scripts/world/facade_builder.gd`,
-`KITS`). Textures are downscaled from 2048 to 1024 px to save memory. The full pack
-(glTF, FBX, 2K textures) is about 223 MB; to add pieces, copy the extra `.gltf` and `.bin`
-files from `Exports/glTF (Godot)/` (and any texture they reference) into `downtown/`.
+- `downtown/meshes/`: the glTF pieces the facade builder uses, with their textures stripped.
+  Materials are matched by name at load time.
+- `downtown/materials/`: materials and shaders from the kit's Godot project (renamed paths,
+  textures downscaled from 2048 to 1024 px). `M_FakeInterior.gdshader` is a text version of
+  the kit's visual shader that picks a room per instance instead of per node.
+
+To add pieces, take the `.gltf` and `.bin` from `Exports/glTF/` in the Source zip, remove the
+`images`, `textures` and `samplers` entries and texture references from the `.gltf`, and add
+any material the piece uses from `Engine Projects/Godot.zip`
+(`addons/quaternius/materials/`).

@@ -13,6 +13,10 @@ const SEGMENT_STEP := 6.0 ## Road ribbons are split this often so they follow th
 @export var chunk_size := 200.0
 @export var build_collision := true
 @export var street_signs := true
+## Stream modular facades (Quaternius kit) around the camera. Off in the editor.
+@export var facades := true
+## How far the plain massing walls are pulled in behind the facade walls, in meters.
+@export var facade_inset := 0.3
 ## Click in the inspector to regenerate after changing the JSON.
 @export var rebuild_now := false:
 	set(value):
@@ -23,6 +27,7 @@ var data: Dictionary = {}
 var _terrain: Dictionary = {}
 var _heights := PackedFloat32Array()
 var _materials := {}
+var facade_streamer: FacadeStreamer
 
 
 func _ready() -> void:
@@ -64,6 +69,15 @@ func build() -> void:
 	_build_buildings()
 	if street_signs:
 		_build_signs()
+	if _use_facades():
+		facade_streamer = FacadeStreamer.new()
+		facade_streamer.name = "Facades"
+		add_child(facade_streamer)
+		facade_streamer.setup(self)
+
+
+func _use_facades() -> bool:
+	return facades and not Engine.is_editor_hint()
 
 
 # ---------------------------------------------------------------- materials
@@ -90,15 +104,21 @@ func _add_mesh(node_name: String, st: SurfaceTool, mat_key: String, collide: boo
 	mi.name = node_name
 	mi.mesh = mesh
 	add_child(mi)
-	if collide and build_collision and not Engine.is_editor_hint():
-		var body := StaticBody3D.new()
-		body.name = "Body"
-		var shape := CollisionShape3D.new()
-		var concave := ConcavePolygonShape3D.new()
-		concave.set_faces(mesh.get_faces())
-		shape.shape = concave
-		body.add_child(shape)
-		mi.add_child(body)
+	if collide:
+		_add_collision(mi, mesh)
+
+
+func _add_collision(mi: Node3D, mesh: Mesh) -> void:
+	if not build_collision or Engine.is_editor_hint():
+		return
+	var body := StaticBody3D.new()
+	body.name = "Body"
+	var shape := CollisionShape3D.new()
+	var concave := ConcavePolygonShape3D.new()
+	concave.set_faces(mesh.get_faces())
+	shape.shape = concave
+	body.add_child(shape)
+	mi.add_child(body)
 
 
 ## Adds a triangle with a flat normal, fixing the winding so it faces along `n`.
@@ -247,6 +267,8 @@ func _wall_color(b: Dictionary, seed_i: int) -> Color:
 
 func _build_buildings() -> void:
 	var chunks := {}
+	var colliders := {}
+	var inset := facade_inset if _use_facades() else 0.0
 	for b in data.buildings:
 		var poly := _pts(b.pts)
 		var c := Vector2.ZERO
@@ -260,16 +282,33 @@ func _build_buildings() -> void:
 			chunks[key] = st
 		var seed_i := absi(hash(Vector2i(roundi(c.x), roundi(c.y))))
 		if b.get("roof", "flat") == "gable":
-			_gable(chunks[key], b, poly, seed_i)
+			_gable(chunks[key], b, poly, seed_i, inset)
 		else:
-			_prism(chunks[key], b, poly, seed_i)
+			_prism(chunks[key], b, poly, seed_i, inset)
+		if inset > 0.0:
+			# Collision keeps the real footprint; only the visible massing is pulled in.
+			if not colliders.has(key):
+				var cst := SurfaceTool.new()
+				cst.begin(Mesh.PRIMITIVE_TRIANGLES)
+				colliders[key] = cst
+			if b.get("roof", "flat") == "gable":
+				_gable(colliders[key], b, poly, seed_i)
+			else:
+				_prism(colliders[key], b, poly, seed_i)
 	for key in chunks:
-		_add_mesh("Buildings_%d_%d" % [key.x, key.y], chunks[key], "building", true)
+		_add_mesh("Buildings_%d_%d" % [key.x, key.y], chunks[key], "building", inset == 0.0)
+	for key in colliders:
+		_add_collision(get_node("Buildings_%d_%d" % [key.x, key.y]), colliders[key].commit())
 
 
-func _prism(st: SurfaceTool, b: Dictionary, poly: PackedVector2Array, seed_i: int) -> void:
+func _prism(st: SurfaceTool, b: Dictionary, poly: PackedVector2Array, seed_i: int, inset := 0.0) -> void:
 	var y0: float = float(b.b) - 0.4
 	var y1: float = float(b.b) + float(b.h)
+	if inset > 0.0:
+		var shrunk := Geometry2D.offset_polygon(poly, -inset, Geometry2D.JOIN_MITER)
+		if shrunk.size() == 1 and shrunk[0].size() >= 3:
+			poly = shrunk[0]
+		y1 -= inset
 	var wall := _wall_color(b, seed_i)
 	var n := poly.size()
 	var ccw := _signed_area(poly) > 0.0
@@ -293,10 +332,14 @@ func _prism(st: SurfaceTool, b: Dictionary, poly: PackedVector2Array, seed_i: in
 
 
 ## Rectangle footprint r0..r3 where r0->r1 is the long side; ridge runs along it.
-func _gable(st: SurfaceTool, b: Dictionary, r: PackedVector2Array, seed_i: int) -> void:
+func _gable(st: SurfaceTool, b: Dictionary, r: PackedVector2Array, seed_i: int, inset := 0.0) -> void:
 	var y0: float = float(b.b) - 0.4
 	var ye: float = float(b.b) + float(b.eave)
 	var yr: float = float(b.b) + float(b.h)
+	if inset > 0.0:
+		r = _shrink_rect(r, inset)
+		ye -= inset
+		yr -= inset
 	var wall := _wall_color(b, seed_i)
 	var roof: Color = ROOF_SHINGLE[seed_i % ROOF_SHINGLE.size()]
 	var center := (r[0] + r[1] + r[2] + r[3]) * 0.25
@@ -328,6 +371,22 @@ func _gable(st: SurfaceTool, b: Dictionary, r: PackedVector2Array, seed_i: int) 
 		if nrm.y < 0.0:
 			nrm = -nrm
 		_quad(st, ea, ec, ridge_c, ridge_a, nrm, roof)
+
+
+## Pulls the four corners of a rectangle in by `d` along both of its axes.
+static func _shrink_rect(r: PackedVector2Array, d: float) -> PackedVector2Array:
+	var c := (r[0] + r[1] + r[2] + r[3]) * 0.25
+	var e1 := (r[1] - r[0]).normalized()
+	var e2 := (r[3] - r[0]).normalized()
+	var out := PackedVector2Array()
+	for p in r:
+		var v := p - c
+		var a := v.dot(e1)
+		var b := v.dot(e2)
+		a -= signf(a) * minf(d, absf(a) * 0.5)
+		b -= signf(b) * minf(d, absf(b) * 0.5)
+		out.append(c + e1 * a + e2 * b)
+	return out
 
 
 static func _signed_area(poly: PackedVector2Array) -> float:
