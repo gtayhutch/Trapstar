@@ -1,0 +1,81 @@
+# Map data: Back of the Yards
+
+The game world is a low poly rebuild of Back of the Yards, Chicago. The street grid, block
+shapes, building footprints, building heights and ground elevation come from public data.
+Street and place names in game are fictional stand-ins (see `tools/map_pipeline/street_names.json`).
+
+## Area
+
+First slice: roughly 43rd St to 51st St, Damen Ave to Racine Ave, plus the old stockyards
+industrial edge north of 47th and east of Ashland. About 1.9 km x 1.9 km, 5,600 buildings.
+Set in `tools/map_pipeline/area.json` (`play_bbox`, lon/lat).
+
+World origin (0, 0, 0) is the center of 47th St and Ashland Ave. Units are meters,
++X east, -Z north, +Y up. Heights are relative to the ground at the origin
+(181.2 m above sea level, NAVD88).
+
+## Sources and licenses
+
+| Data | Source | License | Used for |
+| --- | --- | --- | --- |
+| Lidar point cloud | USGS 3DEP, project `USGS_LPC_IL_4County_Cook_2017_LAS_2019`, Entwine Point Tiles on AWS Open Data (`s3://usgs-lidar-public`) | Public domain (US Government work) | Ground elevation (class 2), building heights and roof shape (class 6) |
+| Streets, rail lines | Overture Maps Foundation release `2026-11-18.0`, transportation theme (derived from OpenStreetMap) | ODbL 1.0 | Street, alley and rail centerlines, street names |
+| Building footprints | Overture Maps `2026-11-18.0`, buildings theme (OpenStreetMap, Microsoft ML Buildings, USGS lidar) | ODbL 1.0 | Footprint outlines, fallback heights |
+| Land use | Overture Maps `2026-11-18.0`, base theme (OpenStreetMap) | ODbL 1.0 | Parks, fields, vacant and industrial lots |
+
+### Attribution required
+
+The game's credits screen and any store page must include:
+
+> Map data © OpenStreetMap contributors, available under the Open Database License (ODbL), via Overture Maps Foundation.
+> Elevation and building heights derived from USGS 3D Elevation Program lidar.
+
+### ODbL notes
+
+- The game itself is a "Produced Work": it only needs the attribution above.
+- `data/map/back_of_the_yards.json` is a "Derived Database" of OSM data. If that file is
+  ever shared publicly on its own (for example a public repo or a mod kit), it must be
+  offered under the ODbL. Shipping it inside the game build is fine.
+
+### Not used
+
+- Google Photorealistic 3D Tiles: their terms do not allow use in games.
+- Raw lidar meshes: everything is rebuilt as simple low poly shapes.
+- City of Chicago building footprints (stories, year built): a good later addition for
+  better floor counts and building ages. The portal could not be reached from the build
+  machine on 2026-12-07.
+
+## Rebuilding
+
+Raw downloads are about 560 MB and are not committed. To rebuild the map JSON:
+
+```
+pip install -r tools/map_pipeline/requirements.txt
+python tools/map_pipeline/build_all.py
+```
+
+This downloads into `tools/map_pipeline/raw/` (git ignored) and writes
+`data/map/back_of_the_yards.json` (about 1 MB, committed). Use `--refetch` to download again.
+
+## How it is built
+
+1. `fetch_overture.py` reads only the Overture Parquet row groups that overlap the area
+   (HTTP range reads, no account needed).
+2. `fetch_lidar.py` walks the lidar EPT octree to depth 10 (about 10 points per m²) inside
+   the area.
+3. `build_map.py`
+   - Terrain: mean ground return per 8 m cell, holes filled, lightly smoothed.
+   - Buildings: footprints simplified to 0.4 m. Height is the 95th percentile of lidar
+     returns inside the footprint above the lowest ground at its corners. Small buildings
+     with a large spread between low and high returns get a gable roof on their oriented
+     bounding rectangle. Fallbacks: Overture height, then floors x 3.2 m, then 6 m.
+   - Streets: widths by class (arterial 14 m, local 9 m, alleys 5 m), 3 m sidewalks.
+4. `scripts/world/map_builder.gd` turns the JSON into merged meshes per 200 m chunk with
+   static collision, at load time (about 0.6 s) and in the editor.
+
+## Guesses to revisit
+
+- Area bounds and the fictional names ("Back of the Pens", Ashford Ave, and so on).
+- Building use (`k`): only about 2% of buildings have a real class; the rest are
+  guessed from footprint size (house, building, industrial).
+- Gable roof detection thresholds and street widths.

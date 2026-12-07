@@ -1,0 +1,9 @@
+numpy
+shapely>=2.0
+pyproj
+rasterio
+pyarrow
+fsspec
+aiohttp
+requests
+laspy[lazrs]

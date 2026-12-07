@@ -11,3 +11,7 @@
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Map pipeline downloads (large, rebuilt by tools/map_pipeline/build_all.py)
+/tools/map_pipeline/raw/
+__pycache__/
