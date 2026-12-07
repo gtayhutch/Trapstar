@@ -1,0 +1,295 @@
+class_name FacadeBuilder
+extends RefCounted
+## Dresses building footprints with modular wall pieces from the Quaternius Downtown City
+## MegaKit (Source version).
+##
+## Each footprint edge is split into wall modules (one per floor), stretched slightly so a
+## whole number of modules fits the edge. Pieces are batched into one MultiMeshInstance3D per
+## piece, so a streamed cell of a few dozen buildings costs a few dozen draw calls.
+## Materials come from the kit's Godot project (grime shader, fake window interiors) and are
+## matched to the glTF material names at load.
+
+const MESH_DIR := "res://assets/quaternius/downtown/meshes/"
+const MAT_DIR := "res://assets/quaternius/downtown/materials/"
+const FLOOR_H := 3.0
+
+## Width in meters of pieces that are not 2 m wide.
+const PIECE_W := {
+	"WornBrick_WindowLarge": 4.0, "WornBrick_WindowTriple": 4.0, "WornBrick_Inset_Plain": 4.0,
+	"WornBrick_Bottom": 4.0, "DoorFrame_WornBrick": 4.0, "WhiteBrick_Window": 4.0,
+	"Brick_BayWindow": 4.0, "Trim_BayWindow": 4.0,
+}
+
+## Piece sets. `w` is the module width; pieces narrower than it are repeated to fill it.
+## `bay` (optional) replaces upper-floor windows on the street side of some buildings.
+const STYLES := {
+	"worn": {
+		"w": 4.0,
+		"plain": ["WornBrick_Inset_Plain"],
+		"window": ["WornBrick_WindowLarge", "WornBrick_WindowTriple", "WornBrick_WindowLarge"],
+		"ground": ["WornBrick_Bottom"],
+		"door": ["DoorFrame_WornBrick", "Door_1"],
+		"narrow": "WornBrick_Plain_3",
+		"top": "Cornice_WornBrick_Center",
+		"base": "WornBrick_Plain_1",
+	},
+	"brick": {
+		"w": 2.0,
+		"plain": ["Brick_Plain_3", "Brick_Plain_3_noWear"],
+		"window": ["Brick_Window_Square_Single", "Brick_Window_Trim_Single", "Brick_Window_Trim"],
+		"ground": ["Brick_BottomTrim", "Brick_Window_Square_Single"],
+		"door": ["DoorFrame_Wooden", "Door_1"],
+		"narrow": "Brick_Plain_3",
+		"top": "Cornice_Brick_Center",
+		"base": "Brick_Plain_1",
+		"bay": "Brick_BayWindow",
+	},
+	"cream": {
+		"w": 4.0,
+		"plain": ["WhiteBrick_Plain_3"],
+		"window": ["WhiteBrick_Window"],
+		"ground": ["WhiteBrick_Plain_3", "WhiteBrick_Window"],
+		"door": ["WhiteBrick_Plain_3", "DoorFrame_Metal_Single", "Door_4"],
+		"narrow": "WhiteBrick_Plain_3",
+		"top": "Cornice_WhiteBrick_Center",
+		"base": "WhiteBrick_Plain_1",
+	},
+	"greystone": {
+		"w": 2.0,
+		"plain": ["Trim_Plain_3"],
+		"window": ["Trim_Window"],
+		"ground": ["Trim_FirstFloor_Wall", "Trim_Window"],
+		"door": ["DoorFrame_Trim", "Door_3"],
+		"narrow": "Trim_Plain_3",
+		"top": "Cornice_Trim_Center",
+		"base": "Concrete_Plain_1",
+		"bay": "Trim_BayWindow",
+	},
+	"store": {
+		"w": 2.0,
+		"plain": ["Brick_Plain_3"],
+		"window": ["Brick_Window_Square_Single", "Brick_Window_Trim_Single"],
+		"ground": ["Metal_FirstFloor_Window", "Metal_FirstFloor_Window", "Metal_FirstFloor_Wall"],
+		"door": ["DoorFrame_Metal_Single", "Door_2"],
+		"narrow": "Brick_Plain_3",
+		"top": "Cornice_Metal_Center",
+		"base": "Metal_Plain_1",
+		"awning": ["Prop_Awning", "Prop_Awning", "Prop_Awning_Pub", "Prop_Awning_Bakery"],
+	},
+	"industrial": {
+		"w": 2.0,
+		"plain": ["Concrete_Plain_3", "Metal_Plain_3", "Concrete_Plain_3"],
+		"window": ["Metal_Window_Half"],
+		"window_every": 2, # only every other column of a factory wall gets windows
+		"ground": ["Concrete_Plain_3"],
+		"door": ["DoorFrame_Metal_Single", "Door_2"],
+		"narrow": "Concrete_Plain_3",
+		"top": "Cornice_Small_Metal_Center",
+		"base": "Concrete_Plain_1",
+	},
+}
+
+## Pieces that cast their own shadows. Plain walls don't need to: the massing behind them
+## already casts the building's shadow, which saves most of the shadow-pass cost.
+const SHADOW_PIECES := ["Prop_FireEscape_Bottom", "Prop_FireEscape_Center", "Prop_FireEscape_Top",
+		"Brick_BayWindow", "Trim_BayWindow", "Prop_Awning", "Prop_Awning_Pub", "Prop_Awning_Bakery"]
+
+static var _pieces := {} ## name -> Array of [Mesh, Transform3D], shared by all builders
+
+var _batches := {} ## "piece|i" -> Array[Transform3D]
+var _batch_mesh := {}
+var instance_count := 0
+
+
+static func piece_width(piece_name: String) -> float:
+	return PIECE_W.get(piece_name, 2.0)
+
+
+static func _piece(piece_name: String) -> Array:
+	if _pieces.has(piece_name):
+		return _pieces[piece_name]
+	var out := []
+	var ps: PackedScene = load(MESH_DIR + piece_name + ".gltf")
+	if ps == null:
+		push_warning("FacadeBuilder: missing piece %s" % piece_name)
+	else:
+		var root := ps.instantiate()
+		_collect(root, Transform3D.IDENTITY, out)
+		root.free()
+	_pieces[piece_name] = out
+	return out
+
+
+static func _collect(n: Node, xf: Transform3D, out: Array) -> void:
+	var t := xf
+	if n is Node3D:
+		t = xf * (n as Node3D).transform
+	if n is MeshInstance3D and (n as MeshInstance3D).mesh:
+		var mesh: Mesh = (n as MeshInstance3D).mesh
+		for s in mesh.get_surface_count():
+			var m := mesh.surface_get_material(s)
+			if m and ResourceLoader.exists(MAT_DIR + m.resource_name + ".tres"):
+				mesh.surface_set_material(s, load(MAT_DIR + m.resource_name + ".tres"))
+		out.append([mesh, t])
+	for c in n.get_children():
+		_collect(c, t, out)
+
+
+## Queues one piece. `xf` maps the piece's local space (along +X, up +Y, outside +Z).
+func place(piece_name: String, xf: Transform3D) -> void:
+	if piece_name.is_empty():
+		return
+	var parts := _piece(piece_name)
+	for i in parts.size():
+		var key := "%s|%d" % [piece_name, i]
+		if not _batches.has(key):
+			_batches[key] = []
+			_batch_mesh[key] = parts[i][0]
+		_batches[key].append(xf * (parts[i][1] as Transform3D))
+	instance_count += 1
+
+
+## Places `pieces` across one module `mw` wide centered at `pos`. Narrower pieces repeat;
+## extra pieces (a door in its frame) go into the first repeat only.
+func _fill(pieces: Array, mw: float, x3: Vector3, z3: Vector3, sx: float, sy: float, pos: Vector3) -> void:
+	var frame: String = pieces[0]
+	var pw := piece_width(frame)
+	var reps := maxi(1, roundi(mw / pw))
+	var stretch := sx * mw / (reps * pw)
+	for r in reps:
+		var off := ((r + 0.5) * pw * stretch) - mw * sx * 0.5
+		var xf := Transform3D(Basis(x3 * stretch, Vector3.UP * sy, z3), pos + x3 * off)
+		place(frame, xf)
+		if r == 0:
+			for k in range(1, pieces.size()):
+				place(pieces[k], xf)
+
+
+## Walls for one building. `fronts[k]` marks edges that face a street (door, storefront, bay).
+func dress(poly: PackedVector2Array, ccw: bool, y0: float, wall_h: float, style_name: String,
+		fronts: Array, storefront: bool, seed_i: int, fire_escape: bool) -> void:
+	var st: Dictionary = STYLES[style_name]
+	var floors := maxi(1, roundi(wall_h / FLOOR_H))
+	var sy := wall_h / (floors * FLOOR_H)
+	var n := poly.size()
+	var door_done := false
+	var escape_done := not fire_escape or floors < 3
+	var use_bay: bool = st.has("bay") and floors >= 2 and seed_i % 2 == 0
+	for k in n:
+		var a := poly[k]
+		var c := poly[(k + 1) % n]
+		var d := c - a
+		var length := d.length()
+		if length < 0.6:
+			continue
+		var out2 := (Vector2(d.y, -d.x) if ccw else Vector2(-d.y, d.x)).normalized()
+		var x3 := Vector3(d.x, 0, d.y) / length
+		var z3 := Vector3(out2.x, 0, out2.y)
+		var start := a
+		if x3.cross(Vector3.UP).dot(z3) < 0.0:
+			x3 = -x3
+			start = c
+		var mw: float = st.w
+		if length < mw * 0.75:
+			mw = 2.0
+		var count := maxi(1, roundi(length / mw))
+		var sx := length / (count * mw)
+		var is_front: bool = fronts[k]
+		var door_at := count / 2 if is_front and not door_done else -1
+		if door_at >= 0:
+			door_done = true
+		var bay_at := -1
+		if use_bay and is_front and count >= 2 and mw == 2.0:
+			bay_at = 0 if door_at != 0 else count - 1
+			if count >= 3 and bay_at == count - 1:
+				bay_at = count - 2 # a 4 m bay needs two 2 m modules; keep it inside the edge
+			use_bay = false
+		var escape_at := -1
+		if not escape_done and not is_front and count >= 3 and length > 9.0:
+			escape_at = count / 2
+			escape_done = true
+		var m := 0
+		while m < count:
+			var span := 1
+			if m == bay_at and m + 1 < count:
+				span = 2 # bay covers two 2 m modules
+			var along := (m + span * 0.5) * mw * sx
+			var mid := Vector3(start.x, 0, start.y) + x3 * along
+			var h_seed := seed_i + k * 31 + m * 7
+			for f in floors:
+				var pos := Vector3(mid.x, y0 + f * FLOOR_H * sy, mid.z)
+				var pieces: Array
+				if mw < st.w:
+					pieces = [st.narrow]
+				elif f == 0:
+					if m == door_at:
+						pieces = st.door
+					elif is_front and storefront:
+						pieces = [st.ground[h_seed % st.ground.size()]]
+					elif is_front or h_seed % 3 != 0:
+						pieces = [st.window[h_seed % st.window.size()]]
+					else:
+						pieces = [st.ground[h_seed % st.ground.size()]]
+				elif m == bay_at and span == 2:
+					pieces = [st.bay]
+				else:
+					# windows line up in columns, as on a real building
+					var windowed := (is_front or h_seed % 3 != 0) if not st.has("window_every") \
+							else (m % int(st.window_every) == 0)
+					var list: Array = st.window if windowed else st.plain
+					pieces = [list[h_seed % list.size()]]
+				if f == 0 and span == 2:
+					# ground floor under a bay: two ordinary modules
+					for s in 2:
+						var p2 := pos + x3 * (s - 0.5) * mw * sx
+						_fill(pieces, mw, x3, z3, sx, sy, p2)
+				else:
+					_fill(pieces, mw * span, x3, z3, sx, sy, pos)
+			if m == bay_at and span == 2:
+				var bb := Basis(x3, Vector3.UP, z3)
+				place("Floor_BayWindow", Transform3D(bb, Vector3(mid.x, y0 + FLOOR_H * sy, mid.z)))
+				place("Floor_BayWindow", Transform3D(bb, Vector3(mid.x, y0 + wall_h + 0.1, mid.z)))
+			if is_front and storefront and m != door_at and st.has("awning") and h_seed % 2 == 0:
+				var aw: Array = st.awning
+				place(aw[h_seed % aw.size()], Transform3D(Basis(x3 * sx * 0.7, Vector3.UP * sy, z3),
+						Vector3(mid.x, y0 - 0.2 * sy, mid.z)))
+			if m == escape_at:
+				_fire_escape(mid, x3, z3, y0, floors, sy)
+			m += span
+		# foundation strip and cornice run in 2 m steps whatever the module width
+		var c2 := maxi(1, roundi(length / 2.0))
+		var s2 := length / (c2 * 2.0)
+		for i in c2:
+			var mid2 := Vector3(start.x, 0, start.y) + x3 * (i + 0.5) * 2.0 * s2
+			place(st.base, Transform3D(Basis(x3 * s2, Vector3.UP * 0.8, z3), Vector3(mid2.x, y0 - 0.8, mid2.z)))
+			place(st.top, Transform3D(Basis(x3 * s2, Vector3.UP * 0.6, z3), Vector3(mid2.x, y0 + wall_h, mid2.z)))
+
+
+func _fire_escape(mid: Vector3, x3: Vector3, z3: Vector3, y0: float, floors: int, sy: float) -> void:
+	var b := Basis(x3, Vector3.UP, z3)
+	place("Prop_FireEscape_Bottom", Transform3D(b, Vector3(mid.x, y0 + FLOOR_H * sy, mid.z)))
+	for f in range(2, floors):
+		var nm := "Prop_FireEscape_Top" if f == floors - 1 else "Prop_FireEscape_Center"
+		place(nm, Transform3D(b, Vector3(mid.x, y0 + f * FLOOR_H * sy, mid.z)))
+
+
+## Adds the batched pieces under `parent` as MultiMeshInstance3D nodes and clears the queue.
+func commit(parent: Node3D) -> int:
+	var nodes := 0
+	for key in _batches:
+		var xfs: Array = _batches[key]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = _batch_mesh[key]
+		mm.instance_count = xfs.size()
+		for i in xfs.size():
+			mm.set_instance_transform(i, xfs[i])
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		if not (key as String).get_slice("|", 0) in SHADOW_PIECES:
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(mmi)
+		nodes += 1
+	_batches.clear()
+	_batch_mesh.clear()
+	return nodes
