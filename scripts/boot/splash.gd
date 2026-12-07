@@ -2,7 +2,7 @@ extends Control
 ## Company splash. Fades the logo in and out, then opens the main menu.
 ## Any key, click or button press skips it.
 
-@export var studio_name: String = "STUDIO NAME"
+@export var studio_name: String = "GRITTY STUDIOS"
 @export var tagline: String = "presents"
 @export var fade_in: float = 0.8
 @export var hold: float = 1.6

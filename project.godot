@@ -27,6 +27,7 @@ GameClock="*res://systems/game_clock.gd"
 Economy="*res://systems/economy.gd"
 Inventory="*res://systems/inventory.gd"
 SceneRouter="*res://systems/scene_router.gd"
+PauseMenu="*res://ui/pause_menu/pause_menu.tscn"
 
 [display]
 

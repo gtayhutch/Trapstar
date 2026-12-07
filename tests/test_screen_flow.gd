@@ -32,7 +32,7 @@ func _initialize() -> void:
 	check(menu.get_node("%SlotPanel").visible, "slot panel opens")
 	check(menu.get_node("%SlotList").get_child_count() == saves.SLOT_COUNT, "one row per slot")
 	await process_frame
-	menu.get_node("%SlotList").get_child(1).get_child(0).pressed.emit()
+	menu.get_node("%SlotList").get_slot_button(1).pressed.emit()
 	await _wait_for_scene(router.game_scene(), 5.0)
 	check(current_scene.scene_file_path == router.game_scene(), "new game opens game scene")
 	check(not clock.paused, "clock runs in game")
@@ -46,7 +46,7 @@ func _initialize() -> void:
 	await process_frame
 	check(not menu.get_node("%ContinueButton").disabled, "continue enabled after save")
 	check(menu.latest_slot() == 1, "latest slot detected")
-	var row_text: String = menu._slot_text(1, saves.get_slot_info(1))
+	var row_text: String = menu.get_node("%SlotList").slot_text(1, saves.get_slot_info(1))
 	check(row_text.contains("$1,734"), "slot row shows cash: " + row_text)
 
 	saves.new_game(0)  # scramble state, then continue should restore it

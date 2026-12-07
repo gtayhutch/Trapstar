@@ -41,6 +41,10 @@ func _sync_clock_with_scene() -> void:
 		GameClock.paused = true
 
 
+func is_busy() -> bool:
+	return _busy
+
+
 func game_scene() -> String:
 	for path in GAME_SCENES:
 		if ResourceLoader.exists(path):
