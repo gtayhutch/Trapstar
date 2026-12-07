@@ -105,3 +105,22 @@ plain blockout. Facades are not built in the editor.
 Materials come from the kit's Godot project (grime shader, fake window interiors). The fake
 interior shader was converted from a visual shader to text so every window instance picks
 its own room (`M_FakeInterior.gdshader`).
+
+## Streets
+
+With `street_kit` on (the default), `scripts/world/street_dresser.gd` dresses the roads with
+the same Quaternius kit. The kit's straight street tiles don't fit real, angled streets, so
+the road and sidewalk surfaces are ribbons along the road polylines using the kit's
+materials, and only small pieces are placed as meshes:
+
+- Asphalt roads (`MI_Asphalt`), concrete sidewalks under the curb pieces, and darker
+  concrete for alleys and pedestrian paths. Texture tiles are about 6 m.
+- Raised sidewalk slabs with curbs (`Sidewalk_Straight_3m`, with some cracked variants) on
+  both sides of every street, skipped where they would cross another road.
+- Double yellow center lines on arterials, broken lane lines on wide roads, crosswalks before
+  intersections, a storm drain at the curb every so often and a manhole cover down the middle.
+- Pieces are drawn as one MultiMesh per piece per 200 m chunk and fade out with distance
+  (sidewalks about 220 m, decals 200 m, drains and manholes 90 m). None cast shadows.
+
+Building it all takes about half a second at load. Turn `street_kit` off on the Map node to go
+back to the plain colored road ribbons. Only the surfaces are built in the editor.
