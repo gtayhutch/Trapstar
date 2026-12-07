@@ -1,0 +1,233 @@
+"""Turn the raw downloads (Overture parquet + lidar .npz) into the compact map JSON the game loads.
+
+Usage: python build_map.py area.json street_names.json <raw_dir> <out.json>
+
+World frame: meters, origin at area.json "origin_lonlat", +x east, +z south (Godot's -Z is north), +y up.
+Heights are relative to "base_elevation_m" (ground at the origin, NAVD88 meters).
+"""
+import sys, json, re, math, warnings
+import numpy as np, pyarrow.parquet as pq, shapely, pyproj
+from shapely.geometry import box, Polygon, MultiPolygon, LineString, MultiLineString
+from rasterio import features
+from rasterio.transform import from_origin
+
+TERRAIN_CELL = 8.0   # meters between terrain samples
+RASTER = 1.0         # meters, building id raster used to bin lidar points
+ROAD_WIDTH = {"primary": 16, "secondary": 14, "tertiary": 12, "residential": 9, "unclassified": 8,
+              "service": 5, "unknown": 7, "pedestrian": 4}
+FLOOR_H = 3.2
+
+
+def r1(v):
+    return round(float(v), 1)
+
+
+def main(area_path, names_path, raw, out_path):
+    area = json.load(open(area_path))
+    names = json.load(open(names_path))
+    lon0, lat0 = area["origin_lonlat"]
+    to_local = pyproj.Transformer.from_crs(
+        4326, pyproj.CRS.from_proj4(f"+proj=tmerc +lat_0={lat0} +lon_0={lon0} +k=1 +x_0=0 +y_0=0 +ellps=WGS84 +units=m"),
+        always_xy=True)
+
+    def proj(g):  # lon/lat geometry -> local x east, z south
+        return shapely.transform(g, lambda c: np.column_stack(_xz(*to_local.transform(c[:, 0], c[:, 1]))))
+
+    def _xz(e, n):
+        return np.asarray(e), -np.asarray(n)
+
+    bx0, by0, bx1, by1 = area["play_bbox"]
+    corners = [(bx0, by0), (bx1, by0), (bx1, by1), (bx0, by1)]
+    play = proj(Polygon(corners))
+    x0, z0, x1, z1 = play.bounds
+    print("play area %.0f x %.0f m" % (x1 - x0, z1 - z0), file=sys.stderr)
+
+    # ---------- lidar ----------
+    L = np.load(f"{raw}/lidar.npz")
+    e, n = to_local.transform(L["lon"], L["lat"])
+    px, pz, py, cls, ret = e, -n, L["z"].astype(np.float64), L["cls"], L["ret"]
+    m = (px >= x0 - 20) & (px <= x1 + 20) & (pz >= z0 - 20) & (pz <= z1 + 20)
+    px, pz, py, cls, ret = px[m], pz[m], py[m], cls[m], ret[m]
+    print(len(px), "lidar points in area", file=sys.stderr)
+
+    # terrain: mean of ground (class 2) per cell, holes filled from neighbours
+    W = int(math.ceil((x1 - x0) / TERRAIN_CELL)) + 1
+    H = int(math.ceil((z1 - z0) / TERRAIN_CELL)) + 1
+    g = cls == 2
+    ix = np.clip(np.round((px[g] - x0) / TERRAIN_CELL).astype(int), 0, W - 1)
+    iz = np.clip(np.round((pz[g] - z0) / TERRAIN_CELL).astype(int), 0, H - 1)
+    s = np.bincount(iz * W + ix, py[g], W * H)
+    c = np.bincount(iz * W + ix, None, W * H)
+    grid = np.where(c > 0, s / np.maximum(c, 1), np.nan).reshape(H, W)
+    while np.isnan(grid).any():
+        pad = np.pad(grid, 1, constant_values=np.nan)
+        nb = np.stack([pad[:-2, 1:-1], pad[2:, 1:-1], pad[1:-1, :-2], pad[1:-1, 2:]])
+        with np.errstate(invalid="ignore"), warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)
+            fill = np.nanmean(nb, axis=0)
+        grid = np.where(np.isnan(grid), fill, grid)
+    # light 3x3 smoothing to knock down lidar noise
+    pad = np.pad(grid, 1, mode="edge")
+    grid = sum(pad[i:i + H, j:j + W] for i in range(3) for j in range(3)) / 9.0
+    oi, oj = int(round(-z0 / TERRAIN_CELL)), int(round(-x0 / TERRAIN_CELL))
+    base = float(grid[oi, oj])
+    grid -= base
+    print("terrain %dx%d, range %.2f..%.2f m around base %.2f" % (W, H, grid.min(), grid.max(), base), file=sys.stderr)
+
+    def ground_at(x, z):
+        fx = np.clip((np.asarray(x) - x0) / TERRAIN_CELL, 0, W - 1.001)
+        fz = np.clip((np.asarray(z) - z0) / TERRAIN_CELL, 0, H - 1.001)
+        i, j = fz.astype(int), fx.astype(int)
+        tx, tz = fx - j, fz - i
+        return (grid[i, j] * (1 - tx) * (1 - tz) + grid[i, j + 1] * tx * (1 - tz)
+                + grid[i + 1, j] * (1 - tx) * tz + grid[i + 1, j + 1] * tx * tz)
+
+    # ---------- buildings ----------
+    bt = pq.read_table(f"{raw}/buildings.parquet").to_pylist()
+    polys, meta = [], []
+    for b in bt:
+        geom = proj(shapely.from_wkb(b["geometry"]))
+        if not play.contains(geom.centroid):
+            continue
+        parts = list(geom.geoms) if isinstance(geom, MultiPolygon) else [geom]
+        for p in parts:
+            p = Polygon(p.exterior).simplify(0.4, preserve_topology=True)
+            if not p.is_valid or p.area < 12:
+                continue
+            polys.append(p)
+            meta.append(b)
+    print(len(polys), "building footprints", file=sys.stderr)
+
+    RW, RH = int((x1 - x0) / RASTER) + 1, int((z1 - z0) / RASTER) + 1
+    # rasterio expects y up; we feed z directly and flip by using a top-left origin at z0 with positive step
+    tf = from_origin(x0, z0, RASTER, -RASTER)
+    ids = features.rasterize(((p, i + 1) for i, p in enumerate(polys)), out_shape=(RH, RW), transform=tf,
+                             fill=0, dtype="int32", all_touched=False)
+    bsel = (cls == 6) | ((cls == 1) & (ret == 1))
+    ci = ((pz[bsel] - z0) / RASTER).astype(int)
+    cj = ((px[bsel] - x0) / RASTER).astype(int)
+    ok = (ci >= 0) & (ci < RH) & (cj >= 0) & (cj < RW)
+    bid = ids[ci[ok], cj[ok]]
+    bz = py[bsel][ok] - base
+    keep = bid > 0
+    bid, bz = bid[keep], bz[keep]
+    order = np.argsort(bid, kind="stable")
+    bid, bz = bid[order], bz[order]
+    starts = np.searchsorted(bid, np.arange(1, len(polys) + 2))
+
+    buildings = []
+    stats = {"lidar": 0, "overture": 0, "floors": 0, "default": 0, "gable": 0}
+    for i, p in enumerate(polys):
+        b = meta[i]
+        xs, zs = np.asarray(p.exterior.coords).T
+        gbase = float(np.min(ground_at(xs, zs)))
+        zz = bz[starts[i]:starts[i + 1]]
+        roof, h, eave = "flat", None, None
+        if len(zz) >= max(6, p.area * 0.15):
+            top = float(np.percentile(zz, 95)) - gbase
+            low = float(np.percentile(zz, 20)) - gbase
+            if top > 2.5:
+                h = top
+                stats["lidar"] += 1
+                # small houses with a big spread between eave and ridge read as pitched roofs
+                if p.area < 260 and top - low > 1.6 and low > 2.2:
+                    roof, eave = "gable", low
+        if h is None and b["height"]:
+            h, stats["overture"] = float(b["height"]), stats["overture"] + 1
+        if h is None and b["num_floors"]:
+            h, stats["floors"] = b["num_floors"] * FLOOR_H, stats["floors"] + 1
+        if h is None:
+            h, stats["default"] = 6.0, stats["default"] + 1
+        h = min(max(h, 2.6), 60.0)
+        kind = b["class"] or ("house" if p.area < 220 else "building" if p.area < 1200 else "industrial")
+        rec = {"k": kind, "b": round(gbase, 2), "h": r1(h), "f": max(1, int(round((eave or h) / FLOOR_H)))}
+        if roof == "gable":
+            # gable roofs use the oriented bounding rectangle so the ridge is straight
+            rect = p.minimum_rotated_rectangle
+            rc = np.asarray(rect.exterior.coords)[:4]
+            e1, e2 = np.linalg.norm(rc[1] - rc[0]), np.linalg.norm(rc[2] - rc[1])
+            if e2 > e1:
+                rc = np.roll(rc, -1, axis=0)  # rc[0]->rc[1] is now the long side (ridge direction)
+            rec.update(roof="gable", eave=r1(eave), pts=[r1(v) for v in rc.ravel()])
+            stats["gable"] += 1
+        else:
+            pp = shapely.geometry.polygon.orient(p, sign=1.0)
+            rec["pts"] = [r1(v) for v in np.asarray(pp.exterior.coords)[:-1].ravel()]
+        if b["names"] and b["names"].get("primary"):
+            rec["name"] = b["names"]["primary"]
+        buildings.append(rec)
+    print("building heights:", stats, file=sys.stderr)
+
+    # ---------- roads & rail ----------
+    smap = names["streets"]
+
+    def fake(name):
+        if not name:
+            return ""
+        out = name
+        for real, alt in smap.items():
+            out = re.sub(rf"\b{re.escape(real)}\b", alt, out)
+        out = re.sub(r"^(West|East|North|South) ", lambda mm: mm.group(1)[0] + " ", out)
+        return out.replace(" Avenue", " Ave").replace(" Street", " St").replace(" Boulevard", " Blvd").replace(" Place", " Pl")
+
+    roads, rails = [], []
+    for sgm in pq.read_table(f"{raw}/segments.parquet").to_pylist():
+        geom = proj(shapely.from_wkb(sgm["geometry"])).intersection(play)
+        if geom.is_empty:
+            continue
+        lines = list(geom.geoms) if isinstance(geom, MultiLineString) else [geom] if isinstance(geom, LineString) else []
+        nm = (sgm["names"] or {}).get("primary")
+        for ln in lines:
+            if ln.length < 1:
+                continue
+            pts = [r1(v) for v in np.asarray(ln.simplify(0.5).coords).ravel()]
+            if sgm["subtype"] == "rail":
+                if sgm["class"] != "subway":
+                    rails.append({"pts": pts, "name": names["rail_default"]})
+            elif sgm["class"] in ROAD_WIDTH:
+                kind = "alley" if sgm["class"] == "service" and not nm else sgm["class"]
+                if sgm["class"] == "service" and nm is None and ln.length < 25:
+                    continue  # tiny driveways and parking aisles
+                roads.append({"c": kind, "w": ROAD_WIDTH[sgm["class"]], "name": fake(nm), "pts": pts})
+    print(len(roads), "roads", len(rails), "rails", file=sys.stderr)
+
+    # ---------- land use ----------
+    green = {"grass", "park", "pitch", "playground", "garden", "allotments", "track", "recreation_ground"}
+    lot = {"brownfield", "railway", "industrial"}
+    areas = []
+    for lu in pq.read_table(f"{raw}/land_use.parquet").to_pylist():
+        k = "green" if lu["class"] in green else "lot" if lu["class"] in lot else None
+        if not k:
+            continue
+        geom = proj(shapely.from_wkb(lu["geometry"])).intersection(play)
+        for p in (geom.geoms if hasattr(geom, "geoms") else [geom]):
+            if isinstance(p, Polygon) and p.area > 50:
+                p = shapely.geometry.polygon.orient(Polygon(p.exterior).simplify(0.8), 1.0)
+                if p.is_valid and not p.is_empty:
+                    areas.append({"k": k, "c": lu["class"], "pts": [r1(v) for v in np.asarray(p.exterior.coords)[:-1].ravel()]})
+    print(len(areas), "areas", file=sys.stderr)
+
+    out = {
+        "meta": {
+            "name": area["name"],
+            "in_game_name": names["neighborhood"].get("Back of the Yards", ""),
+            "origin_lonlat": area["origin_lonlat"],
+            "origin_note": area.get("origin_note", ""),
+            "base_elevation_m": round(base, 2),
+            "frame": "meters; +x east, +z south, +y up",
+            "bounds": [r1(x0), r1(z0), r1(x1), r1(z1)],
+            "sources": "See docs/map_data.md. Contains data from OpenStreetMap contributors (ODbL) via Overture Maps; USGS 3DEP lidar (public domain).",
+        },
+        "terrain": {"x0": r1(x0), "z0": r1(z0), "cell": TERRAIN_CELL, "w": W, "h": H,
+                    "y": [round(float(v), 2) for v in grid.ravel()]},
+        "buildings": buildings,
+        "roads": roads,
+        "rails": rails,
+        "areas": areas,
+    }
+    json.dump(out, open(out_path, "w"), separators=(",", ":"))
+    print("wrote", out_path, file=sys.stderr)
+
+
+if __name__ == "__main__":
+    main(*sys.argv[1:5])

@@ -1,0 +1,23 @@
+{
+  "name": "Back of the Yards (first slice)",
+  "overture_release": "2026-11-18.0",
+  "fetch_bbox": [
+    -87.679,
+    41.799,
+    -87.651,
+    41.819
+  ],
+  "origin_lonlat": [
+    -87.66497,
+    41.80861
+  ],
+  "lidar_ept": "https://usgs-lidar-public.s3.us-west-2.amazonaws.com/USGS_LPC_IL_4County_Cook_2017_LAS_2019",
+  "lidar_max_depth": 10,
+  "play_bbox": [
+    -87.6765,
+    41.8005,
+    -87.6535,
+    41.8172
+  ],
+  "origin_note": "47th St & Ashland Ave (in game: 47th & Ashford) is world 0,0,0"
+}

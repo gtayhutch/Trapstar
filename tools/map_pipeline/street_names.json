@@ -1,0 +1,14 @@
+{
+  "_note": "Real street name -> in-game name. GTA-style stand-ins: the grid stays real, the names are fictional. Numbered streets keep their numbers. All of these are first guesses and safe to change.",
+  "neighborhood": {"Back of the Yards": "Back of the Pens"},
+  "streets": {
+    "Ashland": "Ashford", "Racine": "Rosine", "Damen": "Damon", "Hermitage": "Heritage",
+    "Marshfield": "Marshwood", "Paulina": "Pauline", "Wood": "Ward", "Honore": "Honor",
+    "Wolcott": "Walcott", "Winchester": "Westchester", "Seeley": "Sealey", "Hoyne": "Hoyle",
+    "Laflin": "Laughlin", "Justine": "Justina", "Bishop": "Deacon", "Loomis": "Loomington",
+    "Ada": "Ida", "Throop": "Troupe", "Elizabeth": "Eliza", "May": "June", "Aberdeen": "Aberdale",
+    "Carpenter": "Cooper", "McDowell": "McDonnell", "Packers": "Butchers", "Exchange": "Trade",
+    "James": "Jameson", "Halsted": "Halstead", "Garfield": "Garfeld", "Western": "Westmont"
+  },
+  "rail_default": "Stockyard Line"
+}

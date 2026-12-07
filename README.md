@@ -24,6 +24,14 @@ A single player, low poly business sim with a grindy loop: produce, sell, earn, 
 F5 saves to the current save slot. Loading a save is left to the main menu. Run the slice test with
 `godot --headless --path . -s res://tests/test_slice.gd`.
 
+## Back of the Yards map
+
+`scenes/world/back_of_the_yards.tscn` is a low poly blockout of the neighborhood built from
+USGS lidar and OpenStreetMap data: terrain, streets, alleys, sidewalks and about 5,600
+buildings with real heights. Open the scene and press F6 to walk it. Sources, licenses,
+required credits and how to rebuild the data are in [docs/map_data.md](docs/map_data.md).
+Run the map test with `godot --headless --path . -s res://tests/test_map.gd`.
+
 ## Project layout
 
 | Folder | Contents |
@@ -33,6 +41,8 @@ F5 saves to the current save slot. Loading a save is left to the main menu. Run 
 | `data/` | Resources for items, recipes, prices and config (`.tres`) |
 | `ui/` | Menus, HUD and other UI scenes and themes |
 | `assets/` | Models, textures, audio and fonts |
+| `tools/` | Offline scripts (map data pipeline), ignored by Godot |
+| `docs/` | Notes such as map data sources and licenses |
 
 ## Input
 

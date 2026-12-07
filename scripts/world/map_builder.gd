@@ -1,0 +1,402 @@
+@tool
+class_name MapBuilder
+extends Node3D
+## Builds the low poly neighborhood blockout from the map JSON made by tools/map_pipeline.
+## Terrain, sidewalks, streets, alleys, rail beds, green lots and building massings are
+## generated as merged chunk meshes with static collision. Runs in the editor too, so the
+## map shows up when the scene is opened (generated nodes are not saved into the scene).
+
+const SIDEWALK := 3.0 ## Extra width on each side of a street for the sidewalk, in meters.
+const SEGMENT_STEP := 6.0 ## Road ribbons are split this often so they follow the terrain.
+
+@export_file("*.json") var map_path := "res://data/map/back_of_the_yards.json"
+@export var chunk_size := 200.0
+@export var build_collision := true
+@export var street_signs := true
+## Click in the inspector to regenerate after changing the JSON.
+@export var rebuild_now := false:
+	set(value):
+		if value and is_inside_tree():
+			build()
+
+var data: Dictionary = {}
+var _terrain: Dictionary = {}
+var _heights := PackedFloat32Array()
+var _materials := {}
+
+
+func _ready() -> void:
+	build()
+
+
+## Ground height (relative to the map base) at a world x/z, bilinear from the terrain grid.
+func ground_height(x: float, z: float) -> float:
+	if _heights.is_empty():
+		return 0.0
+	var w: int = _terrain.w
+	var h: int = _terrain.h
+	var cell: float = _terrain.cell
+	var fx := clampf((x - float(_terrain.x0)) / cell, 0.0, w - 1.001)
+	var fz := clampf((z - float(_terrain.z0)) / cell, 0.0, h - 1.001)
+	var j := int(fx)
+	var i := int(fz)
+	var tx := fx - j
+	var tz := fz - i
+	var a := _heights[i * w + j]
+	var b := _heights[i * w + j + 1]
+	var c := _heights[(i + 1) * w + j]
+	var d := _heights[(i + 1) * w + j + 1]
+	return lerpf(lerpf(a, b, tx), lerpf(c, d, tx), tz)
+
+
+func build() -> void:
+	for child in get_children():
+		child.free()
+	var text := FileAccess.get_file_as_string(map_path)
+	if text.is_empty():
+		push_error("MapBuilder: could not read %s" % map_path)
+		return
+	data = JSON.parse_string(text)
+	_terrain = data.terrain
+	_heights = PackedFloat32Array(_terrain.y)
+	_build_terrain()
+	_build_flat_layers()
+	_build_buildings()
+	if street_signs:
+		_build_signs()
+
+
+# ---------------------------------------------------------------- materials
+
+func _mat(key: String) -> StandardMaterial3D:
+	if _materials.has(key):
+		return _materials[key]
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	m.vertex_color_is_srgb = true
+	m.roughness = 0.95
+	if key == "ground":
+		m.roughness = 1.0
+	_materials[key] = m
+	return m
+
+
+func _add_mesh(node_name: String, st: SurfaceTool, mat_key: String, collide: bool) -> void:
+	var mesh := st.commit()
+	if mesh.get_surface_count() == 0:
+		return
+	mesh.surface_set_material(0, _mat(mat_key))
+	var mi := MeshInstance3D.new()
+	mi.name = node_name
+	mi.mesh = mesh
+	add_child(mi)
+	if collide and build_collision and not Engine.is_editor_hint():
+		var body := StaticBody3D.new()
+		body.name = "Body"
+		var shape := CollisionShape3D.new()
+		var concave := ConcavePolygonShape3D.new()
+		concave.set_faces(mesh.get_faces())
+		shape.shape = concave
+		body.add_child(shape)
+		mi.add_child(body)
+
+
+## Adds a triangle with a flat normal, fixing the winding so it faces along `n`.
+static func _tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, n: Vector3, col: Color) -> void:
+	if (b - a).cross(c - a).dot(n) > 0.0:
+		var t := b
+		b = c
+		c = t
+	st.set_color(col)
+	st.set_normal(n)
+	st.add_vertex(a)
+	st.add_vertex(b)
+	st.add_vertex(c)
+
+
+static func _quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, n: Vector3, col: Color) -> void:
+	_tri(st, a, b, c, n, col)
+	_tri(st, a, c, d, n, col)
+
+
+static func _pts(flat: Array) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for k in range(0, flat.size(), 2):
+		out.append(Vector2(flat[k], flat[k + 1]))
+	return out
+
+
+# ---------------------------------------------------------------- terrain
+
+func _build_terrain() -> void:
+	var w: int = _terrain.w
+	var h: int = _terrain.h
+	var cell: float = _terrain.cell
+	var x0: float = _terrain.x0
+	var z0: float = _terrain.z0
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in range(h - 1):
+		for j in range(w - 1):
+			var p00 := Vector3(x0 + j * cell, _heights[i * w + j], z0 + i * cell)
+			var p10 := Vector3(x0 + (j + 1) * cell, _heights[i * w + j + 1], z0 + i * cell)
+			var p01 := Vector3(x0 + j * cell, _heights[(i + 1) * w + j], z0 + (i + 1) * cell)
+			var p11 := Vector3(x0 + (j + 1) * cell, _heights[(i + 1) * w + j + 1], z0 + (i + 1) * cell)
+			var shade := 0.92 + 0.08 * sin(float(i * 7 + j * 13))
+			var col := Color(0.33, 0.31, 0.26) * shade
+			var n1 := (p01 - p00).cross(p10 - p00).normalized()
+			var n2 := (p01 - p10).cross(p11 - p10).normalized()
+			_tri(st, p00, p10, p01, n1, col)
+			_tri(st, p10, p11, p01, n2, col)
+	_add_mesh("Terrain", st, "ground", true)
+
+
+# ---------------------------------------------------------------- roads, lots, rails
+
+const ROAD_COLOR := {
+	"secondary": Color(0.17, 0.17, 0.18), "tertiary": Color(0.19, 0.19, 0.2),
+	"residential": Color(0.21, 0.21, 0.21), "unclassified": Color(0.21, 0.21, 0.21),
+	"alley": Color(0.3, 0.29, 0.27), "unknown": Color(0.22, 0.22, 0.22), "pedestrian": Color(0.45, 0.44, 0.42),
+}
+const SIDEWALK_COLOR := Color(0.52, 0.51, 0.48)
+const AREA_COLOR := {"green": Color(0.27, 0.36, 0.2), "lot": Color(0.38, 0.35, 0.3)}
+const RAIL_COLOR := Color(0.3, 0.26, 0.22)
+
+
+func _build_flat_layers() -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for a in data.areas:
+		var poly := _pts(a.pts)
+		var idx := Geometry2D.triangulate_polygon(poly)
+		var col: Color = AREA_COLOR.get(a.k, AREA_COLOR.lot)
+		for t in range(0, idx.size(), 3):
+			var v := []
+			for k in 3:
+				var p := poly[idx[t + k]]
+				v.append(Vector3(p.x, ground_height(p.x, p.y) + 0.03, p.y))
+			_tri(st, v[0], v[1], v[2], Vector3.UP, col)
+	for r in data.rails:
+		_ribbon(st, _pts(r.pts), 4.0, 0.12, RAIL_COLOR, false)
+	# Sidewalks first, then asphalt slightly above so intersections read as road.
+	for r in data.roads:
+		if r.c != "alley" and r.c != "pedestrian":
+			_ribbon(st, _pts(r.pts), float(r.w) + SIDEWALK * 2.0, 0.06, SIDEWALK_COLOR, true)
+	for r in data.roads:
+		_ribbon(st, _pts(r.pts), float(r.w), 0.1, ROAD_COLOR.get(r.c, ROAD_COLOR.unknown), true)
+	_add_mesh("Streets", st, "ground", false)
+
+
+## Flat strip along a polyline, draped over the terrain. Ends are extended by half the width
+## so crossing streets close their corners.
+func _ribbon(st: SurfaceTool, line: PackedVector2Array, width: float, lift: float, col: Color, cap: bool) -> void:
+	if line.size() < 2:
+		return
+	var pts := PackedVector2Array()
+	for k in range(line.size() - 1):
+		var a := line[k]
+		var b := line[k + 1]
+		var steps := maxi(1, ceili(a.distance_to(b) / SEGMENT_STEP))
+		for s in steps:
+			pts.append(a.lerp(b, float(s) / steps))
+	pts.append(line[line.size() - 1])
+	if cap:
+		var d0 := (pts[0] - pts[1]).normalized()
+		var d1 := (pts[pts.size() - 1] - pts[pts.size() - 2]).normalized()
+		pts[0] += d0 * width * 0.5
+		pts[pts.size() - 1] += d1 * width * 0.5
+	var half := width * 0.5
+	var left := []
+	var right := []
+	for k in pts.size():
+		var dir: Vector2
+		if k == 0:
+			dir = pts[1] - pts[0]
+		elif k == pts.size() - 1:
+			dir = pts[k] - pts[k - 1]
+		else:
+			dir = (pts[k + 1] - pts[k - 1])
+		dir = dir.normalized()
+		var side := Vector2(-dir.y, dir.x) * half
+		var l := pts[k] + side
+		var r := pts[k] - side
+		left.append(Vector3(l.x, ground_height(l.x, l.y) + lift, l.y))
+		right.append(Vector3(r.x, ground_height(r.x, r.y) + lift, r.y))
+	for k in pts.size() - 1:
+		_quad(st, left[k], left[k + 1], right[k + 1], right[k], Vector3.UP, col)
+
+
+# ---------------------------------------------------------------- buildings
+
+const BRICK := [Color(0.45, 0.22, 0.16), Color(0.5, 0.3, 0.2), Color(0.38, 0.2, 0.15), Color(0.58, 0.46, 0.34),
+		Color(0.42, 0.36, 0.3), Color(0.55, 0.52, 0.47), Color(0.33, 0.3, 0.28), Color(0.6, 0.38, 0.26)]
+const SIDING := [Color(0.62, 0.6, 0.55), Color(0.5, 0.55, 0.58), Color(0.66, 0.62, 0.5), Color(0.45, 0.47, 0.42)]
+const INDUSTRIAL := [Color(0.42, 0.42, 0.4), Color(0.5, 0.48, 0.44), Color(0.36, 0.37, 0.38), Color(0.47, 0.38, 0.3)]
+const ROOF_FLAT := Color(0.22, 0.22, 0.23)
+const ROOF_SHINGLE := [Color(0.18, 0.18, 0.2), Color(0.26, 0.2, 0.17), Color(0.3, 0.3, 0.3), Color(0.2, 0.24, 0.26)]
+
+
+func _wall_color(b: Dictionary, seed_i: int) -> Color:
+	var k: String = b.k
+	if k == "industrial" or k == "warehouse" or k == "garage":
+		return INDUSTRIAL[seed_i % INDUSTRIAL.size()]
+	if b.has("roof") and seed_i % 3 == 0:
+		return SIDING[seed_i % SIDING.size()]
+	return BRICK[seed_i % BRICK.size()]
+
+
+func _build_buildings() -> void:
+	var chunks := {}
+	for b in data.buildings:
+		var poly := _pts(b.pts)
+		var c := Vector2.ZERO
+		for p in poly:
+			c += p
+		c /= poly.size()
+		var key := Vector2i(floori(c.x / chunk_size), floori(c.y / chunk_size))
+		if not chunks.has(key):
+			var st := SurfaceTool.new()
+			st.begin(Mesh.PRIMITIVE_TRIANGLES)
+			chunks[key] = st
+		var seed_i := absi(hash(Vector2i(roundi(c.x), roundi(c.y))))
+		if b.get("roof", "flat") == "gable":
+			_gable(chunks[key], b, poly, seed_i)
+		else:
+			_prism(chunks[key], b, poly, seed_i)
+	for key in chunks:
+		_add_mesh("Buildings_%d_%d" % [key.x, key.y], chunks[key], "building", true)
+
+
+func _prism(st: SurfaceTool, b: Dictionary, poly: PackedVector2Array, seed_i: int) -> void:
+	var y0: float = float(b.b) - 0.4
+	var y1: float = float(b.b) + float(b.h)
+	var wall := _wall_color(b, seed_i)
+	var n := poly.size()
+	var ccw := _signed_area(poly) > 0.0
+	for k in n:
+		var a := poly[k]
+		var c := poly[(k + 1) % n]
+		var d := c - a
+		var out := Vector3(d.y, 0, -d.x) if ccw else Vector3(-d.y, 0, d.x)
+		_quad(st, Vector3(a.x, y0, a.y), Vector3(c.x, y0, c.y), Vector3(c.x, y1, c.y), Vector3(a.x, y1, a.y),
+				out.normalized(), wall)
+	var idx := Geometry2D.triangulate_polygon(poly)
+	if idx.is_empty():
+		idx = Geometry2D.triangulate_polygon(Geometry2D.convex_hull(poly))
+		poly = Geometry2D.convex_hull(poly)
+	var roof := ROOF_FLAT.lerp(wall, 0.15)
+	for t in range(0, idx.size(), 3):
+		var p0 := poly[idx[t]]
+		var p1 := poly[idx[t + 1]]
+		var p2 := poly[idx[t + 2]]
+		_tri(st, Vector3(p0.x, y1, p0.y), Vector3(p1.x, y1, p1.y), Vector3(p2.x, y1, p2.y), Vector3.UP, roof)
+
+
+## Rectangle footprint r0..r3 where r0->r1 is the long side; ridge runs along it.
+func _gable(st: SurfaceTool, b: Dictionary, r: PackedVector2Array, seed_i: int) -> void:
+	var y0: float = float(b.b) - 0.4
+	var ye: float = float(b.b) + float(b.eave)
+	var yr: float = float(b.b) + float(b.h)
+	var wall := _wall_color(b, seed_i)
+	var roof: Color = ROOF_SHINGLE[seed_i % ROOF_SHINGLE.size()]
+	var center := (r[0] + r[1] + r[2] + r[3]) * 0.25
+	var m0 := (r[3] + r[0]) * 0.5
+	var m1 := (r[1] + r[2]) * 0.5
+	var R0 := Vector3(m0.x, yr, m0.y)
+	var R1 := Vector3(m1.x, yr, m1.y)
+	for k in 4:
+		var a := r[k]
+		var c := r[(k + 1) % 4]
+		var mid := (a + c) * 0.5
+		var out2 := (mid - center).normalized()
+		var out := Vector3(out2.x, 0, out2.y)
+		_quad(st, Vector3(a.x, y0, a.y), Vector3(c.x, y0, c.y), Vector3(c.x, ye, c.y), Vector3(a.x, ye, a.y), out, wall)
+	# gable ends (short sides r1->r2 and r3->r0)
+	_tri(st, Vector3(r[1].x, ye, r[1].y), Vector3(r[2].x, ye, r[2].y), R1,
+			Vector3((m1 - center).x, 0, (m1 - center).y).normalized(), wall)
+	_tri(st, Vector3(r[3].x, ye, r[3].y), Vector3(r[0].x, ye, r[0].y), R0,
+			Vector3((m0 - center).x, 0, (m0 - center).y).normalized(), wall)
+	# roof planes
+	for side in [[0, 1], [2, 3]]:
+		var a: Vector2 = r[side[0]]
+		var c: Vector2 = r[side[1]]
+		var ea := Vector3(a.x, ye, a.y)
+		var ec := Vector3(c.x, ye, c.y)
+		var ridge_a: Vector3 = R0 if side[0] == 0 else R1
+		var ridge_c: Vector3 = R1 if side[0] == 0 else R0
+		var nrm := (ec - ea).cross(ridge_a - ea).normalized()
+		if nrm.y < 0.0:
+			nrm = -nrm
+		_quad(st, ea, ec, ridge_c, ridge_a, nrm, roof)
+
+
+static func _signed_area(poly: PackedVector2Array) -> float:
+	var s := 0.0
+	for k in poly.size():
+		var a := poly[k]
+		var b := poly[(k + 1) % poly.size()]
+		s += a.x * b.y - b.x * a.y
+	return s * 0.5
+
+
+# ---------------------------------------------------------------- signs
+
+func _build_signs() -> void:
+	var signs := Node3D.new()
+	signs.name = "StreetSigns"
+	add_child(signs)
+	var pole_mesh := CylinderMesh.new()
+	pole_mesh.top_radius = 0.04
+	pole_mesh.bottom_radius = 0.04
+	pole_mesh.height = 3.0
+	var seen := {}
+	for r in data.roads:
+		var nm: String = r.get("name", "")
+		if nm.is_empty() or r.c == "alley":
+			continue
+		var line := _pts(r.pts)
+		if line.size() < 2 or line[0].distance_to(line[line.size() - 1]) < 60.0:
+			continue
+		# one sign per name per ~150 m block
+		var p := line[0]
+		var key := "%s_%d_%d" % [nm, roundi(p.x / 150.0), roundi(p.y / 150.0)]
+		if seen.has(key):
+			continue
+		seen[key] = true
+		var dir := (line[1] - line[0]).normalized()
+		var side := Vector2(-dir.y, dir.x) * (float(r.w) * 0.5 + SIDEWALK * 0.6)
+		var at := p + dir * (float(r.w) + 4.0) + side
+		var y := ground_height(at.x, at.y)
+		var pole := MeshInstance3D.new()
+		pole.mesh = pole_mesh
+		pole.position = Vector3(at.x, y + 1.5, at.y)
+		signs.add_child(pole)
+		var rot_y := -atan2(dir.y, dir.x)
+		var plate := MeshInstance3D.new()
+		var box := BoxMesh.new()
+		box.size = Vector3(nm.length() * 0.105 + 0.2, 0.26, 0.02)
+		box.material = _sign_material()
+		plate.mesh = box
+		plate.position = Vector3(at.x, y + 2.85, at.y)
+		plate.rotation.y = rot_y
+		signs.add_child(plate)
+		for face in [0.0, PI]:
+			var label := Label3D.new()
+			label.text = nm
+			label.font_size = 48
+			label.pixel_size = 0.004
+			label.outline_size = 0
+			label.modulate = Color(0.95, 0.95, 0.9)
+			label.position = Vector3(0, 0, 0.015)
+			var pivot := Node3D.new()
+			pivot.rotation.y = face
+			pivot.add_child(label)
+			plate.add_child(pivot)
+
+
+func _sign_material() -> StandardMaterial3D:
+	if not _materials.has("sign"):
+		var pm := StandardMaterial3D.new()
+		pm.albedo_color = Color(0.08, 0.32, 0.17)
+		_materials["sign"] = pm
+	return _materials["sign"]
