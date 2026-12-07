@@ -3,6 +3,8 @@ extends Node
 ## using a fade to black. It pauses GameClock outside of gameplay.
 
 signal scene_changed(path: String)
+## Emitted as the fade to black starts, before the scene is swapped.
+signal scene_changing(path: String, fade_time: float)
 
 const SPLASH_SCENE := "res://scenes/boot/splash.tscn"
 const MENU_SCENE := "res://ui/main_menu/main_menu.tscn"
@@ -78,6 +80,7 @@ func _change(path: String, gameplay: bool) -> void:
 	if _busy:
 		return
 	_busy = true
+	scene_changing.emit(path, fade_time)
 	GameClock.paused = true
 	_fade_rect.mouse_filter = Control.MOUSE_FILTER_STOP
 	await _fade_to(1.0)
