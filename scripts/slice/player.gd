@@ -18,6 +18,8 @@ var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity", 9
 ## When true, movement and look are disabled (for example while a menu is open).
 var input_locked := false
 
+var _look_scale := 1.0
+var _invert_y := false
 var _current_target: Node = null
 var _last_prompt := ""
 
@@ -26,7 +28,15 @@ func _ready() -> void:
 	add_to_group("player")
 	ray.target_position = Vector3(0, 0, -interact_distance)
 	ray.add_exception(self)
+	_apply_settings()
+	Settings.changed.connect(func(section, _key, _value): if section == "controls": _apply_settings())
 	capture_mouse()
+
+
+func _apply_settings() -> void:
+	_look_scale = float(Settings.get_value("controls", "mouse_sensitivity"))
+	_invert_y = bool(Settings.get_value("controls", "invert_y"))
+	camera.fov = float(Settings.get_value("controls", "fov"))
 
 
 func capture_mouse() -> void:
@@ -49,8 +59,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if input_locked:
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		rotate_y(-event.relative.x * mouse_sensitivity)
-		head.rotate_x(-event.relative.y * mouse_sensitivity)
+		var sens := mouse_sensitivity * _look_scale
+		rotate_y(-event.relative.x * sens)
+		head.rotate_x(-event.relative.y * sens * (-1.0 if _invert_y else 1.0))
 		head.rotation.x = clampf(head.rotation.x, deg_to_rad(-85), deg_to_rad(85))
 	elif event is InputEventMouseButton and event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		capture_mouse()

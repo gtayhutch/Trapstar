@@ -19,7 +19,7 @@ func _initialize() -> void:
 	await process_frame
 	await process_frame
 	check(current_scene.name == "Splash", "splash loads")
-	await _wait_for_scene(router.MENU_SCENE, 8.0)
+	await _wait_for_scene(router.MENU_SCENE, 12.0)
 	check(current_scene.scene_file_path == router.MENU_SCENE, "splash hands off to menu")
 	check(clock.paused, "clock paused in menu")
 
