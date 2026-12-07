@@ -208,8 +208,13 @@ func _build_flat_layers() -> void:
 			var holder := Node3D.new()
 			holder.name = "StreetPieces"
 			add_child(holder)
+			var lights := StreetLightPool.new()
+			lights.name = "StreetLights"
+			sd.bulb_material = lights.bulb_material
 			sd.build_pieces()
 			sd.commit(holder)
+			add_child(lights)
+			lights.setup(sd.lamp_heads)
 		return
 	st = SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)

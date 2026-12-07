@@ -25,6 +25,10 @@ var _batches := {} ## "chunk|piece|part" -> Array[Transform3D]
 var _batch_mesh := {}
 var _batch_range := {}
 var counts := {}
+## World positions just under each street lamp's bulb, for StreetLightPool.
+var lamp_heads := PackedVector3Array()
+## Emissive material for lamp bulbs; StreetLightPool owns it and dims it by day.
+var bulb_material: Material
 
 
 func _init(p_map: MapBuilder) -> void:
@@ -57,10 +61,14 @@ func _add_seg(seg: Array) -> void:
 ## True if `p` is on the carriageway of a street other than `road` (plus `pad` meters).
 ## Alleys count only when `alleys` is set. Past the dead end of a street (like the far side
 ## of a T junction) doesn't count.
-func _on_other_road(p: Vector2, road: int, pad: float, alleys: bool) -> bool:
+## `skip_same_name` treats roads sharing a street name (split carriageways) as one road.
+func _on_other_road(p: Vector2, road: int, pad: float, alleys: bool, skip_same_name := false) -> bool:
+	var own_name: String = map.data.roads[road].get("name", "") if skip_same_name else ""
 	for si in _grid.get(Vector2i(floori(p.x / GRID), floori(p.y / GRID)), []):
 		var s: Array = _segs[si]
 		if s[4] == road or (s[3] == "alley" and not alleys):
+			continue
+		if own_name != "" and map.data.roads[s[4]].get("name", "") == own_name:
 			continue
 		var a: Vector2 = s[0]
 		var ab: Vector2 = s[1] - a
@@ -172,7 +180,11 @@ func _add_surface(node_name: String, st: SurfaceTool, mat_name: String, tint := 
 
 func _place(pos: Vector3, piece: String, xf: Transform3D, fade: float) -> void:
 	var chunk := Vector2i(floori(pos.x / chunk_size), floori(pos.z / chunk_size))
-	var parts: Array = _stop_sign() if piece == "StopSign" else FacadeBuilder._piece(piece)
+	var parts: Array
+	match piece:
+		"StopSign": parts = _stop_sign()
+		"StreetLamp": parts = _street_lamp()
+		_: parts = FacadeBuilder._piece(piece)
 	for i in parts.size():
 		var key := "%d_%d|%s|%d" % [chunk.x, chunk.y, piece, i]
 		if not _batches.has(key):
@@ -278,6 +290,7 @@ func build_pieces() -> void:
 				_place(mpos, "Prop_ManholeCover", Transform3D(Basis(x3, Vector3.UP, z3), mpos), 90.0))
 	_crosswalks()
 	_junction_pieces()
+	_street_lamps()
 
 
 ## Crosswalk across each street just before it enters a crossing street.
@@ -544,3 +557,68 @@ func _stop_sign() -> Array:
 		[plate, Transform3D(Basis(Vector3.RIGHT, PI * 0.5).rotated(Vector3.BACK, PI / 8.0), Vector3(0, 2.2, 0.02))],
 	]
 	return _stop_parts
+
+
+# ---------------------------------------------------------------- street lamps
+
+const LAMP_SCALE := 12.0 ## Kenney light-curved is ~0.68 units tall; x12 gives an 8 m cobra-head pole
+const LAMP_ARM := 2.2 ## meters from the pole to the bulb, toward the road
+const LAMP_HEAD_Y := 7.75 ## bulb height above the pole base
+const LAMP_SPACING := {"secondary": 32.0, "tertiary": 34.0, "alley": 46.0}
+const LAMP_SPACING_DEFAULT := 38.0
+
+## Cobra-head lamps along every street and alley. Arterials get both sides,
+## side streets alternate sides, alleys get one side.
+func _street_lamps() -> void:
+	for ri in map.data.roads.size():
+		var r: Dictionary = map.data.roads[ri]
+		if r.c == "pedestrian" or r.c == "service":
+			continue
+		var line := MapBuilder._pts(r.pts)
+		var half := float(r.w) * 0.5
+		var alley: bool = r.c == "alley"
+		var both: bool = r.c in ARTERIAL
+		var spacing: float = LAMP_SPACING.get(r.c, LAMP_SPACING_DEFAULT)
+		var count := [0]
+		_walk(line, spacing, func(p: Vector2, dir: Vector2, _s: float, _along: float) -> void:
+			count[0] += 1
+			var sides: Array = [-1.0, 1.0] if both else [1.0 if count[0] % 2 == 0 or alley else -1.0]
+			for side in sides:
+				var nrm: Vector2 = Vector2(-dir.y, dir.x) * side # away from the road
+				var off: float = half + (0.4 if alley else 0.7)
+				var c: Vector2 = p + nrm * off
+				if _on_other_road(c, ri, 2.5, alley) or _on_other_road(p, ri, 6.0, false, true):
+					continue
+				var pos := Vector3(c.x, map.ground_height(c.x, c.y) + (0.0 if alley else 0.25), c.y)
+				var z3 := Vector3(nrm.x, 0, nrm.y) # Kenney arm reaches along local -Z, so -Z faces the road
+				var xf := Transform3D(Basis(Vector3.UP.cross(z3), Vector3.UP, z3), pos)
+				_place(pos, "StreetLamp", xf, 260.0)
+				lamp_heads.append(pos + Vector3(0, LAMP_HEAD_Y - 0.25, 0) - z3 * LAMP_ARM))
+
+
+var _lamp_parts := []
+
+func _street_lamp() -> Array:
+	if not _lamp_parts.is_empty():
+		return _lamp_parts
+	var ps: PackedScene = load("res://assets/kenney/city-kit-roads/light-curved.glb")
+	var out := []
+	if ps:
+		var root := ps.instantiate()
+		FacadeBuilder._collect(root, Transform3D.IDENTITY, out)
+		root.free()
+	var metal := StandardMaterial3D.new()
+	metal.albedo_color = Color(0.2, 0.21, 0.2)
+	metal.metallic = 0.5
+	metal.roughness = 0.55
+	var s := Basis.from_scale(Vector3.ONE * LAMP_SCALE)
+	for part in out:
+		var mesh: Mesh = (part[0] as Mesh).duplicate()
+		for i in mesh.get_surface_count():
+			mesh.surface_set_material(i, metal)
+		_lamp_parts.append([mesh, Transform3D(s, Vector3.ZERO) * (part[1] as Transform3D)])
+	var bulb := BoxMesh.new()
+	bulb.size = Vector3(0.38, 0.06, 0.7)
+	bulb.material = bulb_material
+	_lamp_parts.append([bulb, Transform3D(Basis(), Vector3(0, LAMP_HEAD_Y, -LAMP_ARM))])
+	return _lamp_parts

@@ -1,0 +1,114 @@
+class_name StreetLightPool
+extends Node3D
+## Lights for the map's street lamps. The map has hundreds of lamps, far more than
+## real lights the renderer can afford, so a small pool of spot lights is moved
+## to the lamps nearest the camera a few times a second. Every lamp's bulb glows
+## through one shared emissive material, so distant streets still read as lit.
+## Joins the "night_lights" group; DayNightCycle calls set_night_amount().
+
+const CELL := 32.0
+
+## Spot lights in the pool. Lamps past `light_distance` only show their bulb glow.
+@export var pool_size := 20
+@export var light_distance := 55.0
+@export var light_energy := 9.0
+@export var light_color := StreetLampLight.SODIUM
+@export var bulb_energy := 6.0
+@export var refresh_interval := 0.25
+
+## Shared by every bulb mesh; its glow follows the night amount.
+var bulb_material: StandardMaterial3D
+var heads := PackedVector3Array()
+
+var _grid := {}
+var _lights: Array[SpotLight3D] = []
+var _night := 0.0
+var _timer := 0.0
+
+
+func _init() -> void:
+	bulb_material = StandardMaterial3D.new()
+	bulb_material.albedo_color = Color(0.25, 0.22, 0.18)
+	bulb_material.emission_enabled = true
+	bulb_material.emission = light_color
+	bulb_material.emission_energy_multiplier = 0.0
+
+
+## Lamp head positions (world space, just under the bulb).
+func setup(p_heads: PackedVector3Array) -> void:
+	heads = p_heads
+	_grid.clear()
+	for i in heads.size():
+		var c := Vector2i(floori(heads[i].x / CELL), floori(heads[i].z / CELL))
+		var cell: PackedInt32Array = _grid.get(c, PackedInt32Array())
+		cell.append(i) # packed arrays are copied, so write it back
+		_grid[c] = cell
+
+
+func _ready() -> void:
+	add_to_group(DayNightCycle.NIGHT_GROUP)
+	for i in pool_size:
+		var l := SpotLight3D.new()
+		l.light_color = light_color
+		l.light_energy = light_energy
+		l.spot_range = 17.0
+		l.spot_angle = 66.0
+		l.spot_attenuation = 0.8
+		l.spot_angle_attenuation = 1.6
+		l.shadow_enabled = false
+		l.distance_fade_enabled = true
+		l.distance_fade_begin = light_distance - 15.0
+		l.distance_fade_length = 15.0
+		l.visible = false
+		add_child(l)
+		l.global_basis = Basis.looking_at(Vector3.DOWN, Vector3.FORWARD)
+		_lights.append(l)
+
+
+func set_night_amount(amount: float) -> void:
+	_night = amount
+	bulb_material.emission_energy_multiplier = bulb_energy * smoothstep(0.3, 0.7, amount)
+	_timer = 0.0
+
+
+func _process(delta: float) -> void:
+	_timer -= delta
+	if _timer > 0.0:
+		return
+	_timer = refresh_interval
+	var on := _night > 0.5
+	var cam := get_viewport().get_camera_3d()
+	if not on or cam == null or heads.is_empty():
+		for l in _lights:
+			l.visible = false
+		return
+	var near := nearest(cam.global_position, _lights.size())
+	for i in _lights.size():
+		var l := _lights[i]
+		if i < near.size():
+			l.global_position = heads[near[i]]
+			l.visible = true
+		else:
+			l.visible = false
+
+
+## Indices of up to `count` lamp heads closest to `p`, within light_distance.
+func nearest(p: Vector3, count: int) -> PackedInt32Array:
+	var found: Array = []
+	var r := ceili(light_distance / CELL)
+	var c0 := Vector2i(floori(p.x / CELL), floori(p.z / CELL))
+	var max_d2 := light_distance * light_distance
+	for dx in range(-r, r + 1):
+		for dz in range(-r, r + 1):
+			var c := c0 + Vector2i(dx, dz)
+			if not _grid.has(c):
+				continue
+			for i in _grid[c] as PackedInt32Array:
+				var d2 := heads[i].distance_squared_to(p)
+				if d2 < max_d2:
+					found.append(Vector2(d2, i))
+	found.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.x < b.x)
+	var out := PackedInt32Array()
+	for k in mini(count, found.size()):
+		out.append(int(found[k].y))
+	return out
