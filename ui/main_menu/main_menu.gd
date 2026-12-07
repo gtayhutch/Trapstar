@@ -55,7 +55,12 @@ func _ready() -> void:
 func _load_art() -> void:
 	var bg := UiArt.texture(UiArt.MENU_BACKGROUND)
 	_background.texture = bg
-	(_backdrop.material as ShaderMaterial).set_shader_parameter("show_placeholder", bg == null)
+	var mat := _backdrop.material as ShaderMaterial
+	mat.set_shader_parameter("show_placeholder", bg == null)
+	if bg:
+		# Real art is busier than the placeholder: shade more behind the menu.
+		mat.set_shader_parameter("left_shade", 0.85)
+		mat.set_shader_parameter("grain", 0.04)
 	var logo := UiArt.texture(UiArt.TITLE_LOGO)
 	_title_logo.texture = logo
 	_title_logo.visible = logo != null

@@ -47,7 +47,12 @@ void fragment() {
 		vec3 c = base * (1.0 - darkness) + n;
 		COLOR = vec4(c, 1.0);
 	} else {
-		// Overlay only: black with alpha for darkening, plus grain.
-		COLOR = vec4(vec3(step(0.0, n)), clamp(darkness * (1.0 - abs(n)) + abs(n), 0.0, 1.0));
+		// Overlay only: black at `darkness`, then grain on top (white specks
+		// for n > 0, black for n < 0), composited into one premultiplied-free
+		// colour so the image underneath keeps its own detail.
+		float g = abs(n);
+		float a = darkness + g - darkness * g;
+		vec3 rgb = a > 0.0 ? vec3(step(0.0, n) * g / a) : vec3(0.0);
+		COLOR = vec4(rgb, a);
 	}
 }

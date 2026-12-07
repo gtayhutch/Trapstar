@@ -25,6 +25,7 @@ script = ExtResource("1_menu")
 
 [node name="Background" type="TextureRect" parent="."]
 unique_name_in_owner = true
+texture_filter = 4
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -59,6 +60,7 @@ theme_override_constants/separation = 4
 
 [node name="TitleLogo" type="TextureRect" parent="Left"]
 unique_name_in_owner = true
+texture_filter = 4
 visible = false
 custom_minimum_size = Vector2(720, 240)
 layout_mode = 2
