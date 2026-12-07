@@ -71,6 +71,11 @@ func _load_art() -> void:
 		_music.volume_db = -30.0
 		_music.play()
 		create_tween().tween_property(_music, "volume_db", 0.0, 2.5)
+		SceneRouter.scene_changing.connect(_fade_out_music)
+
+
+func _fade_out_music(_path: String, time: float) -> void:
+	create_tween().tween_property(_music, "volume_db", -40.0, time)
 
 
 ## Title and buttons slide in; the background drifts slowly.
