@@ -32,6 +32,25 @@ buildings with real heights. Open the scene and press F6 to walk it. Sources, li
 required credits and how to rebuild the data are in [docs/map_data.md](docs/map_data.md).
 Run the map test with `godot --headless --path . -s res://tests/test_map.gd`.
 
+## Menus and settings
+
+Boot goes splash (studio card, then the content advisory) to the main menu. Any key skips a card, Esc skips both.
+The Settings screen (main menu and pause menu) covers window mode, resolution, V-Sync, frame cap, quality,
+render scale, brightness, volume (Master, Music, SFX buses), mouse sensitivity, invert Y, FOV and key rebinding.
+It saves to `user://settings.cfg`. The shared look lives in `ui/theme/trapstar_theme.tres` (Oswald and Barlow, both SIL OFL).
+
+Menu art is picked up by file name, no code changes needed (see `ui/common/ui_art.gd`). Until a file exists the
+screens use text and a shader-drawn placeholder skyline.
+
+| File (`.webp`, `.png` or `.jpg`) | Size | Notes |
+| --- | --- | --- |
+| `assets/ui/splash/studio_logo` | 1920 x 960 | Transparent background, light artwork. Shown on black. |
+| `assets/ui/menu/title_logo` | 2160 x 720 | Transparent background. Replaces the TRAPSTAR text. |
+| `assets/ui/menu/menu_background` | 3840 x 2160 | Keep the left third dark and quiet; the buttons sit there. |
+| `assets/audio/music/menu_theme` (`.ogg`) | | Loops on the main menu, Music bus. |
+
+Run the settings test with `godot --headless --path . -s res://tests/test_settings.gd`.
+
 ## Project layout
 
 | Folder | Contents |

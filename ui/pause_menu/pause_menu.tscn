@@ -1,7 +1,8 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://ui/pause_menu/pause_menu.gd" id="1_pause"]
 [ext_resource type="Script" path="res://ui/common/save_slot_list.gd" id="2_slots"]
+[ext_resource type="PackedScene" path="res://ui/settings/settings_menu.tscn" id="3_settings"]
 
 [node name="PauseMenu" type="CanvasLayer"]
 process_mode = 3
@@ -25,7 +26,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0, 0, 0, 0.65)
+color = Color(0.02, 0.018, 0.016, 0.78)
 
 [node name="MainPanel" type="PanelContainer" parent="Root"]
 unique_name_in_owner = true
@@ -41,6 +42,7 @@ offset_right = 260.0
 offset_bottom = 330.0
 grow_horizontal = 2
 grow_vertical = 2
+theme_type_variation = &"AccentPanel"
 
 [node name="Margin" type="MarginContainer" parent="Root/MainPanel"]
 layout_mode = 2
@@ -55,16 +57,15 @@ theme_override_constants/separation = 12
 
 [node name="Title" type="Label" parent="Root/MainPanel/Margin/VBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.93, 0.9, 0.84, 1)
-theme_override_font_sizes/font_size = 56
+theme_type_variation = &"TitleLabel"
+theme_override_font_sizes/font_size = 72
 text = "PAUSED"
 horizontal_alignment = 1
 
 [node name="StatusLabel" type="Label" parent="Root/MainPanel/Margin/VBox"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.6, 0.58, 0.54, 1)
-theme_override_font_sizes/font_size = 22
+theme_type_variation = &"DimLabel"
 text = "Day 1, 7:00 AM    $500    Slot 1"
 horizontal_alignment = 1
 
@@ -76,48 +77,48 @@ layout_mode = 2
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 56)
 layout_mode = 2
-theme_override_font_sizes/font_size = 28
+theme_override_font_sizes/font_size = 24
 text = "Resume"
 
 [node name="SaveButton" type="Button" parent="Root/MainPanel/Margin/VBox"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 56)
 layout_mode = 2
-theme_override_font_sizes/font_size = 28
+theme_override_font_sizes/font_size = 24
 text = "Save Game"
 
 [node name="LoadButton" type="Button" parent="Root/MainPanel/Margin/VBox"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 56)
 layout_mode = 2
-theme_override_font_sizes/font_size = 28
+theme_override_font_sizes/font_size = 24
 text = "Load Game"
 
 [node name="SettingsButton" type="Button" parent="Root/MainPanel/Margin/VBox"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 56)
 layout_mode = 2
-theme_override_font_sizes/font_size = 28
+theme_override_font_sizes/font_size = 24
 text = "Settings"
 
 [node name="QuitToMenuButton" type="Button" parent="Root/MainPanel/Margin/VBox"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 56)
 layout_mode = 2
-theme_override_font_sizes/font_size = 28
+theme_override_font_sizes/font_size = 24
 text = "Quit to Main Menu"
 
 [node name="QuitToDesktopButton" type="Button" parent="Root/MainPanel/Margin/VBox"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 56)
 layout_mode = 2
-theme_override_font_sizes/font_size = 28
+theme_override_font_sizes/font_size = 24
 text = "Quit to Desktop"
 
 [node name="MessageLabel" type="Label" parent="Root/MainPanel/Margin/VBox"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.62, 0.8, 0.55, 1)
+theme_override_colors/font_color = Color(0.96, 0.66, 0.22, 1)
 theme_override_font_sizes/font_size = 22
 horizontal_alignment = 1
 
@@ -136,6 +137,7 @@ offset_right = 400.0
 offset_bottom = 260.0
 grow_horizontal = 2
 grow_vertical = 2
+theme_type_variation = &"AccentPanel"
 
 [node name="Margin" type="MarginContainer" parent="Root/LoadPanel"]
 layout_mode = 2
@@ -150,7 +152,7 @@ theme_override_constants/separation = 12
 
 [node name="LoadTitle" type="Label" parent="Root/LoadPanel/Margin/VBox"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 32
+theme_type_variation = &"HeaderLabel"
 text = "Load Game"
 
 [node name="SlotList" type="VBoxContainer" parent="Root/LoadPanel/Margin/VBox"]
@@ -166,6 +168,12 @@ layout_mode = 2
 size_flags_horizontal = 8
 theme_override_font_sizes/font_size = 22
 text = "Back"
+
+[node name="Settings" parent="Root" instance=ExtResource("3_settings")]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+dim_background = false
 
 [node name="ConfirmDialog" type="ConfirmationDialog" parent="."]
 unique_name_in_owner = true

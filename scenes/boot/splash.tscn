@@ -20,34 +20,98 @@ grow_horizontal = 2
 grow_vertical = 2
 color = Color(0, 0, 0, 1)
 
-[node name="Content" type="VBoxContainer" parent="."]
+[node name="StudioCard" type="CenterContainer" parent="."]
 unique_name_in_owner = true
 layout_mode = 1
-anchors_preset = 8
-anchor_left = 0.5
-anchor_top = 0.5
-anchor_right = 0.5
-anchor_bottom = 0.5
-offset_left = -400.0
-offset_top = -80.0
-offset_right = 400.0
-offset_bottom = 80.0
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+
+[node name="VBox" type="VBoxContainer" parent="StudioCard"]
+layout_mode = 2
+theme_override_constants/separation = 8
 alignment = 1
 
-[node name="StudioLabel" type="Label" parent="Content"]
+[node name="StudioLogo" type="TextureRect" parent="StudioCard/VBox"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(960, 480)
+layout_mode = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="StudioLabel" type="Label" parent="StudioCard/VBox"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.92, 0.9, 0.86, 1)
-theme_override_font_sizes/font_size = 72
+theme_type_variation = &"TitleLabel"
+theme_override_font_sizes/font_size = 88
 text = "GRITTY STUDIOS"
 horizontal_alignment = 1
 
-[node name="TaglineLabel" type="Label" parent="Content"]
+[node name="TaglineLabel" type="Label" parent="StudioCard/VBox"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.55, 0.53, 0.5, 1)
-theme_override_font_sizes/font_size = 24
+theme_type_variation = &"DimLabel"
+theme_override_font_sizes/font_size = 26
 text = "presents"
 horizontal_alignment = 1
+
+[node name="AdvisoryCard" type="CenterContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="VBox" type="VBoxContainer" parent="AdvisoryCard"]
+custom_minimum_size = Vector2(1000, 0)
+layout_mode = 2
+theme_override_constants/separation = 20
+
+[node name="Rule" type="ColorRect" parent="AdvisoryCard/VBox"]
+custom_minimum_size = Vector2(64, 3)
+layout_mode = 2
+size_flags_horizontal = 4
+color = Color(0.96, 0.66, 0.22, 1)
+
+[node name="Title" type="Label" parent="AdvisoryCard/VBox"]
+layout_mode = 2
+theme_type_variation = &"AccentLabel"
+theme_override_font_sizes/font_size = 28
+text = "CONTENT ADVISORY"
+horizontal_alignment = 1
+
+[node name="Body" type="Label" parent="AdvisoryCard/VBox"]
+custom_minimum_size = Vector2(1000, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.8, 0.78, 0.74, 1)
+theme_override_font_sizes/font_size = 26
+text = "Trapstar is a work of fiction. It depicts drug dealing, drug use, crime and violence.
+
+The people, businesses and events in it are invented. Its streets are a fictionalized take on a real Chicago neighborhood, and nothing in it is meant to describe real people who live or work there.
+
+Nothing in this game endorses real-world crime or teaches how to make or sell drugs."
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="SkipHint" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -460.0
+offset_top = -64.0
+offset_right = -40.0
+offset_bottom = -28.0
+grow_horizontal = 0
+grow_vertical = 0
+theme_type_variation = &"DimLabel"
+text = "Any key to skip   ·   Esc to skip all"
+horizontal_alignment = 2

@@ -23,6 +23,7 @@ signal closed
 @onready var _slot_list: SaveSlotList = %SlotList
 @onready var _load_back_button: Button = %LoadBackButton
 @onready var _confirm: ConfirmationDialog = %ConfirmDialog
+@onready var _settings: SettingsMenu = %Settings
 
 var is_open := false
 var _on_yes: Callable
@@ -37,8 +38,8 @@ func _ready() -> void:
 	_resume_button.pressed.connect(close)
 	_save_button.pressed.connect(_on_save)
 	_load_button.pressed.connect(_open_load)
-	_settings_button.disabled = true  # Settings screen comes later.
-	_settings_button.tooltip_text = "Coming soon"
+	_settings_button.pressed.connect(_open_settings)
+	_settings.closed.connect(_on_settings_closed)
 	_menu_button.pressed.connect(_ask_quit.bind(false))
 	_desktop_button.pressed.connect(_ask_quit.bind(true))
 	_load_back_button.pressed.connect(_close_load)
@@ -58,7 +59,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if is_open:
 		get_viewport().set_input_as_handled()
-		if _load_panel.visible:
+		if _settings.visible:
+			_settings.close()
+		elif _load_panel.visible:
 			_close_load()
 		else:
 			close()
@@ -93,6 +96,7 @@ func close() -> void:
 	if not is_open:
 		return
 	is_open = false
+	_settings.close()
 	_root.hide()
 	_confirm.hide()
 	get_tree().paused = false
@@ -105,6 +109,17 @@ func _close_for_scene_change() -> void:
 	is_open = false
 	_root.hide()
 	_confirm.hide()
+
+
+func _open_settings() -> void:
+	_main_panel.hide()
+	_settings.open()
+
+
+func _on_settings_closed() -> void:
+	_main_panel.show()
+	if is_open:
+		_settings_button.grab_focus.call_deferred()
 
 
 func _refresh_status() -> void:

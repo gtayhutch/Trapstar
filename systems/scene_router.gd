@@ -89,6 +89,7 @@ func _change(path: String, gameplay: bool) -> void:
 	GameClock.paused = not gameplay
 	if not gameplay:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	Settings.apply_to_scene()
 	scene_changed.emit(path)
 	await _fade_to(0.0)
 	_fade_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
