@@ -1,0 +1,99 @@
+class_name Player
+extends CharacterBody3D
+## Simple first person controller with a look-at interaction ray.
+
+signal prompt_changed(text: String)
+
+@export var walk_speed := 4.5
+@export var sprint_speed := 7.0
+@export var jump_velocity := 4.2
+@export var mouse_sensitivity := 0.0025
+@export var interact_distance := 2.6
+
+@onready var head: Node3D = $Head
+@onready var camera: Camera3D = $Head/Camera3D
+@onready var ray: RayCast3D = $Head/Camera3D/InteractRay
+
+var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)
+## When true, movement and look are disabled (for example while a menu is open).
+var input_locked := false
+
+var _current_target: Node = null
+var _last_prompt := ""
+
+
+func _ready() -> void:
+	add_to_group("player")
+	ray.target_position = Vector3(0, 0, -interact_distance)
+	ray.add_exception(self)
+	capture_mouse()
+
+
+func capture_mouse() -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func release_mouse() -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func set_input_locked(locked: bool) -> void:
+	input_locked = locked
+	if locked:
+		release_mouse()
+	else:
+		capture_mouse()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if input_locked:
+		return
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		rotate_y(-event.relative.x * mouse_sensitivity)
+		head.rotate_x(-event.relative.y * mouse_sensitivity)
+		head.rotation.x = clampf(head.rotation.x, deg_to_rad(-85), deg_to_rad(85))
+	elif event is InputEventMouseButton and event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		capture_mouse()
+	elif event.is_action_pressed("pause"):
+		release_mouse()
+	elif event.is_action_pressed("interact"):
+		if _current_target != null:
+			_current_target.interact(self)
+			_refresh_prompt(true)
+
+
+func _physics_process(delta: float) -> void:
+	if not is_on_floor():
+		velocity.y -= gravity * delta
+
+	var move := Vector2.ZERO
+	if not input_locked:
+		move = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+		if Input.is_action_just_pressed("jump") and is_on_floor():
+			velocity.y = jump_velocity
+
+	var speed := sprint_speed if (not input_locked and Input.is_action_pressed("sprint")) else walk_speed
+	var dir := (transform.basis * Vector3(move.x, 0, move.y)).normalized()
+	velocity.x = dir.x * speed
+	velocity.z = dir.z * speed
+	move_and_slide()
+
+	_update_target()
+
+
+func _update_target() -> void:
+	var target: Node = null
+	if not input_locked and ray.is_colliding():
+		target = InteractionTarget.resolve(ray.get_collider())
+	if target != _current_target:
+		_current_target = target
+	_refresh_prompt()
+
+
+func _refresh_prompt(force := false) -> void:
+	var text := ""
+	if _current_target != null and is_instance_valid(_current_target):
+		text = _current_target.get_prompt(self)
+	if force or text != _last_prompt:
+		_last_prompt = text
+		prompt_changed.emit(text)

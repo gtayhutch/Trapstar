@@ -1,0 +1,49 @@
+class_name Shop
+extends Node3D
+## A shop counter. Interacting opens a menu where the player buys items with cash.
+
+@export var shop_name := "Corner Store"
+## Item ids this shop sells.
+@export var stock: Array[StringName] = []
+## Multiplier on each item's base_price.
+@export var price_multiplier := 1.0
+
+var _menu: ShopMenu
+
+
+func get_prompt(_player: Node) -> String:
+	return "[E] Shop at %s" % shop_name
+
+
+func interact(player: Node) -> void:
+	if _menu == null:
+		_menu = ShopMenu.new()
+		_menu.closed.connect(_on_menu_closed.bind(player))
+		get_tree().current_scene.add_child(_menu)
+	_menu.open(self)
+	if player.has_method("set_input_locked"):
+		player.set_input_locked(true)
+
+
+func price_of(item_id: StringName) -> int:
+	if not ItemDB.has_item(item_id):
+		return 0
+	return maxi(1, roundi(ItemDB.get_item(item_id).base_price * price_multiplier))
+
+
+## Attempts to buy `qty` of an item. Returns a message describing the result.
+func buy(item_id: StringName, qty := 1) -> String:
+	var total := price_of(item_id) * qty
+	if not Economy.can_afford(total):
+		return "Not enough cash for %s." % SliceUtil.item_name(item_id)
+	var leftover := Inventory.add_item(item_id, qty)
+	var added := qty - leftover
+	if added <= 0:
+		return "Your pockets are full."
+	Economy.spend_cash(price_of(item_id) * added, "shop:%s" % item_id)
+	return "Bought %dx %s for %s." % [added, SliceUtil.item_name(item_id), SliceUtil.money(price_of(item_id) * added)]
+
+
+func _on_menu_closed(player: Node) -> void:
+	if is_instance_valid(player) and player.has_method("set_input_locked"):
+		player.set_input_locked(false)

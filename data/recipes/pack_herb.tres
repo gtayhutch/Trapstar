@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="RecipeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/slice/recipe_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"pack_herb"
+display_name = "Bag herb"
+inputs = Dictionary[StringName, int]({
+&"dried_herb": 1,
+&"packaging_bag": 1
+})
+output_id = &"packaged_herb"
+output_qty = 1
+craft_seconds = 3.0
