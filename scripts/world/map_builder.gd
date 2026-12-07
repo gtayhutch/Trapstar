@@ -17,6 +17,8 @@ const SEGMENT_STEP := 6.0 ## Road ribbons are split this often so they follow th
 @export var facades := true
 ## Kit asphalt, sidewalks with curbs, road markings, manholes (Quaternius kit).
 @export var street_kit := true
+## People walking the sidewalks around the camera (PedestrianSystem). Off in the editor.
+@export var pedestrians := true
 ## How far the plain massing walls are pulled in behind the facade walls, in meters.
 @export var facade_inset := 0.3
 ## Click in the inspector to regenerate after changing the JSON.
@@ -30,6 +32,7 @@ var _terrain: Dictionary = {}
 var _heights := PackedFloat32Array()
 var _materials := {}
 var facade_streamer: FacadeStreamer
+var pedestrian_system: PedestrianSystem
 
 
 func _ready() -> void:
@@ -76,6 +79,11 @@ func build() -> void:
 		facade_streamer.name = "Facades"
 		add_child(facade_streamer)
 		facade_streamer.setup(self)
+	if pedestrians and not Engine.is_editor_hint():
+		pedestrian_system = PedestrianSystem.new()
+		pedestrian_system.name = "Pedestrians"
+		add_child(pedestrian_system)
+		pedestrian_system.setup(self)
 
 
 func _use_facades() -> bool:
