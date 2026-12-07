@@ -1,0 +1,164 @@
+class_name Customer
+extends Node3D
+## An NPC who walks to a meeting spot, asks for a product, pays, and leaves.
+## Built in code so the spawner needs no extra scene: a low poly capsule body,
+## a head, a collider for the interaction ray, and a Label3D speech bubble.
+
+signal finished(customer: Customer)
+
+enum State { ARRIVING, WAITING, LEAVING }
+
+const WALK_SPEED := 2.2
+
+var wanted_id: StringName
+var wanted_qty := 1
+var offer := 0
+## Seconds the customer waits before giving up.
+var patience := 75.0
+
+var state := State.ARRIVING
+var _said := ""
+var _label: Label3D
+var _tween: Tween
+
+
+func setup(item_id: StringName, qty: int, price: int, body_color: Color) -> void:
+	wanted_id = item_id
+	wanted_qty = qty
+	offer = price
+	_build_body(body_color)
+
+
+func walk_to(target: Vector3, then_state: State) -> void:
+	if _tween:
+		_tween.kill()
+	var flat_target := Vector3(target.x, global_position.y, target.z)
+	if global_position.distance_to(flat_target) > 0.01:
+		look_at(flat_target, Vector3.UP)
+	var duration := global_position.distance_to(flat_target) / WALK_SPEED
+	_tween = create_tween()
+	_tween.tween_property(self, "global_position", flat_target, duration)
+	_tween.tween_callback(func() -> void: _arrived(then_state))
+
+
+func _arrived(then_state: State) -> void:
+	state = then_state
+	if state == State.WAITING:
+		var player := get_tree().get_first_node_in_group("player") as Node3D
+		if player:
+			var p := player.global_position
+			look_at(Vector3(p.x, global_position.y, p.z), Vector3.UP)
+	elif state == State.LEAVING:
+		finished.emit(self)
+		queue_free()
+
+
+func _process(delta: float) -> void:
+	if state == State.WAITING:
+		patience -= delta
+		if patience <= 0.0:
+			_say("Forget it.")
+			leave()
+			return
+	_update_label()
+
+
+func leave() -> void:
+	if state == State.LEAVING:
+		return
+	state = State.LEAVING
+	var spawner := get_parent() as CustomerSpawner
+	if spawner:
+		walk_to(spawner.exit_point.global_position, State.LEAVING)
+	else:
+		finished.emit(self)
+		queue_free()
+
+
+func get_prompt(_player: Node) -> String:
+	match state:
+		State.WAITING:
+			var have := Inventory.count(wanted_id)
+			if have >= wanted_qty:
+				return "[E] Sell %dx %s for %s" % [wanted_qty, SliceUtil.item_name(wanted_id), SliceUtil.money(offer)]
+			return "Wants %dx %s for %s (you have %d)" % [wanted_qty, SliceUtil.item_name(wanted_id), SliceUtil.money(offer), have]
+		_:
+			return ""
+
+
+func interact(_player: Node) -> void:
+	if state != State.WAITING:
+		return
+	if not Inventory.has(wanted_id, wanted_qty):
+		SliceUtil.toast(get_tree(), "You don't have %dx %s." % [wanted_qty, SliceUtil.item_name(wanted_id)])
+		return
+	if not Inventory.remove_item(wanted_id, wanted_qty):
+		return
+	Economy.add_cash(offer, "sale:%s" % wanted_id)
+	SliceUtil.toast(get_tree(), "Sold %dx %s for %s." % [wanted_qty, SliceUtil.item_name(wanted_id), SliceUtil.money(offer)])
+	_say("Pleasure doing business.")
+	leave()
+
+
+func _say(text: String) -> void:
+	_said = text
+
+
+func _update_label() -> void:
+	if _label == null:
+		return
+	if _said != "":
+		_label.text = _said
+	elif state == State.WAITING:
+		_label.text = "%dx %s\n%s  (%ds)" % [wanted_qty, SliceUtil.item_name(wanted_id), SliceUtil.money(offer), ceili(patience)]
+	else:
+		_label.text = ""
+
+
+func _build_body(body_color: Color) -> void:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = body_color
+	mat.roughness = 1.0
+
+	var body := MeshInstance3D.new()
+	var capsule := CapsuleMesh.new()
+	capsule.radius = 0.3
+	capsule.height = 1.4
+	capsule.radial_segments = 8
+	capsule.rings = 2
+	body.mesh = capsule
+	body.material_override = mat
+	body.position.y = 0.7
+	add_child(body)
+
+	var head_mat := StandardMaterial3D.new()
+	head_mat.albedo_color = Color(0.85, 0.68, 0.52)
+	var head := MeshInstance3D.new()
+	var sphere := SphereMesh.new()
+	sphere.radius = 0.2
+	sphere.height = 0.4
+	sphere.radial_segments = 8
+	sphere.rings = 4
+	head.mesh = sphere
+	head.material_override = head_mat
+	head.position.y = 1.6
+	add_child(head)
+
+	var hit := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	var cap_shape := CapsuleShape3D.new()
+	cap_shape.radius = 0.35
+	cap_shape.height = 1.8
+	shape.shape = cap_shape
+	shape.position.y = 0.9
+	hit.add_child(shape)
+	add_child(hit)
+
+	_label = Label3D.new()
+	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_label.position.y = 2.15
+	_label.font_size = 40
+	_label.pixel_size = 0.004
+	_label.outline_size = 10
+	_label.no_depth_test = true
+	add_child(_label)

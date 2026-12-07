@@ -13,6 +13,17 @@ A single player, low poly business sim with a grindy loop: produce, sell, earn, 
 2. Open Godot, choose **Import**, and select `project.godot`.
 3. Press **F5** to run the main scene.
 
+## Playable slice
+
+`scenes/slice/slice.tscn` is a small block with three spots:
+
+1. **Corner Store** (west): press E at the counter to buy Dried Herb ($15) and Baggies ($1).
+2. **Hideout** (east): press E at the packing table to bag 1 herb into 1 Bagged Herb (3 seconds), then E again to collect.
+3. **The Corner** (by the lamp post): customers walk up wanting 1 to 2 bags and offer 90 to 130% of the $40 base price. Press E to sell. They leave if you take too long.
+
+F5 saves to the current save slot. Loading a save is left to the main menu. Run the slice test with
+`godot --headless --path . -s res://tests/test_slice.gd`.
+
 ## Project layout
 
 | Folder | Contents |
