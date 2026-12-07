@@ -8,6 +8,7 @@ extends RefCounted
 ##   stopping where another street crosses.
 ## - Road markings: double yellow center lines and broken lane lines on arterials, crosswalks
 ##   where streets meet, plus manholes and storm drains.
+## - Rounded curb corners and stop signs at junctions.
 ## Kit pieces are batched per 200 m chunk as MultiMeshes and fade out with distance; the flat
 ## ribbons underneath stay as the far view.
 
@@ -18,7 +19,7 @@ const GRID := 32.0
 
 var map: MapBuilder
 var chunk_size := 200.0
-var _segs := [] ## [a, b, half_width, class, road_index]
+var _segs := [] ## [a, b, half_width, class, road_index, a_is_road_start, b_is_road_end]
 var _grid := {}
 var _batches := {} ## "chunk|piece|part" -> Array[Transform3D]
 var _batch_mesh := {}
@@ -34,7 +35,7 @@ func _init(p_map: MapBuilder) -> void:
 			continue
 		var line := MapBuilder._pts(r.pts)
 		for k in line.size() - 1:
-			_add_seg([line[k], line[k + 1], float(r.w) * 0.5, r.c, i])
+			_add_seg([line[k], line[k + 1], float(r.w) * 0.5, r.c, i, k == 0, k == line.size() - 2])
 
 
 func _add_seg(seg: Array) -> void:
@@ -54,13 +55,20 @@ func _add_seg(seg: Array) -> void:
 
 
 ## True if `p` is on the carriageway of a street other than `road` (plus `pad` meters).
-## Alleys count only when `alleys` is set.
+## Alleys count only when `alleys` is set. Past the dead end of a street (like the far side
+## of a T junction) doesn't count.
 func _on_other_road(p: Vector2, road: int, pad: float, alleys: bool) -> bool:
 	for si in _grid.get(Vector2i(floori(p.x / GRID), floori(p.y / GRID)), []):
 		var s: Array = _segs[si]
 		if s[4] == road or (s[3] == "alley" and not alleys):
 			continue
-		var q := Geometry2D.get_closest_point_to_segment(p, s[0], s[1])
+		var a: Vector2 = s[0]
+		var ab: Vector2 = s[1] - a
+		var t := (p - a).dot(ab) / maxf(ab.length_squared(), 0.001)
+		var over := 0.3 / maxf(ab.length(), 0.001)
+		if (s[5] and t < -over) or (s[6] and t > 1.0 + over):
+			continue
+		var q := a + ab * clampf(t, 0.0, 1.0)
 		if q.distance_to(p) < float(s[2]) + pad:
 			return true
 	return false
@@ -164,7 +172,7 @@ func _add_surface(node_name: String, st: SurfaceTool, mat_name: String, tint := 
 
 func _place(pos: Vector3, piece: String, xf: Transform3D, fade: float) -> void:
 	var chunk := Vector2i(floori(pos.x / chunk_size), floori(pos.z / chunk_size))
-	var parts := FacadeBuilder._piece(piece)
+	var parts: Array = _stop_sign() if piece == "StopSign" else FacadeBuilder._piece(piece)
 	for i in parts.size():
 		var key := "%d_%d|%s|%d" % [chunk.x, chunk.y, piece, i]
 		if not _batches.has(key):
@@ -211,6 +219,26 @@ func build_pieces() -> void:
 				var c: Vector2 = p + nrm * (half + SLAB * 0.5)
 				if _on_other_road(c, ri, SLAB * 0.5, false):
 					return
+				# leave room for the corner piece: trim the slab to what's outside it
+				if _on_other_road(c, ri, SLAB * 1.5, false):
+					var best := Vector2(0, -1) # start, end along the slab
+					var run_start := INF
+					var n := 30
+					for k in n + 1:
+						var t := -s * 0.5 + s * k / n
+						var free := k < n and not _on_other_road(c + dir * t, ri, SLAB, false)
+						if free and run_start == INF:
+							run_start = t
+						elif not free and run_start != INF:
+							if t - run_start > best.y - best.x:
+								best = Vector2(run_start, t)
+							run_start = INF
+					if run_start != INF and s * 0.5 - run_start > best.y - best.x:
+						best = Vector2(run_start, s * 0.5)
+					if best.y - best.x < 0.3:
+						return
+					c += dir * (best.x + best.y) * 0.5
+					s = best.y - best.x
 				var y := map.ground_height(c.x, c.y) + 0.25
 				var x3 := Vector3(dir.x, 0, dir.y)
 				var z3 := Vector3(-nrm.x, 0, -nrm.y) # kit curb is on local +Z
@@ -249,6 +277,7 @@ func build_pieces() -> void:
 				var mpos := Vector3(mp.x, map.ground_height(mp.x, mp.y) + 0.11, mp.y)
 				_place(mpos, "Prop_ManholeCover", Transform3D(Basis(x3, Vector3.UP, z3), mpos), 90.0))
 	_crosswalks()
+	_junction_pieces()
 
 
 ## Crosswalk across each street just before it enters a crossing street.
@@ -338,3 +367,180 @@ func commit(parent: Node3D) -> int:
 		nodes += 1
 	_batches.clear()
 	return nodes
+
+
+# ---------------------------------------------------------------- junctions
+
+## Street junctions: {"pos": Vector2, "arms": [[road_index, dir, half_width, class], ...]}.
+## Every street leaving the junction is one arm; a street passing through gives two.
+func _junctions() -> Array:
+	var found := {}
+	var out := []
+	for i in _segs.size():
+		var s: Array = _segs[i]
+		if s[3] == "alley":
+			continue
+		var cells := {}
+		for p in [s[0], s[1], (s[0] + s[1]) * 0.5]:
+			cells[Vector2i(floori(p.x / GRID), floori(p.y / GRID))] = true
+		for cell in cells:
+			for sj in _grid.get(cell, []):
+				if sj <= i:
+					continue
+				var t: Array = _segs[sj]
+				if t[4] == s[4] or t[3] == "alley":
+					continue
+				var hit = Geometry2D.segment_intersects_segment(s[0], s[1], t[0], t[1])
+				if hit == null:
+					for e in [s[0], s[1]]:
+						if Geometry2D.get_closest_point_to_segment(e, t[0], t[1]).distance_to(e) < 1.0:
+							hit = e
+					for e in [t[0], t[1]]:
+						if Geometry2D.get_closest_point_to_segment(e, s[0], s[1]).distance_to(e) < 1.0:
+							hit = e
+				if hit == null:
+					continue
+				var key := Vector2i(roundi(hit.x / 3.0), roundi(hit.y / 3.0))
+				var seen := false
+				for dz in [-1, 0, 1]:
+					for dx in [-1, 0, 1]:
+						seen = seen or found.has(key + Vector2i(dx, dz))
+				if seen:
+					continue
+				found[key] = true
+				out.append({"pos": hit, "arms": _arms(hit)})
+	return out
+
+
+func _arms(hit: Vector2) -> Array:
+	var arms := []
+	for si in _grid.get(Vector2i(floori(hit.x / GRID), floori(hit.y / GRID)), []):
+		var s: Array = _segs[si]
+		if s[3] == "alley":
+			continue
+		var a: Vector2 = s[0]
+		var b: Vector2 = s[1]
+		if Geometry2D.get_closest_point_to_segment(hit, a, b).distance_to(hit) > 1.5:
+			continue
+		var dirs := []
+		if a.distance_to(hit) < 1.5:
+			dirs.append(b - a)
+		elif b.distance_to(hit) < 1.5:
+			dirs.append(a - b)
+		else:
+			dirs.append(b - a)
+			dirs.append(a - b)
+		for d in dirs:
+			var u: Vector2 = (d as Vector2).normalized()
+			var dup := false
+			for arm in arms:
+				if arm[0] == s[4] and (arm[1] as Vector2).dot(u) > 0.98:
+					dup = true
+			if not dup:
+				arms.append([s[4], u, float(s[2]), s[3]])
+	arms.sort_custom(func(x: Array, y: Array) -> bool: return (x[1] as Vector2).angle() < (y[1] as Vector2).angle())
+	return arms
+
+
+## Rounded curb corners between neighboring streets, and stop signs on side streets.
+func _junction_pieces() -> void:
+	for j in _junctions():
+		var hit: Vector2 = j.pos
+		var arms: Array = j.arms
+		var roads := {}
+		for arm in arms:
+			roads[arm[0]] = true
+		if roads.size() < 2:
+			continue
+		for k in arms.size():
+			var a1: Array = arms[k]
+			var a2: Array = arms[(k + 1) % arms.size()]
+			if a1[0] != a2[0]:
+				_corner(hit, a1, a2)
+		for arm in arms:
+			if arms.size() >= 3 and arm[3] in ["residential", "unclassified", "unknown"]:
+				_stop_sign_at(hit, arm, arms)
+
+
+func _corner(hit: Vector2, a1: Array, a2: Array) -> void:
+	var u1: Vector2 = a1[1]
+	var u2: Vector2 = a2[1]
+	var sin_t := u1.cross(u2)
+	if absf(sin_t) < 0.7 or u1.dot(u2) < -0.2:
+		return
+	sin_t = absf(sin_t)
+	# a1 runs along u1, so its curb is a1's half width off the a1 line (measured along u2)
+	var c := hit + u1 * (float(a2[2]) + SLAB * 0.5) / sin_t + u2 * (float(a1[2]) + SLAB * 0.5) / sin_t
+	var x3 := Vector3(u1.x, 0, u1.y) / sin_t
+	var z3 := -Vector3(u2.x, 0, u2.y) / sin_t
+	if x3.cross(Vector3.UP).dot(z3) < 0.0: # mirror: swap the two streets' roles
+		x3 = Vector3(u2.x, 0, u2.y) / sin_t
+		z3 = -Vector3(u1.x, 0, u1.y) / sin_t
+	var pos := Vector3(c.x, map.ground_height(c.x, c.y) + 0.25, c.y)
+	_place(pos, "Sidewalk_Corner_Round_3m", Transform3D(Basis(x3, Vector3.UP, z3), pos), 220.0)
+
+
+func _stop_sign_at(hit: Vector2, arm: Array, arms: Array) -> void:
+	var u: Vector2 = arm[1]
+	var cross_half := 0.0
+	for other in arms:
+		if other[0] != arm[0] and other[3] != "service":
+			var sin_t := absf(u.cross(other[1]))
+			if sin_t > 0.5:
+				cross_half = maxf(cross_half, float(other[2]) / sin_t)
+	if cross_half == 0.0:
+		return
+	var m := -u # direction of traffic coming into the junction
+	var right := Vector2(-m.y, m.x)
+	var p := hit + u * (cross_half + SLAB + 0.6) + right * (float(arm[2]) + 0.5)
+	if _on_other_road(p, arm[0], 0.3, false):
+		return
+	var pos := Vector3(p.x, map.ground_height(p.x, p.y) + 0.25, p.y)
+	var z3 := Vector3(u.x, 0, u.y) # sign face (+Z) looks at the oncoming traffic
+	_place(pos, "StopSign", Transform3D(Basis(Vector3.UP.cross(z3), Vector3.UP, z3), pos), 120.0)
+
+
+var _stop_parts := []
+
+## A plain Chicago stop sign on a post, built once (the kit has no traffic signs).
+func _stop_sign() -> Array:
+	if not _stop_parts.is_empty():
+		return _stop_parts
+	var post := StandardMaterial3D.new()
+	post.albedo_color = Color(0.45, 0.46, 0.45)
+	post.metallic = 0.6
+	post.roughness = 0.5
+	var face := StandardMaterial3D.new()
+	face.albedo_texture = load("res://assets/street/stop_sign.png")
+	face.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	face.roughness = 0.6
+	var back := StandardMaterial3D.new()
+	back.albedo_color = Color(0.55, 0.56, 0.55)
+	back.metallic = 0.5
+	var pole := BoxMesh.new()
+	pole.size = Vector3(0.06, 2.4, 0.06)
+	pole.material = post
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var r := 0.38
+	var quad := [Vector3(-r, -r, 0.04), Vector3(r, -r, 0.04), Vector3(r, r, 0.04), Vector3(-r, r, 0.04)]
+	var uvs := [Vector2(0, 1), Vector2(1, 1), Vector2(1, 0), Vector2(0, 0)]
+	for i in [0, 2, 1, 0, 3, 2]: # clockwise seen from +Z
+		st.set_normal(Vector3.BACK)
+		st.set_uv(uvs[i])
+		st.add_vertex(quad[i])
+	st.set_material(face)
+	var front := st.commit()
+	var plate := CylinderMesh.new() # octagonal back plate
+	plate.top_radius = r * 0.98
+	plate.bottom_radius = r * 0.98
+	plate.height = 0.02
+	plate.radial_segments = 8
+	plate.rings = 0
+	plate.material = back
+	_stop_parts = [
+		[pole, Transform3D(Basis(), Vector3(0, 1.2, 0))],
+		[front, Transform3D(Basis(), Vector3(0, 2.2, 0))],
+		[plate, Transform3D(Basis(Vector3.RIGHT, PI * 0.5).rotated(Vector3.BACK, PI / 8.0), Vector3(0, 2.2, 0.02))],
+	]
+	return _stop_parts

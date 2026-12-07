@@ -119,6 +119,12 @@ materials, and only small pieces are placed as meshes:
   both sides of every street, skipped where they would cross another road.
 - Double yellow center lines on arterials, broken lane lines on wide roads, crosswalks before
   intersections, a storm drain at the curb every so often and a manhole cover down the middle.
+- Rounded curb corners (`Sidewalk_Corner_Round_3m`) where two streets meet at a near right
+  angle; the straight slabs are trimmed to end where the corner starts.
+- Stop signs on residential and other side streets wherever they meet another street, on the
+  right-hand corner facing incoming traffic (all-way stops between side streets). Arterials
+  get none. The kit has no traffic signs, so the sign is built in code from a post, an
+  octagon plate and `assets/street/stop_sign.png`.
 - Pieces are drawn as one MultiMesh per piece per 200 m chunk and fade out with distance
   (sidewalks about 220 m, decals 200 m, drains and manholes 90 m). None cast shadows.
 
