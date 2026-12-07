@@ -1,0 +1,8 @@
+[gd_resource type="ShaderMaterial" load_steps=2 format=3]
+
+[ext_resource type="Shader" path="res://assets/quaternius/downtown/materials/M_StreetDecals.tres" id="1_pvliu"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_pvliu")
+shader_parameter/Color = Color(0.694118, 0.694118, 0.694118, 1)

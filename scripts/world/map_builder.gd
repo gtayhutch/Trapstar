@@ -15,6 +15,8 @@ const SEGMENT_STEP := 6.0 ## Road ribbons are split this often so they follow th
 @export var street_signs := true
 ## Stream modular facades (Quaternius kit) around the camera. Off in the editor.
 @export var facades := true
+## Kit asphalt, sidewalks with curbs, road markings, manholes (Quaternius kit).
+@export var street_kit := true
 ## How far the plain massing walls are pulled in behind the facade walls, in meters.
 @export var facade_inset := 0.3
 ## Click in the inspector to regenerate after changing the JSON.
@@ -198,6 +200,19 @@ func _build_flat_layers() -> void:
 			_tri(st, v[0], v[1], v[2], Vector3.UP, col)
 	for r in data.rails:
 		_ribbon(st, _pts(r.pts), 4.0, 0.12, RAIL_COLOR, false)
+	_add_mesh("Ground", st, "ground", false)
+	if street_kit:
+		var sd := StreetDresser.new(self)
+		sd.build_surfaces()
+		if not Engine.is_editor_hint():
+			var holder := Node3D.new()
+			holder.name = "StreetPieces"
+			add_child(holder)
+			sd.build_pieces()
+			sd.commit(holder)
+		return
+	st = SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	# Sidewalks first, then asphalt slightly above so intersections read as road.
 	for r in data.roads:
 		if r.c != "alley" and r.c != "pedestrian":
