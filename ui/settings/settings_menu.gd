@@ -119,24 +119,8 @@ func _refresh_all() -> void:
 # --- Row builders ---------------------------------------------------------
 
 func _build_rows() -> void:
-	var modes := ["Windowed", "Borderless Fullscreen", "Exclusive Fullscreen"]
-	_add_option(_display_rows, "Window mode", modes, [0, 1, 2], "display", "window_mode")
-	var res_names: Array = []
-	for r in Settings.RESOLUTIONS:
-		res_names.append("%d x %d" % [r.x, r.y])
-	_add_option(_display_rows, "Window size", res_names, Settings.RESOLUTIONS, "display", "resolution",
-		func(): return int(Settings.get_value("display", "window_mode")) == Settings.WindowMode.WINDOWED)
-	_add_toggle(_display_rows, "V-Sync", "display", "vsync")
-	var fps_names: Array = []
-	for f in Settings.FPS_LIMITS:
-		fps_names.append("Unlimited" if f == 0 else str(f))
-	_add_option(_display_rows, "Frame rate limit", fps_names, Settings.FPS_LIMITS, "display", "max_fps")
-
-	_add_option(_graphics_rows, "Quality", ["Low", "Medium", "High"], [0, 1, 2], "graphics", "quality")
-	_add_slider(_graphics_rows, "Render scale", 0.5, 1.0, 0.05, "graphics", "render_scale",
-		func(v): return "%d%%" % roundi(v * 100))
-	_add_slider(_graphics_rows, "Brightness", 0.6, 1.4, 0.05, "graphics", "brightness",
-		func(v): return "%d%%" % roundi(v * 100))
+	_build_display_rows()
+	_build_graphics_rows()
 
 	var pct := func(v): return "%d%%" % roundi(v * 100)
 	_add_slider(_audio_rows, "Master volume", 0.0, 1.0, 0.05, "audio", "master", pct)
@@ -148,31 +132,126 @@ func _build_rows() -> void:
 	_add_toggle(_controls_rows, "Invert mouse Y", "controls", "invert_y")
 	_add_slider(_controls_rows, "Field of view", 60.0, 100.0, 1.0, "controls", "fov",
 		func(v): return "%d" % roundi(v))
-	var header := Label.new()
-	header.text = "KEY BINDINGS"
-	header.theme_type_variation = &"AccentLabel"
-	_controls_rows.add_child(header)
+	_add_header(_controls_rows, "KEY BINDINGS")
 	for action in Settings.REBINDABLE:
 		_add_binding(_controls_rows, action)
 
 
-func _row(parent: Control, label_text: String) -> HBoxContainer:
+func _build_display_rows() -> void:
+	var windowed := func(): return int(Settings.get_value("display", "window_mode")) == Settings.WindowMode.WINDOWED
+	_add_option(_display_rows, "Window mode", ["Windowed", "Borderless Fullscreen", "Exclusive Fullscreen"],
+		[0, 1, 2], "display", "window_mode", Callable(),
+		"Borderless is easiest to alt-tab out of. Exclusive fullscreen can give lower input lag on Windows.")
+	var screens := maxi(DisplayServer.get_screen_count(), 1)
+	var monitor_names: Array = []
+	var monitor_values: Array = []
+	for i in screens:
+		var size := DisplayServer.screen_get_size(i)
+		monitor_names.append("Monitor %d (%d x %d)" % [i + 1, size.x, size.y] if size.x > 0 else "Monitor %d" % (i + 1))
+		monitor_values.append(i)
+	_add_option(_display_rows, "Monitor", monitor_names, monitor_values, "display", "monitor",
+		func(): return screens > 1, "Which screen the game runs on.")
+	var sizes: Array = Settings.RESOLUTIONS.duplicate()
+	var native := DisplayServer.screen_get_size(DisplayServer.window_get_current_screen())
+	if native.x > 0 and not sizes.has(native):
+		sizes.append(native)
+		sizes.sort_custom(func(a, b): return a.x * a.y < b.x * b.y)
+	var res_names: Array = []
+	for r in sizes:
+		res_names.append("%d x %d%s" % [r.x, r.y, "  (native)" if r == native else ""])
+	_add_option(_display_rows, "Window size", res_names, sizes, "display", "resolution", windowed,
+		"Size of the window in Windowed mode. Fullscreen modes always use the monitor's own resolution; lower the 3D cost with Upscaling on the Graphics tab.")
+	_add_option(_display_rows, "V-Sync", ["Off", "On", "Adaptive", "Mailbox (Fast)"], [0, 1, 2, 3],
+		"display", "vsync_mode", Callable(),
+		"On stops screen tearing. Adaptive turns it off when the game drops below the refresh rate. Mailbox is low-latency triple buffering. Off gives the lowest input lag.")
+	var fps_names: Array = []
+	for f in Settings.FPS_LIMITS:
+		match f:
+			0: fps_names.append("Unlimited")
+			-1: fps_names.append("Match monitor (%d Hz)" % Settings.monitor_refresh_rate())
+			_: fps_names.append("%d FPS" % f)
+	_add_option(_display_rows, "Frame rate limit", fps_names, Settings.FPS_LIMITS, "display", "max_fps",
+		Callable(), "Caps the frame rate to save power and keep frame times even. With V-Sync on, the monitor's refresh rate is the cap anyway.")
+	_add_toggle(_display_rows, "Show FPS counter", "display", "show_fps", Callable(),
+		"Shows frames per second and frame time in the corner.")
+
+
+func _build_graphics_rows() -> void:
+	var g := _graphics_rows
+	_add_option(g, "Preset", ["Low", "Medium", "High", "Ultra", "Custom"], [0, 1, 2, 3, 4], "graphics", "preset",
+		Callable(), "Sets all the options below at once. Changing any of them switches to Custom.")
+	_add_slider(g, "Brightness", 0.6, 1.4, 0.05, "graphics", "brightness",
+		func(v): return "%d%%" % roundi(v * 100))
+
+	_add_header(g, "RESOLUTION AND ANTI-ALIASING")
+	var upscaling := func(): return int(Settings.get_value("graphics", "upscaler")) != Settings.Upscaler.OFF
+	_add_option(g, "Upscaling", ["Off (native)", "AMD FSR 1.0", "AMD FSR 2.2"], [0, 1, 2], "graphics", "upscaler",
+		Callable(), "Renders the 3D scene at a lower resolution and scales it up, for more FPS. FSR 2.2 looks best and includes its own anti-aliasing. FSR 1.0 is cheaper.")
+	_add_slider(g, "Render scale", 0.5, 1.0, 0.05, "graphics", "render_scale",
+		func(v): return "%d%%" % roundi(v * 100), upscaling,
+		"How much of the screen resolution the 3D scene renders at. 77% is FSR Quality, 67% Balanced, 59% Performance, 50% Ultra Performance.")
+	_add_slider(g, "FSR sharpening", 0.0, 1.0, 0.05, "graphics", "sharpening",
+		func(v): return "%d%%" % roundi(v * 100), upscaling, "Sharpens the upscaled image.")
+	_add_option(g, "MSAA", ["Off", "2x", "4x", "8x"], [0, 1, 2, 3], "graphics", "msaa", Callable(),
+		"Smooths the edges of geometry. Very sharp, but costly in a dense city, especially 8x.")
+	_add_option(g, "Post-process AA", ["Off", "FXAA", "SMAA"], [0, 1, 2], "graphics", "screen_aa", Callable(),
+		"Cheap edge smoothing done on the finished image. SMAA keeps textures sharper than FXAA.")
+	_add_toggle(g, "TAA", "graphics", "taa",
+		func(): return int(Settings.get_value("graphics", "upscaler")) != Settings.Upscaler.FSR2,
+		"Temporal AA: smooths shimmering on fine detail and foliage, but softens the image a little. FSR 2.2 already includes it.")
+	_add_option(g, "Texture filtering", ["Off", "2x", "4x", "8x", "16x"], [0, 1, 2, 3, 4], "graphics", "anisotropic",
+		Callable(), "Anisotropic filtering keeps roads and walls sharp at grazing angles. Cheap on most GPUs.")
+
+	_add_header(g, "LIGHTING AND EFFECTS")
+	_add_option(g, "Shadows", ["Off", "Low", "Medium", "High", "Ultra"], [0, 1, 2, 3, 4], "graphics", "shadows",
+		Callable(), "Shadow sharpness and how far away shadows are drawn. One of the biggest costs.")
+	_add_option(g, "Ambient occlusion", ["Off", "Low", "Medium", "High", "Ultra"], [0, 1, 2, 3, 4], "graphics", "ssao",
+		Callable(), "SSAO: soft contact shadows in corners and under objects.")
+	_add_toggle(g, "Indirect lighting", "graphics", "ssil", Callable(),
+		"SSIL: light bouncing off nearby surfaces, so colours bleed onto each other.")
+	_add_toggle(g, "Reflections", "graphics", "ssr", Callable(),
+		"Screen-space reflections on shiny and wet surfaces.")
+	_add_toggle(g, "Bloom", "graphics", "glow", Callable(),
+		"Glow around bright lights, signs and the sun.")
+	_add_toggle(g, "Fog", "graphics", "fog", Callable(), "Distance haze. Hides where the view distance ends.")
+	_add_toggle(g, "Volumetric fog", "graphics", "volumetric_fog", Callable(),
+		"Light shafts and glowing haze around street lamps at night. Costly.")
+
+	_add_header(g, "WORLD")
+	_add_option(g, "View distance", ["Low", "Medium", "High", "Ultra"], [0, 1, 2, 3], "graphics", "view_distance",
+		Callable(), "How far the world is drawn and how far out buildings get full detail. A big cost at street level.")
+	_add_option(g, "Level of detail", ["Low", "Medium", "High", "Ultra"], [0, 1, 2, 3], "graphics", "detail",
+		Callable(), "How soon distant models switch to simpler versions.")
+
+
+func _add_header(parent: Control, text: String) -> void:
+	var header := Label.new()
+	header.text = text
+	header.theme_type_variation = &"AccentLabel"
+	parent.add_child(header)
+
+
+func _row(parent: Control, label_text: String, tip := "") -> HBoxContainer:
 	var row := HBoxContainer.new()
+	row.tooltip_text = tip
 	row.custom_minimum_size = Vector2(0, 52)
 	row.add_theme_constant_override("separation", 24)
 	var label := Label.new()
 	label.text = label_text
 	label.custom_minimum_size = Vector2(320, 0)
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.tooltip_text = tip
+	label.mouse_filter = Control.MOUSE_FILTER_STOP if tip != "" else Control.MOUSE_FILTER_IGNORE
 	row.add_child(label)
 	parent.add_child(row)
 	return row
 
 
 func _add_option(parent: Control, label_text: String, names: Array, values: Array,
-		section: String, key: String, enabled_if: Callable = Callable()) -> OptionButton:
-	var row := _row(parent, label_text)
+		section: String, key: String, enabled_if: Callable = Callable(), tip := "") -> OptionButton:
+	var row := _row(parent, label_text, tip)
 	var ob := OptionButton.new()
+	ob.tooltip_text = tip
 	ob.name = key.to_pascal_case()
 	ob.custom_minimum_size = Vector2(360, 44)
 	for n in names:
@@ -182,26 +261,40 @@ func _add_option(parent: Control, label_text: String, names: Array, values: Arra
 	_refreshers.append(func():
 		var idx := values.find(Settings.get_value(section, key))
 		ob.select(idx if idx != -1 else 0)
-		if enabled_if.is_valid():
-			ob.disabled = not enabled_if.call()
-			row.modulate.a = 1.0 if not ob.disabled else 0.45)
+		_set_enabled(row, ob, enabled_if))
 	return ob
 
 
-func _add_toggle(parent: Control, label_text: String, section: String, key: String) -> CheckButton:
-	var row := _row(parent, label_text)
+func _set_enabled(row: Control, control: Control, enabled_if: Callable) -> void:
+	if not enabled_if.is_valid():
+		return
+	var on: bool = enabled_if.call()
+	if control is BaseButton:
+		control.disabled = not on
+	elif control is Range:
+		control.editable = on
+	row.modulate.a = 1.0 if on else 0.45
+
+
+func _add_toggle(parent: Control, label_text: String, section: String, key: String,
+		enabled_if: Callable = Callable(), tip := "") -> CheckButton:
+	var row := _row(parent, label_text, tip)
 	var cb := CheckButton.new()
+	cb.tooltip_text = tip
 	cb.name = key.to_pascal_case()
 	row.add_child(cb)
 	cb.toggled.connect(func(on): Settings.set_value(section, key, on))
-	_refreshers.append(func(): cb.set_pressed_no_signal(bool(Settings.get_value(section, key))))
+	_refreshers.append(func():
+		cb.set_pressed_no_signal(bool(Settings.get_value(section, key)))
+		_set_enabled(row, cb, enabled_if))
 	return cb
 
 
 func _add_slider(parent: Control, label_text: String, lo: float, hi: float, step: float,
-		section: String, key: String, fmt: Callable) -> HSlider:
-	var row := _row(parent, label_text)
+		section: String, key: String, fmt: Callable, enabled_if: Callable = Callable(), tip := "") -> HSlider:
+	var row := _row(parent, label_text, tip)
 	var slider := HSlider.new()
+	slider.tooltip_text = tip
 	slider.name = key.to_pascal_case()
 	slider.min_value = lo
 	slider.max_value = hi
@@ -220,7 +313,8 @@ func _add_slider(parent: Control, label_text: String, lo: float, hi: float, step
 	_refreshers.append(func():
 		var v := float(Settings.get_value(section, key))
 		slider.set_value_no_signal(v)
-		value_label.text = fmt.call(v))
+		value_label.text = fmt.call(v)
+		_set_enabled(row, slider, enabled_if))
 	return slider
 
 

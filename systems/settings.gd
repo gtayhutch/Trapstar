@@ -7,15 +7,69 @@ extends Node
 signal changed(section: String, key: String, value: Variant)
 
 const PATH := "user://settings.cfg"
+## Nodes with set_view_distance(facade_radius) that follow the view distance.
+const VIEW_DISTANCE_GROUP := &"view_distance"
 
 enum WindowMode { WINDOWED, BORDERLESS, FULLSCREEN }
-enum Quality { LOW, MEDIUM, HIGH }
+enum VsyncMode { OFF, ON, ADAPTIVE, MAILBOX }
+enum Preset { LOW, MEDIUM, HIGH, ULTRA, CUSTOM }
+enum Upscaler { OFF, FSR1, FSR2 }
+enum ScreenAA { OFF, FXAA, SMAA }
 
 const RESOLUTIONS: Array[Vector2i] = [
-	Vector2i(1280, 720), Vector2i(1600, 900), Vector2i(1920, 1080),
-	Vector2i(2560, 1440), Vector2i(3840, 2160),
+	Vector2i(1280, 720), Vector2i(1366, 768), Vector2i(1600, 900), Vector2i(1920, 1080),
+	Vector2i(2560, 1080), Vector2i(2560, 1440), Vector2i(3440, 1440), Vector2i(3840, 2160),
 ]
-const FPS_LIMITS: Array[int] = [30, 60, 120, 144, 165, 240, 0]  # 0 = unlimited
+## 0 = unlimited, -1 = match the monitor's refresh rate.
+const FPS_LIMITS: Array[int] = [30, 60, 75, 90, 120, 144, 165, 240, -1, 0]
+const MSAA_LEVELS: Array[int] = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X, Viewport.MSAA_8X]
+const ANISO_LEVELS: Array[int] = [
+	Viewport.ANISOTROPY_DISABLED, Viewport.ANISOTROPY_2X, Viewport.ANISOTROPY_4X,
+	Viewport.ANISOTROPY_8X, Viewport.ANISOTROPY_16X]
+## Mesh LOD threshold per detail level (lower keeps full detail further away).
+const LOD_THRESHOLDS: Array[float] = [4.0, 2.0, 1.0, 0.5]
+
+## Per shadow level (0 = off): atlas size, soft filter, sun shadow distance (m).
+const SHADOW_LEVELS := [
+	{"atlas": 1024, "filter": RenderingServer.SHADOW_QUALITY_HARD, "distance": 0.0},
+	{"atlas": 1024, "filter": RenderingServer.SHADOW_QUALITY_HARD, "distance": 90.0},
+	{"atlas": 2048, "filter": RenderingServer.SHADOW_QUALITY_SOFT_LOW, "distance": 160.0},
+	{"atlas": 4096, "filter": RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM, "distance": 250.0},
+	{"atlas": 8192, "filter": RenderingServer.SHADOW_QUALITY_SOFT_HIGH, "distance": 400.0},
+]
+## Per view distance level: camera far plane and the radius that gets
+## detailed building facades (FacadeStreamer). Past that, plain massings.
+const VIEW_DISTANCES := [
+	{"far": 700.0, "facades": 110.0},
+	{"far": 1200.0, "facades": 140.0},
+	{"far": 2000.0, "facades": 170.0},
+	{"far": 3500.0, "facades": 240.0},
+]
+
+## The graphics keys a preset sets. Brightness and upscaling stay the
+## player's own choice whatever the preset.
+const PRESETS := {
+	Preset.LOW: {
+		"msaa": 0, "screen_aa": ScreenAA.FXAA, "taa": false, "shadows": 1, "ssao": 0,
+		"ssil": false, "ssr": false, "glow": false, "fog": true, "volumetric_fog": false,
+		"view_distance": 0, "detail": 0, "anisotropic": 1,
+	},
+	Preset.MEDIUM: {
+		"msaa": 0, "screen_aa": ScreenAA.SMAA, "taa": false, "shadows": 2, "ssao": 1,
+		"ssil": false, "ssr": false, "glow": true, "fog": true, "volumetric_fog": false,
+		"view_distance": 1, "detail": 1, "anisotropic": 2,
+	},
+	Preset.HIGH: {
+		"msaa": 2, "screen_aa": ScreenAA.SMAA, "taa": false, "shadows": 3, "ssao": 3,
+		"ssil": true, "ssr": false, "glow": true, "fog": true, "volumetric_fog": false,
+		"view_distance": 2, "detail": 2, "anisotropic": 4,
+	},
+	Preset.ULTRA: {
+		"msaa": 2, "screen_aa": ScreenAA.SMAA, "taa": false, "shadows": 4, "ssao": 4,
+		"ssil": true, "ssr": true, "glow": true, "fog": true, "volumetric_fog": true,
+		"view_distance": 3, "detail": 3, "anisotropic": 4,
+	},
+}
 
 ## Actions the player can rebind, in display order, with their labels.
 const REBINDABLE := {
@@ -35,13 +89,30 @@ const REBINDABLE := {
 const DEFAULTS := {
 	"display": {
 		"window_mode": WindowMode.BORDERLESS,
+		"monitor": 0,
 		"resolution": Vector2i(1920, 1080),
-		"vsync": true,
+		"vsync_mode": VsyncMode.ON,
 		"max_fps": 0,
+		"show_fps": false,
 	},
 	"graphics": {
-		"quality": Quality.HIGH,
+		"preset": Preset.HIGH,
+		"upscaler": Upscaler.OFF,
 		"render_scale": 1.0,
+		"sharpening": 0.9,
+		"msaa": 2,
+		"screen_aa": ScreenAA.SMAA,
+		"taa": false,
+		"shadows": 3,
+		"ssao": 3,
+		"ssil": true,
+		"ssr": false,
+		"glow": true,
+		"fog": true,
+		"volumetric_fog": false,
+		"view_distance": 2,
+		"detail": 2,
+		"anisotropic": 4,
 		"brightness": 1.0,
 	},
 	"audio": {
@@ -68,6 +139,7 @@ func _ready() -> void:
 		var events := InputMap.action_get_events(action)
 		_default_bindings[action] = events[0] if events.size() > 0 else null
 	_values = DEFAULTS.duplicate(true)
+	set_process(false)
 	load_settings()
 	apply_all(OS.has_feature("editor"))
 
@@ -80,8 +152,43 @@ func set_value(section: String, key: String, value: Variant) -> void:
 	if not _values.has(section):
 		_values[section] = {}
 	_values[section][key] = value
+	if section == "graphics" and key == "preset":
+		if int(value) != Preset.CUSTOM:
+			apply_preset(int(value))
+		changed.emit(section, key, value)
+		return
 	_apply(section, key)
 	changed.emit(section, key, value)
+	if section == "graphics" and PRESETS[Preset.LOW].has(key):
+		var match_preset := matching_preset()
+		if match_preset != int(get_value("graphics", "preset")):
+			_values.graphics.preset = match_preset
+			changed.emit("graphics", "preset", match_preset)
+
+
+## Sets every graphics option the preset covers in one go.
+func apply_preset(preset: int) -> void:
+	if not PRESETS.has(preset):
+		return
+	_values.graphics.preset = preset
+	for key in PRESETS[preset]:
+		_values.graphics[key] = PRESETS[preset][key]
+	_apply_graphics()
+	for key in PRESETS[preset]:
+		changed.emit("graphics", key, PRESETS[preset][key])
+
+
+## The preset whose values the current options match, or Preset.CUSTOM.
+func matching_preset() -> int:
+	for preset in PRESETS:
+		var same := true
+		for key in PRESETS[preset]:
+			if get_value("graphics", key) != PRESETS[preset][key]:
+				same = false
+				break
+		if same:
+			return preset
+	return Preset.CUSTOM
 
 
 func reset_to_defaults() -> void:
@@ -101,9 +208,12 @@ func reset_to_defaults() -> void:
 func apply_all(skip_window := false) -> void:
 	for section in _values:
 		for key in _values[section]:
-			if skip_window and section == "display" and key in ["window_mode", "resolution"]:
+			if skip_window and section == "display" and key in ["window_mode", "resolution", "monitor"]:
+				continue
+			if section == "graphics" and key != "brightness":
 				continue
 			_apply(section, key)
+	_apply_graphics()
 
 
 # --- Key bindings ---------------------------------------------------------
@@ -192,6 +302,17 @@ func load_settings() -> void:
 				if typeof(v) == typeof(DEFAULTS[section][key]) or (
 						typeof(v) in [TYPE_INT, TYPE_FLOAT] and typeof(DEFAULTS[section][key]) in [TYPE_INT, TYPE_FLOAT]):
 					_values[section][key] = v
+	# Settings files from before the V-Sync modes stored a plain on/off.
+	if not cfg.has_section_key("display", "vsync_mode") and cfg.has_section_key("display", "vsync"):
+		_values.display.vsync_mode = VsyncMode.ON if cfg.get_value("display", "vsync") else VsyncMode.OFF
+	# ...and a single quality level instead of per-option graphics.
+	if not cfg.has_section_key("graphics", "preset") and cfg.has_section_key("graphics", "quality"):
+		var q := int(cfg.get_value("graphics", "quality"))
+		_values.graphics.preset = clampi(q, Preset.LOW, Preset.HIGH)
+		for key in PRESETS[_values.graphics.preset]:
+			_values.graphics[key] = PRESETS[_values.graphics.preset][key]
+		if float(_values.graphics.render_scale) < 0.99:
+			_values.graphics.upscaler = Upscaler.FSR2
 	if cfg.has_section("bindings"):
 		for name in cfg.get_section_keys("bindings"):
 			var action := StringName(name)
@@ -232,20 +353,39 @@ static func _decode_event(s: Variant) -> InputEvent:
 func _apply(section: String, key: String) -> void:
 	var v: Variant = get_value(section, key)
 	match [section, key]:
-		["display", "window_mode"], ["display", "resolution"]:
+		["display", "window_mode"], ["display", "resolution"], ["display", "monitor"]:
 			_apply_window()
-		["display", "vsync"]:
+		["display", "vsync_mode"]:
 			if _has_window():
-				DisplayServer.window_set_vsync_mode(
-					DisplayServer.VSYNC_ENABLED if v else DisplayServer.VSYNC_DISABLED)
+				DisplayServer.window_set_vsync_mode([DisplayServer.VSYNC_DISABLED, DisplayServer.VSYNC_ENABLED,
+					DisplayServer.VSYNC_ADAPTIVE, DisplayServer.VSYNC_MAILBOX][clampi(int(v), 0, 3)])
 		["display", "max_fps"]:
-			Engine.max_fps = int(v)
-		["graphics", "quality"], ["graphics", "render_scale"]:
-			_apply_graphics()
+			Engine.max_fps = fps_cap()
+		["display", "show_fps"]:
+			_set_fps_counter(bool(v))
 		["graphics", "brightness"]:
 			_apply_brightness()
+		["graphics", "preset"]:
+			pass
+		["graphics", _]:
+			_apply_graphics()
 		["audio", _]:
 			_set_bus_volume({"master": "Master", "music": "Music", "sfx": "SFX"}.get(key, ""), float(v))
+
+
+## The frame cap in effect: the setting, with "match monitor" resolved.
+func fps_cap() -> int:
+	var v := int(get_value("display", "max_fps"))
+	if v == -1:
+		return monitor_refresh_rate()
+	return maxi(v, 0)
+
+
+func monitor_refresh_rate() -> int:
+	if not _has_window():
+		return 60
+	var hz := DisplayServer.screen_get_refresh_rate(DisplayServer.window_get_current_screen())
+	return roundi(hz) if hz > 0.0 else 60
 
 
 func _has_window() -> bool:
@@ -255,7 +395,13 @@ func _has_window() -> bool:
 func _apply_window() -> void:
 	if not _has_window():
 		return
-	match int(get_value("display", "window_mode")):
+	var screen_idx := clampi(int(get_value("display", "monitor")), 0, DisplayServer.get_screen_count() - 1)
+	var mode := int(get_value("display", "window_mode"))
+	# Leave fullscreen first: Windows won't move a fullscreen window between monitors.
+	if DisplayServer.window_get_current_screen() != screen_idx:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+		DisplayServer.window_set_current_screen(screen_idx)
+	match mode:
 		WindowMode.FULLSCREEN:
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN)
 		WindowMode.BORDERLESS:
@@ -263,35 +409,103 @@ func _apply_window() -> void:
 		_:
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
 			var res: Vector2i = get_value("display", "resolution")
-			var screen := DisplayServer.screen_get_usable_rect(DisplayServer.window_get_current_screen())
+			var screen := DisplayServer.screen_get_usable_rect(screen_idx)
 			res = res.min(screen.size)
 			DisplayServer.window_set_size(res)
 			DisplayServer.window_set_position(screen.position + (screen.size - res) / 2)
+	if int(get_value("display", "max_fps")) == -1:
+		Engine.max_fps = fps_cap()
 
 
-## Applies quality and render scale to the root viewport and to whatever
-## WorldEnvironment the current scene has.
+## Applies every graphics option to the root viewport, the renderer and
+## whatever WorldEnvironment, lights, camera and facade streamer the current
+## scene has.
 func _apply_graphics() -> void:
 	var vp := get_viewport()
-	var q := int(get_value("graphics", "quality"))
-	vp.scaling_3d_scale = float(get_value("graphics", "render_scale"))
-	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2 if vp.scaling_3d_scale < 0.99 else Viewport.SCALING_3D_MODE_BILINEAR
-	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][q]
-	# SMAA rather than FXAA: FXAA smears texture detail along with the edges.
-	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED if q == Quality.LOW else Viewport.SCREEN_SPACE_AA_SMAA
-	vp.positional_shadow_atlas_size = [1024, 2048, 4096][q]
-	RenderingServer.directional_shadow_atlas_set_size([1024, 2048, 4096][q], q == Quality.HIGH)
-	RenderingServer.directional_soft_shadow_filter_set_quality(
-		[RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_LOW,
-		RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM][q])
-	RenderingServer.positional_soft_shadow_filter_set_quality(
-		[RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_LOW,
-		RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM][q])
+	var g: Dictionary = _values.get("graphics", {})
+	var gv := func(k): return g.get(k, DEFAULTS.graphics[k])
+
+	# Upscaling. With upscaling off the scene renders at full resolution.
+	var upscaler := int(gv.call("upscaler"))
+	var scale := clampf(float(gv.call("render_scale")), 0.5, 1.0)
+	vp.scaling_3d_mode = [Viewport.SCALING_3D_MODE_BILINEAR, Viewport.SCALING_3D_MODE_FSR,
+		Viewport.SCALING_3D_MODE_FSR2][clampi(upscaler, 0, 2)]
+	vp.scaling_3d_scale = 1.0 if upscaler == Upscaler.OFF else scale
+	# Godot: 0 is sharpest, 2 is softest. The menu shows it the other way round.
+	vp.fsr_sharpness = (1.0 - clampf(float(gv.call("sharpening")), 0.0, 1.0)) * 2.0
+
+	# Anti-aliasing. FSR 2 does its own temporal AA, so TAA is skipped then.
+	vp.msaa_3d = MSAA_LEVELS[clampi(int(gv.call("msaa")), 0, 3)] as Viewport.MSAA
+	vp.screen_space_aa = [Viewport.SCREEN_SPACE_AA_DISABLED, Viewport.SCREEN_SPACE_AA_FXAA,
+		Viewport.SCREEN_SPACE_AA_SMAA][clampi(int(gv.call("screen_aa")), 0, 2)]
+	vp.use_taa = bool(gv.call("taa")) and upscaler != Upscaler.FSR2
+	vp.anisotropic_filtering_level = ANISO_LEVELS[clampi(int(gv.call("anisotropic")), 0, 4)] as Viewport.AnisotropicFiltering
+	vp.mesh_lod_threshold = LOD_THRESHOLDS[clampi(int(gv.call("detail")), 0, 3)]
+
+	# Shadows.
+	var shadows := clampi(int(gv.call("shadows")), 0, 4)
+	var sl: Dictionary = SHADOW_LEVELS[shadows]
+	vp.positional_shadow_atlas_size = 0 if shadows == 0 else int(sl.atlas)
+	RenderingServer.directional_shadow_atlas_set_size(int(sl.atlas), true)
+	RenderingServer.directional_soft_shadow_filter_set_quality(sl.filter)
+	RenderingServer.positional_soft_shadow_filter_set_quality(sl.filter)
+
+	# Screen-space effects. Quality is global; on/off lives on the Environment.
+	var ssao := clampi(int(gv.call("ssao")), 0, 4)
+	var fx_q := maxi(ssao, 2)  # SSIL alone uses medium quality
+	var half := fx_q <= 2
+	RenderingServer.environment_set_ssao_quality(
+		[RenderingServer.ENV_SSAO_QUALITY_LOW, RenderingServer.ENV_SSAO_QUALITY_LOW,
+		RenderingServer.ENV_SSAO_QUALITY_MEDIUM, RenderingServer.ENV_SSAO_QUALITY_HIGH,
+		RenderingServer.ENV_SSAO_QUALITY_ULTRA][ssao], ssao <= 2, 0.5, 2, 50.0, 300.0)
+	RenderingServer.environment_set_ssil_quality(
+		[RenderingServer.ENV_SSIL_QUALITY_LOW, RenderingServer.ENV_SSIL_QUALITY_LOW,
+		RenderingServer.ENV_SSIL_QUALITY_MEDIUM, RenderingServer.ENV_SSIL_QUALITY_HIGH,
+		RenderingServer.ENV_SSIL_QUALITY_ULTRA][fx_q], half, 0.5, 4, 50.0, 300.0)
+	RenderingServer.environment_set_ssr_roughness_quality(RenderingServer.ENV_SSR_ROUGHNESS_QUALITY_MEDIUM)
+	RenderingServer.environment_set_volumetric_fog_volume_size(64 if shadows < 4 else 128, 64)
+	RenderingServer.environment_set_volumetric_fog_filter_active(true)
+
 	var env := _scene_environment()
 	if env:
-		env.ssao_enabled = q >= Quality.MEDIUM
-		env.glow_enabled = q >= Quality.MEDIUM
-		env.ssil_enabled = q == Quality.HIGH
+		env.ssao_enabled = ssao > 0
+		env.ssil_enabled = bool(gv.call("ssil"))
+		env.ssr_enabled = bool(gv.call("ssr"))
+		env.ssr_max_steps = 64
+		env.glow_enabled = bool(gv.call("glow"))
+		env.fog_enabled = bool(gv.call("fog"))
+		env.volumetric_fog_enabled = bool(gv.call("volumetric_fog"))
+		if env.volumetric_fog_enabled:
+			env.volumetric_fog_density = 0.006
+			env.volumetric_fog_length = 96.0
+			env.volumetric_fog_albedo = Color(0.85, 0.86, 0.88)
+			env.volumetric_fog_anisotropy = 0.4
+			env.volumetric_fog_sky_affect = 0.0
+
+	var scene := _current_scene()
+	if scene:
+		for light: DirectionalLight3D in scene.find_children("*", "DirectionalLight3D", true, false):
+			light.directional_shadow_max_distance = maxf(float(sl.distance), 1.0)
+			if shadows == 0:
+				light.shadow_enabled = false
+	var view: Dictionary = VIEW_DISTANCES[clampi(int(gv.call("view_distance")), 0, 3)]
+	var cam := vp.get_camera_3d()
+	if cam:
+		cam.far = float(view.far)
+	for n in get_tree().get_nodes_in_group(VIEW_DISTANCE_GROUP):
+		if n.has_method("set_view_distance"):
+			n.set_view_distance(float(view.facades))
+
+
+## True when the player has shadows on. Lights that switch their own shadows
+## (day/night sun and moon) check this first.
+func shadows_enabled() -> bool:
+	return int(get_value("graphics", "shadows")) > 0
+
+
+## Radius around the camera that gets detailed facades.
+func facade_radius() -> float:
+	return float(VIEW_DISTANCES[clampi(int(get_value("graphics", "view_distance")), 0, 3)].facades)
 
 
 func _apply_brightness() -> void:
@@ -301,15 +515,49 @@ func _apply_brightness() -> void:
 		env.adjustment_brightness = float(get_value("graphics", "brightness"))
 
 
-## Gameplay scenes call this after they load so their environment picks up
-## the quality and brightness settings.
+## Gameplay scenes call this after they load so their environment, lights
+## and camera pick up the graphics settings.
 func apply_to_scene() -> void:
 	_apply_graphics()
 	_apply_brightness()
 
 
+func _current_scene() -> Node:
+	return get_tree().current_scene if is_inside_tree() else null
+
+
+# --- FPS counter ----------------------------------------------------------
+
+var _fps_layer: CanvasLayer
+var _fps_label: Label
+
+
+func _set_fps_counter(on: bool) -> void:
+	if on and _fps_layer == null:
+		_fps_layer = CanvasLayer.new()
+		_fps_layer.layer = 120
+		_fps_label = Label.new()
+		_fps_label.name = "FpsCounter"
+		_fps_label.position = Vector2(12, 8)
+		_fps_label.add_theme_font_size_override("font_size", 18)
+		_fps_label.add_theme_color_override("font_outline_color", Color.BLACK)
+		_fps_label.add_theme_constant_override("outline_size", 6)
+		_fps_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_fps_layer.add_child(_fps_label)
+		add_child(_fps_layer)
+	if _fps_layer:
+		_fps_layer.visible = on
+	set_process(on)
+
+
+func _process(_delta: float) -> void:
+	if _fps_label and _fps_layer.visible:
+		var fps := Engine.get_frames_per_second()
+		_fps_label.text = "%d FPS  %.1f ms" % [fps, 1000.0 / maxf(fps, 1.0)]
+
+
 func _scene_environment() -> Environment:
-	var scene := get_tree().current_scene if is_inside_tree() else null
+	var scene := _current_scene()
 	if scene == null:
 		return null
 	var we := scene.find_children("*", "WorldEnvironment", true, false)

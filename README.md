@@ -55,8 +55,12 @@ the drawn glyphs; until then they're drawn in code. Test: `godot --headless --pa
 ## Menus and settings
 
 Boot goes splash (studio card, then the content advisory) to the main menu. Any key skips a card, Esc skips both.
-The Settings screen (main menu and pause menu) covers window mode, resolution, V-Sync, frame cap, quality,
-render scale, brightness, volume (Master, Music, SFX buses), mouse sensitivity, invert Y, FOV and key rebinding.
+The Settings screen (main menu and pause menu) covers window mode, monitor, window size, V-Sync (off, on, adaptive,
+mailbox), frame cap, an FPS counter, graphics presets (Low, Medium, High, Ultra, Custom), AMD FSR 1.0/2.2 upscaling with
+render scale and sharpening, MSAA, FXAA/SMAA, TAA, texture filtering, shadows, SSAO, SSIL, SSR, bloom, fog,
+volumetric fog, view distance, level of detail, brightness, volume (Master, Music, SFX buses), mouse sensitivity,
+invert Y, FOV and key rebinding. Nodes that should follow the view distance join the `view_distance` group and
+implement `set_view_distance(facade_radius)`.
 It saves to `user://settings.cfg`. The shared look lives in `ui/theme/trapstar_theme.tres` (Oswald and Barlow, both SIL OFL).
 
 Menu art is picked up by file name, no code changes needed (see `ui/common/ui_art.gd`). Until a file exists the
