@@ -8,7 +8,6 @@ extends AnimatableBody3D
 const TURN_CHANCE := 0.35 ## chance to turn onto a linked lane at a corner
 const PAUSE_CHANCE := 0.015 ## chance per lane point to stop for a few seconds
 const LOITER_CHANCE := 0.15 ## share of people who spawn standing around
-const WALK_ANIM_SPEED := 1.3 ## m/s at which the walk clip plays at speed 1
 
 var system: PedestrianSystem
 var collide := true
@@ -143,7 +142,7 @@ func step(delta: float, lod: bool, lod_tick: bool) -> void:
 		_face(Vector2(to.x, to.z), delta)
 	_play(&"walk")
 	if _anim:
-		_anim.speed_scale = speed * _slow / WALK_ANIM_SPEED
+		_anim.speed_scale = speed * _slow / _model.walk_anim_speed
 
 
 ## Current lane point shifted to the right of the walking direction.
