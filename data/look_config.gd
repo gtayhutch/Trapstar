@@ -92,7 +92,7 @@ extends Resource
 ## Camera sensitivity limits for auto exposure (ISO). Base is 100.
 ## Lower min = can darken more in bright sun, higher max = can brighten more at night and indoors.
 @export var auto_exposure_min_sensitivity: float = 60.0
-@export var auto_exposure_max_sensitivity: float = 130.0
+@export var auto_exposure_max_sensitivity: float = 120.0
 ## Target scene brightness (middle grey).
 @export_range(0.01, 1.0) var auto_exposure_scale: float = 0.3
 @export_range(0.1, 4.0) var auto_exposure_speed: float = 0.6
