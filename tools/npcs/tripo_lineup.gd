@@ -2,7 +2,7 @@ extends Node3D
 ## Lineup render of Garrison's Tripo NPCs. Run: godot --rendering-method forward_plus res://_lineup.tscn
 ## (scene with this script). Row 1: all models idle/walk from the front. Row 2: one model's walk
 ## cycle from the side.
-const NAMES := CrowdCharacter.SCANNED
+const NAMES := CrowdCharacter.MODELS
 func _ready() -> void:
 	var mode := OS.get_environment("LINEUP")
 	var i := 0

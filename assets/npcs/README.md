@@ -12,8 +12,8 @@ When the export has its own clips they are used (wait becomes idle, greet_02 bec
 the forward root motion taken out of walk and run and Tripo's one-frame bone flips smoothed out;
 the walking speed goes in the scene's `walk_speed` meta so feet don't slide. An export with no
 clips (currently `lfemale_denim`) gets the Kenney Animated Characters clips (CC0,
-`assets/kenney/characters/anims/`) retargeted onto its skeleton instead. Models face +Z. `CrowdCharacter` puts them in the sidewalk crowd
-(`SCANNED`, `SCANNED_SHARE`).
+`assets/kenney/characters/anims/`) retargeted onto its skeleton instead. Models face +Z. `CrowdCharacter` shows them: sidewalk pedestrians, corner customers and the
+store clerks.
 
 ## Adding or updating a model
 
@@ -23,6 +23,6 @@ clips (currently `lfemale_denim`) gets the Kenney Animated Characters clips (CC0
 3. `godot --headless --import`, then set the texture imports to VRAM compressed with mipmaps
    (normal maps as normal maps), and import again.
 4. `godot --headless -s res://tools/npcs/build_tripo.gd -- <models/npcs dir>`
-5. Add the name to `SCANNED` in `scripts/world/crowd_character.gd`.
+5. Add the name to `MODELS` in `scripts/world/crowd_character.gd`.
 
 `tools/npcs/tripo_lineup.gd` renders a lineup (attach it to a Node3D scene).

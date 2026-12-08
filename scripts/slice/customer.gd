@@ -22,7 +22,7 @@ var state := State.ARRIVING
 var _said := ""
 var _label: Label3D
 var _tween: Tween
-var _model: StreetCharacter
+var _model: CrowdCharacter
 
 
 func setup(item_id: StringName, qty: int, price: int, body_color: Color) -> void:
@@ -131,8 +131,9 @@ func _update_label() -> void:
 
 
 func _build_body(_body_color: Color) -> void:
-	_model = StreetCharacter.new()
+	_model = CrowdCharacter.new()
 	_model.name = "Body"
+	_model.move_speed = WALK_SPEED
 	_model.start_animation = &"walk"
 	add_child(_model)
 
