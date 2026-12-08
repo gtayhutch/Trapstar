@@ -36,10 +36,10 @@ func _init(slot_index := 0, slot_size := 88.0) -> void:
 	add_child(holder)
 	_icon = ItemIcon.new()
 	_icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_icon.offset_left = 12
-	_icon.offset_top = 12
-	_icon.offset_right = -12
-	_icon.offset_bottom = -12
+	_icon.offset_left = 9
+	_icon.offset_top = 9
+	_icon.offset_right = -9
+	_icon.offset_bottom = -9
 	holder.add_child(_icon)
 	_key = UiKit.label(str(slot_index + 1), 15, UiKit.DIM)
 	_key.position = Vector2(9, 3)

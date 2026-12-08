@@ -37,11 +37,16 @@ func _ready() -> void:
 	add_child(center)
 	var panel := PanelContainer.new()
 	panel.theme_type_variation = &"AccentPanel"
-	var fabric := UiIcons.frame("inventory/pockets_panel", 90, 0)
+	# Denim panel art: stretched whole; content sits between its side straps.
+	var fabric := UiIcons.stretched("inventory/pockets_panel")
 	if fabric:
+		fabric.content_margin_left = 136
+		fabric.content_margin_right = 136
+		fabric.content_margin_top = 30
+		fabric.content_margin_bottom = 34
 		panel.add_theme_stylebox_override("panel", fabric)
 	center.add_child(panel)
-	var m := UiKit.margin(44 if fabric else 28)
+	var m := UiKit.margin(16 if fabric else 28)
 	panel.add_child(m)
 	var col := UiKit.vbox(18)
 	m.add_child(col)

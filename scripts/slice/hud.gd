@@ -98,9 +98,9 @@ func _build() -> void:
 	var crosshair := TextureRect.new()
 	var cross_art := UiIcons.tex("hud/crosshair")
 	crosshair.texture = cross_art if cross_art else CROSSHAIR
-	crosshair.modulate = Color(1, 1, 1, 0.8)
+	crosshair.modulate = Color(1, 1, 1, 0.9)
 	crosshair.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	crosshair.size = Vector2(18, 18) if cross_art else Vector2(32, 32)
+	crosshair.size = Vector2(22, 22) if cross_art else Vector2(32, 32)
 	crosshair.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_KEEP_SIZE)
 	crosshair.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(crosshair)
