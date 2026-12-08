@@ -32,6 +32,7 @@ var _current: StringName
 
 
 func _ready() -> void:
+	add_to_group(&"weather_skip") # people keep their own materials in rain and snow
 	var model: Node3D = MODEL.instantiate()
 	model.name = "Model"
 	model.scale = Vector3.ONE * MODEL_SCALE
