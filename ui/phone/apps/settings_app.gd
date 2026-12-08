@@ -18,6 +18,25 @@ func refresh() -> void:
 		b.custom_minimum_size = Vector2(76, 120)
 		var cols: Array = Phone.WALLPAPERS[i]
 		var sb := UiKit.box(cols[1], 12, 4 if i == Phone.wallpaper else 0, Color.WHITE)
+		var pic := UiIcons.tex("phone/wallpaper_%d" % (i + 1))
+		if pic:
+			# Picture thumbnail with a white border on the one in use.
+			var thumb := TextureRect.new()
+			thumb.texture = pic
+			thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+			thumb.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+			thumb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			thumb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			b.add_child(thumb)
+			b.clip_contents = true
+			sb = UiKit.box(Color.TRANSPARENT, 0)
+			if i == Phone.wallpaper:
+				var ring := Panel.new()
+				ring.add_theme_stylebox_override("panel", UiKit.box(Color.TRANSPARENT, 0, 4, Color.WHITE))
+				ring.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+				ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				b.add_child(ring)
 		for s in ["normal", "hover", "pressed", "hover_pressed"]:
 			b.add_theme_stylebox_override(s, sb)
 		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())

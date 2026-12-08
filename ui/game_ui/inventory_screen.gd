@@ -25,6 +25,7 @@ var _hold: Button
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	var dim := ColorRect.new()
 	dim.color = Color(0, 0, 0, 0.55)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -37,8 +38,16 @@ func _ready() -> void:
 	add_child(center)
 	var panel := PanelContainer.new()
 	panel.theme_type_variation = &"AccentPanel"
+	# Denim panel art: stretched whole; content sits between its side straps.
+	var fabric := UiIcons.stretched("inventory/pockets_panel")
+	if fabric:
+		fabric.content_margin_left = 136
+		fabric.content_margin_right = 136
+		fabric.content_margin_top = 30
+		fabric.content_margin_bottom = 34
+		panel.add_theme_stylebox_override("panel", fabric)
 	center.add_child(panel)
-	var m := UiKit.margin(28)
+	var m := UiKit.margin(16 if fabric else 28)
 	panel.add_child(m)
 	var col := UiKit.vbox(18)
 	m.add_child(col)

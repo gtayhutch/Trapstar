@@ -7,6 +7,8 @@ signal close_requested
 
 const PHONE_SIZE := Vector2(430, 860)
 const SCREEN_INSET := 14.0
+## Screen inset when the phone body picture is used (its bezel is ~6% of the width).
+const BODY_ART_INSET := 22.0
 const APPS := [
 	# id, label, glyph color, script
 	["messages", "Messages", Color(0.27, 0.7, 0.36), preload("res://ui/phone/apps/messages_app.gd")],
@@ -84,6 +86,10 @@ func scroll_to_bottom() -> void:
 
 
 func apply_wallpaper() -> void:
+	var pic := UiIcons.tex("phone/wallpaper_%d" % (clampi(Phone.wallpaper, 0, Phone.WALLPAPERS.size() - 1) + 1))
+	if pic:
+		_wallpaper.texture = pic
+		return
 	var cols: Array = Phone.WALLPAPERS[clampi(Phone.wallpaper, 0, Phone.WALLPAPERS.size() - 1)]
 	var g := Gradient.new()
 	g.set_color(0, cols[1])
@@ -176,9 +182,11 @@ func _build() -> void:
 
 	# The screen clips its content, so the rounded corners come from a mask:
 	# a Panel draws the rounded screen and clip_children cuts everything to it.
+	var body_art := UiIcons.tex("phone/phone_body")
+	var inset := BODY_ART_INSET if body_art else SCREEN_INSET
 	var mask := Panel.new()
-	mask.position = Vector2(SCREEN_INSET, SCREEN_INSET)
-	mask.size = PHONE_SIZE - Vector2(SCREEN_INSET, SCREEN_INSET) * 2.0
+	mask.position = Vector2(inset, inset)
+	mask.size = PHONE_SIZE - Vector2(inset, inset) * 2.0
 	mask.add_theme_stylebox_override("panel", UiKit.box(Color.WHITE, 40))
 	mask.clip_children = CanvasItem.CLIP_CHILDREN_ONLY
 	_frame.add_child(mask)
@@ -189,7 +197,8 @@ func _build() -> void:
 	_wallpaper = TextureRect.new()
 	_wallpaper.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_wallpaper.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_wallpaper.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	_wallpaper.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_wallpaper.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	_wallpaper.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_screen.add_child(_wallpaper)
 
@@ -298,3 +307,13 @@ func _build() -> void:
 		home_bar.draw_style_box(UiKit.box(Color(1, 1, 1, 0.85), 3), Rect2((home_bar.size.x - w) * 0.5, 12, w, 6)))
 	home_bar.pressed.connect(go_home)
 	col.add_child(home_bar)
+
+	# Phone body picture over the screen edges (its screen area is see-through).
+	if body_art:
+		var bezel := TextureRect.new()
+		bezel.texture = body_art
+		bezel.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		bezel.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		bezel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		bezel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_frame.add_child(bezel)
