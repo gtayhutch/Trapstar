@@ -42,6 +42,9 @@ func _initialize() -> void:
 	await _wait_for_scene(router.game_scene(), 5.0)
 	check(current_scene.scene_file_path == router.game_scene(), "new game opens game scene")
 	check(not clock.paused, "clock runs in game")
+	check(router.last_warmup.sec > 0.0 and not router.last_warmup.timed_out, "warm-up ran behind the loading screen")
+	var player := get_first_node_in_group("player") as Node
+	check(player != null and player.process_mode != Node.PROCESS_MODE_DISABLED, "player gets control back after the warm-up")
 	check(saves.current_slot == 1, "new game uses chosen slot")
 	check(saves.has_save(1), "new game saved once the character is made")
 

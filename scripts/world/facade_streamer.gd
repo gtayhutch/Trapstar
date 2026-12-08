@@ -113,6 +113,11 @@ func _process(delta: float) -> void:
 		_build_cell(_queue.pop_front())
 
 
+## Cells waiting to be built.
+func queued() -> int:
+	return _queue.size()
+
+
 ## Called by Settings when the view distance changes. Cells come and go on the next check.
 func set_view_distance(facade_radius: float) -> void:
 	radius = facade_radius
