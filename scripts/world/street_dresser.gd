@@ -2,20 +2,18 @@ class_name StreetDresser
 extends RefCounted
 ## Dresses the map's streets with the Quaternius Downtown City MegaKit.
 ##
-## - Asphalt, alley and sidewalk ribbons get the kit's asphalt and concrete materials with
-##   proper UVs (MapBuilder still lays out the ribbons).
-## - Raised sidewalk slabs with a curb (Sidewalk_Straight_3m) line both sides of every street,
-##   stopping where another street crosses.
+## - The ground itself (asphalt, sidewalks with curbs, alleys) is built by GroundMesher, which
+##   uses this class's street segments and junctions.
 ## - Road markings: double yellow center lines and broken lane lines on arterials, crosswalks
-##   where streets meet, plus manholes and storm drains.
-## - Rounded curb corners and stop signs at junctions.
-## Kit pieces are batched per 200 m chunk as MultiMeshes and fade out with distance; the flat
-## ribbons underneath stay as the far view.
+##   where streets meet, plus manholes and storm drains, all laid on the sunken asphalt.
+## - Stop signs at junctions, street lamps.
+## Kit pieces are batched per 200 m chunk as MultiMeshes and fade out with distance.
 
-const SLAB := 3.0 ## sidewalk piece length and width
+const SLAB := 3.0 ## sidewalk slab size, meters per texture repeat on sidewalks
 const ASPHALT_TILE := 6.0 ## meters per texture repeat on roads
 const ARTERIAL := ["secondary", "tertiary"]
 const GRID := 32.0
+const ROAD_Y := GroundMesher.ROAD_Y
 
 var map: MapBuilder
 var chunk_size := 200.0
@@ -82,100 +80,6 @@ func _on_other_road(p: Vector2, road: int, pad: float, alleys: bool, skip_same_n
 	return false
 
 
-# ---------------------------------------------------------------- ribbons with UVs
-
-## Textured strip along a polyline, draped over the terrain. u runs across, v along.
-func ribbon(st: SurfaceTool, line: PackedVector2Array, width: float, lift: float, tile: float, cap: bool) -> void:
-	if line.size() < 2:
-		return
-	var pts := PackedVector2Array()
-	for k in range(line.size() - 1):
-		var a := line[k]
-		var b := line[k + 1]
-		var steps := maxi(1, ceili(a.distance_to(b) / MapBuilder.SEGMENT_STEP))
-		for s in steps:
-			pts.append(a.lerp(b, float(s) / steps))
-	pts.append(line[line.size() - 1])
-	if cap:
-		pts[0] += (pts[0] - pts[1]).normalized() * width * 0.5
-		pts[pts.size() - 1] += (pts[pts.size() - 1] - pts[pts.size() - 2]).normalized() * width * 0.5
-	var half := width * 0.5
-	var left := []
-	var right := []
-	var vs := []
-	var dist := 0.0
-	for k in pts.size():
-		if k > 0:
-			dist += pts[k].distance_to(pts[k - 1])
-		var dir: Vector2
-		if k == 0:
-			dir = pts[1] - pts[0]
-		elif k == pts.size() - 1:
-			dir = pts[k] - pts[k - 1]
-		else:
-			dir = pts[k + 1] - pts[k - 1]
-		var side := Vector2(-dir.y, dir.x).normalized() * half
-		var l := pts[k] + side
-		var r := pts[k] - side
-		left.append(Vector3(l.x, map.ground_height(l.x, l.y) + lift, l.y))
-		right.append(Vector3(r.x, map.ground_height(r.x, r.y) + lift, r.y))
-		vs.append(dist / tile)
-	var u := width / tile
-	for k in pts.size() - 1:
-		var quad := [[left[k], 0.0, vs[k]], [left[k + 1], 0.0, vs[k + 1]],
-				[right[k + 1], u, vs[k + 1]], [right[k], u, vs[k]]]
-		for tri in [[0, 1, 2], [0, 2, 3]]:
-			var a: Vector3 = quad[tri[0]][0]
-			var b: Vector3 = quad[tri[1]][0]
-			var c: Vector3 = quad[tri[2]][0]
-			var order: Array = tri if (b - a).cross(c - a).y < 0.0 else [tri[0], tri[2], tri[1]] # clockwise = front face
-			for i in order:
-				st.set_color(Color(1, 0.75, 0.75)) # light vertex wear in the kit shader
-				st.set_normal(Vector3.UP)
-				st.set_uv(Vector2(quad[i][1], quad[i][2]))
-				st.set_uv2(Vector2(quad[i][1], quad[i][2]) * 0.25)
-				st.add_vertex(quad[i][0])
-
-
-## Builds the street surfaces (replaces MapBuilder's flat-colored road ribbons).
-func build_surfaces() -> void:
-	var walk := SurfaceTool.new()
-	var road := SurfaceTool.new()
-	var alley := SurfaceTool.new()
-	for st in [walk, road, alley]:
-		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for r in map.data.roads:
-		var line := MapBuilder._pts(r.pts)
-		if r.c != "alley" and r.c != "pedestrian":
-			ribbon(walk, line, float(r.w) + MapBuilder.SIDEWALK * 2.0, 0.06, SLAB, true)
-	for r in map.data.roads:
-		var line := MapBuilder._pts(r.pts)
-		if r.c == "alley" or r.c == "pedestrian":
-			ribbon(alley, line, float(r.w), 0.1, ASPHALT_TILE, true)
-		else:
-			ribbon(road, line, float(r.w), 0.1, ASPHALT_TILE, true)
-	_add_surface("Sidewalks", walk, "MI_Sidewalk")
-	_add_surface("Roads", road, "MI_Asphalt", Color(0.72, 0.72, 0.74))
-	_add_surface("Alleys", alley, "MI_AlleyGround")
-
-
-func _add_surface(node_name: String, st: SurfaceTool, mat_name: String, tint := Color.WHITE) -> void:
-	st.generate_tangents()
-	var mesh := st.commit()
-	if mesh.get_surface_count() == 0:
-		return
-	var mat: ShaderMaterial = load(FacadeBuilder.MAT_DIR + mat_name + ".tres")
-	if tint != Color.WHITE:
-		mat = mat.duplicate()
-		mat.set_shader_parameter("color_tint", tint)
-	mesh.surface_set_material(0, mat)
-	var mi := MeshInstance3D.new()
-	mi.name = node_name
-	mi.mesh = mesh
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	map.add_child(mi)
-
-
 # ---------------------------------------------------------------- kit pieces
 
 func _place(pos: Vector3, piece: String, xf: Transform3D, fade: float) -> void:
@@ -193,6 +97,22 @@ func _place(pos: Vector3, piece: String, xf: Transform3D, fade: float) -> void:
 			_batch_range[key] = fade
 		_batches[key].append(xf * (parts[i][1] as Transform3D))
 	counts[piece] = counts.get(piece, 0) + 1
+
+
+## Places a flat piece on the street asphalt (GroundMesher.ROAD_Y below the grade), tilted to
+## the slope of the terrain over its half extents `ex` (along x3) and `ez` (along z3).
+## `lift` is how far the piece's origin sits above the asphalt.
+func _place_on_road(p: Vector2, x3: Vector3, z3: Vector3, sx: float, sz: float, ex: float, ez: float,
+		lift: float, piece: String, fade: float) -> void:
+	var dx := Vector2(x3.x, x3.z) * ex
+	var dz := Vector2(z3.x, z3.z) * ez
+	var gx := (map.ground_height(p.x + dx.x, p.y + dx.y) - map.ground_height(p.x - dx.x, p.y - dx.y)) / (2.0 * ex)
+	var gz := (map.ground_height(p.x + dz.x, p.y + dz.y) - map.ground_height(p.x - dz.x, p.y - dz.y)) / (2.0 * ez)
+	var bx := x3 + Vector3.UP * gx
+	var bz := z3 + Vector3.UP * gz
+	var by := bz.cross(bx).normalized()
+	var pos := Vector3(p.x, map.ground_height(p.x, p.y) + ROAD_Y + lift, p.y)
+	_place(pos, piece, Transform3D(Basis(bx * sx, by, bz * sz), pos), fade)
 
 
 ## Walks a polyline in steps of about `step` meters; calls f(pos, dir, along) per step center.
@@ -224,70 +144,37 @@ func build_pieces() -> void:
 		if r.c == "alley":
 			continue
 		var arterial: bool = r.c in ARTERIAL
-		# sidewalk slabs, both sides, curb facing the road
+		# storm drains at the curb now and then (GroundMesher draws the sidewalks and curbs)
 		for side in [-1.0, 1.0]:
-			_walk(line, SLAB, func(p: Vector2, dir: Vector2, s: float, along: float) -> void:
-				var nrm: Vector2 = Vector2(-dir.y, dir.x) * side # points away from the road
-				var c: Vector2 = p + nrm * (half + SLAB * 0.5)
-				if _on_other_road(c, ri, SLAB * 0.5, false):
+			_walk(line, SLAB, func(p: Vector2, dir: Vector2, _s: float, _along: float) -> void:
+				if rng.randi() % 12 != 0:
 					return
-				# leave room for the corner piece: trim the slab to what's outside it
-				if _on_other_road(c, ri, SLAB * 1.5, false):
-					var best := Vector2(0, -1) # start, end along the slab
-					var run_start := INF
-					var n := 30
-					for k in n + 1:
-						var t := -s * 0.5 + s * k / n
-						var free := k < n and not _on_other_road(c + dir * t, ri, SLAB, false)
-						if free and run_start == INF:
-							run_start = t
-						elif not free and run_start != INF:
-							if t - run_start > best.y - best.x:
-								best = Vector2(run_start, t)
-							run_start = INF
-					if run_start != INF and s * 0.5 - run_start > best.y - best.x:
-						best = Vector2(run_start, s * 0.5)
-					if best.y - best.x < 0.3:
-						return
-					c += dir * (best.x + best.y) * 0.5
-					s = best.y - best.x
-				var y := map.ground_height(c.x, c.y) + 0.25
+				var nrm: Vector2 = Vector2(-dir.y, dir.x) * side # points away from the road
+				if _on_other_road(p + nrm * (half + SLAB * 0.5), ri, SLAB * 1.5, false):
+					return
 				var x3 := Vector3(dir.x, 0, dir.y)
-				var z3 := Vector3(-nrm.x, 0, -nrm.y) # kit curb is on local +Z
+				var z3 := Vector3(-nrm.x, 0, -nrm.y)
 				if x3.cross(Vector3.UP).dot(z3) < 0.0:
 					x3 = -x3
-				var pos := Vector3(c.x, y, c.y)
-				var roll := rng.randi() % 14
-				var piece := "Sidewalk_Straight_3m"
-				if roll == 0:
-					piece = "Sidewalk_Straight_3m_Broken1"
-				elif roll == 1:
-					piece = "Sidewalk_Straight_3m_Broken2"
-				_place(pos, piece, Transform3D(Basis(x3 * (s / SLAB), Vector3.UP, z3), pos), 220.0)
-				# storm drain at the curb now and then
-				if rng.randi() % 12 == 0:
-					var d: Vector2 = p + nrm * (half - 0.45)
-					var dp := Vector3(d.x, map.ground_height(d.x, d.y) + 0.11, d.y)
-					_place(dp, "Prop_Drain", Transform3D(Basis(x3, Vector3.UP, z3), dp), 90.0))
-		# markings and manholes
+				var d: Vector2 = p + nrm * (half - 0.45)
+				var dp := Vector3(d.x, map.ground_height(d.x, d.y) + ROAD_Y + 0.003, d.y)
+				_place(dp, "Prop_Drain", Transform3D(Basis(x3, Vector3.UP, z3), dp), 90.0))
+		# markings and manholes, laid on the sunken asphalt and tilted with the terrain
 		_walk(line, 6.0, func(p: Vector2, dir: Vector2, s: float, along: float) -> void:
 			if _on_other_road(p, ri, 2.0, false):
 				return
 			var x3 := Vector3(dir.x, 0, dir.y)
 			var z3 := x3.cross(Vector3.UP).normalized()
-			var y := map.ground_height(p.x, p.y) + 0.1
 			if arterial:
-				var pos := Vector3(p.x, y + 0.125, p.y)
-				_place(pos, "Decal_DoubleYellow_Straight", Transform3D(Basis(x3 * (s / 6.0), Vector3.UP, z3), pos), 200.0)
+				# decal quads sit 0.11 / 0.13 below their origin; keep them 2 cm over the road
+				_place_on_road(p, x3, z3, s / 6.0, 1.0, s * 0.5, 0.3, 0.11 + 0.02, "Decal_DoubleYellow_Straight", 200.0)
 				if half >= 6.5:
 					for off in [-half * 0.5, half * 0.5]:
 						var lp: Vector2 = p + Vector2(z3.x, z3.z) * off
-						var lpos := Vector3(lp.x, map.ground_height(lp.x, lp.y) + 0.1 + 0.145, lp.y)
-						_place(lpos, "Decal_BrokenLine_Straight", Transform3D(Basis(x3 * (s / 6.0), Vector3.UP, z3), lpos), 200.0)
+						_place_on_road(lp, x3, z3, s / 6.0, 1.0, s * 0.5, 0.2, 0.13 + 0.02, "Decal_BrokenLine_Straight", 200.0)
 			if int(along / 6.0) % 8 == 3:
 				var mp := p + Vector2(z3.x, z3.z) * rng.randf_range(-half * 0.5, half * 0.5)
-				var mpos := Vector3(mp.x, map.ground_height(mp.x, mp.y) + 0.11, mp.y)
-				_place(mpos, "Prop_ManholeCover", Transform3D(Basis(x3, Vector3.UP, z3), mpos), 90.0))
+				_place_on_road(mp, x3, z3, 1.0, 1.0, 0.5, 0.5, 0.012, "Prop_ManholeCover", 90.0))
 	_crosswalks()
 	_junction_pieces()
 	_street_lamps()
@@ -334,9 +221,8 @@ func _crosswalks() -> void:
 					continue # the street ends here (T junction)
 				var x3 := Vector3(dir.x, 0, dir.y)
 				var z3 := x3.cross(Vector3.UP).normalized()
-				var pos := Vector3(c.x, map.ground_height(c.x, c.y) + 0.1 + 0.155, c.y)
 				var across := float(s[2]) * 2.0
-				_place(pos, "Decal_Crosswalk_Wide", Transform3D(Basis(x3 * 0.8, Vector3.UP, z3 * (across / 11.4)), pos), 200.0)
+				_place_on_road(c, x3, z3, 0.8, across / 11.4, 1.9, across * 0.5, 0.15 + 0.02, "Decal_Crosswalk_Wide", 200.0)
 
 
 func _segment_near(p: Vector2, road: int) -> bool:
@@ -455,7 +341,7 @@ func _arms(hit: Vector2) -> Array:
 	return arms
 
 
-## Rounded curb corners between neighboring streets, and stop signs on side streets.
+## Stop signs on side streets. (GroundMesher rounds the curb corners.)
 func _junction_pieces() -> void:
 	for j in _junctions():
 		var hit: Vector2 = j.pos
@@ -465,32 +351,9 @@ func _junction_pieces() -> void:
 			roads[arm[0]] = true
 		if roads.size() < 2:
 			continue
-		for k in arms.size():
-			var a1: Array = arms[k]
-			var a2: Array = arms[(k + 1) % arms.size()]
-			if a1[0] != a2[0]:
-				_corner(hit, a1, a2)
 		for arm in arms:
 			if arms.size() >= 3 and arm[3] in ["residential", "unclassified", "unknown"]:
 				_stop_sign_at(hit, arm, arms)
-
-
-func _corner(hit: Vector2, a1: Array, a2: Array) -> void:
-	var u1: Vector2 = a1[1]
-	var u2: Vector2 = a2[1]
-	var sin_t := u1.cross(u2)
-	if absf(sin_t) < 0.7 or u1.dot(u2) < -0.2:
-		return
-	sin_t = absf(sin_t)
-	# a1 runs along u1, so its curb is a1's half width off the a1 line (measured along u2)
-	var c := hit + u1 * (float(a2[2]) + SLAB * 0.5) / sin_t + u2 * (float(a1[2]) + SLAB * 0.5) / sin_t
-	var x3 := Vector3(u1.x, 0, u1.y) / sin_t
-	var z3 := -Vector3(u2.x, 0, u2.y) / sin_t
-	if x3.cross(Vector3.UP).dot(z3) < 0.0: # mirror: swap the two streets' roles
-		x3 = Vector3(u2.x, 0, u2.y) / sin_t
-		z3 = -Vector3(u1.x, 0, u1.y) / sin_t
-	var pos := Vector3(c.x, map.ground_height(c.x, c.y) + 0.25, c.y)
-	_place(pos, "Sidewalk_Corner_Round_3m", Transform3D(Basis(x3, Vector3.UP, z3), pos), 220.0)
 
 
 func _stop_sign_at(hit: Vector2, arm: Array, arms: Array) -> void:
@@ -508,7 +371,7 @@ func _stop_sign_at(hit: Vector2, arm: Array, arms: Array) -> void:
 	var p := hit + u * (cross_half + SLAB + 0.6) + right * (float(arm[2]) + 0.5)
 	if _on_other_road(p, arm[0], 0.3, false):
 		return
-	var pos := Vector3(p.x, map.ground_height(p.x, p.y) + 0.25, p.y)
+	var pos := Vector3(p.x, map.ground_height(p.x, p.y), p.y)
 	var z3 := Vector3(u.x, 0, u.y) # sign face (+Z) looks at the oncoming traffic
 	_place(pos, "StopSign", Transform3D(Basis(Vector3.UP.cross(z3), Vector3.UP, z3), pos), 120.0)
 
@@ -589,7 +452,7 @@ func _street_lamps() -> void:
 				var c: Vector2 = p + nrm * off
 				if _on_other_road(c, ri, 2.5, alley) or _on_other_road(p, ri, 6.0, false, true):
 					continue
-				var pos := Vector3(c.x, map.ground_height(c.x, c.y) + (0.0 if alley else 0.25), c.y)
+				var pos := Vector3(c.x, map.ground_height(c.x, c.y), c.y)
 				var z3 := Vector3(nrm.x, 0, nrm.y) # Kenney arm reaches along local -Z, so -Z faces the road
 				var xf := Transform3D(Basis(Vector3.UP.cross(z3), Vector3.UP, z3), pos)
 				_place(pos, "StreetLamp", xf, 260.0)

@@ -30,6 +30,8 @@ const SEGMENT_STEP := 6.0 ## Road ribbons are split this often so they follow th
 			build()
 
 var data: Dictionary = {}
+## Timings and counts from the last GroundMesher run.
+var ground_stats := {}
 var _terrain: Dictionary = {}
 var _heights := PackedFloat32Array()
 var _materials := {}
@@ -42,7 +44,7 @@ func _ready() -> void:
 	build()
 
 
-## Ground height (relative to the map base) at a world x/z, bilinear from the terrain grid.
+## Ground height (relative to the map base) at a world x/z, from the terrain grid.
 func ground_height(x: float, z: float) -> float:
 	if _heights.is_empty():
 		return 0.0
@@ -59,7 +61,11 @@ func ground_height(x: float, z: float) -> float:
 	var b := _heights[i * w + j + 1]
 	var c := _heights[(i + 1) * w + j]
 	var d := _heights[(i + 1) * w + j + 1]
-	return lerpf(lerpf(a, b, tx), lerpf(c, d, tx), tz)
+	# planar on the same two triangles the terrain mesh uses (diagonal from b to c), so
+	# anything placed here sits exactly on the visible ground
+	if tx + tz <= 1.0:
+		return a + (b - a) * tx + (c - a) * tz
+	return d + (c - d) * (1.0 - tx) + (b - d) * (1.0 - tz)
 
 
 func build() -> void:
@@ -245,6 +251,13 @@ func _build_terrain() -> void:
 			var n2 := (p01 - p10).cross(p11 - p10).normalized()
 			_tri(st, p00, p10, p01, n1, col)
 			_tri(st, p10, p11, p01, n2, col)
+	if street_kit:
+		# GroundMesher draws the ground; the terrain only gives the collision
+		var holder := Node3D.new()
+		holder.name = "Terrain"
+		add_child(holder)
+		_add_collision(holder, st.commit())
+		return
 	_add_mesh("Terrain", st, "ground", true)
 
 
@@ -388,6 +401,24 @@ const GROUND_MATERIAL := preload("res://assets/materials/map_ground.tres")
 
 
 func _build_flat_layers() -> void:
+	if street_kit:
+		var sd := StreetDresser.new(self)
+		var gm := GroundMesher.new(self, sd)
+		gm.build()
+		ground_stats = gm.stats
+		if not Engine.is_editor_hint():
+			_build_lot_fences()
+			var holder := Node3D.new()
+			holder.name = "StreetPieces"
+			add_child(holder)
+			var lights := StreetLightPool.new()
+			lights.name = "StreetLights"
+			sd.bulb_material = lights.bulb_material
+			sd.build_pieces()
+			sd.commit(holder)
+			add_child(lights)
+			lights.setup(sd.lamp_heads)
+		return
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for a in data.areas:
@@ -407,21 +438,6 @@ func _build_flat_layers() -> void:
 	_add_mesh("Ground", st, "ground", false)
 	if not Engine.is_editor_hint():
 		_build_lot_fences()
-	if street_kit:
-		var sd := StreetDresser.new(self)
-		sd.build_surfaces()
-		if not Engine.is_editor_hint():
-			var holder := Node3D.new()
-			holder.name = "StreetPieces"
-			add_child(holder)
-			var lights := StreetLightPool.new()
-			lights.name = "StreetLights"
-			sd.bulb_material = lights.bulb_material
-			sd.build_pieces()
-			sd.commit(holder)
-			add_child(lights)
-			lights.setup(sd.lamp_heads)
-		return
 	st = SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	# Sidewalks first, then asphalt slightly above so intersections read as road.
