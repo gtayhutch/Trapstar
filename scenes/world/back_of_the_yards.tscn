@@ -3,6 +3,7 @@
 [ext_resource type="Script" path="res://scripts/world/map_builder.gd" id="1_map"]
 [ext_resource type="PackedScene" path="res://scenes/slice/player.tscn" id="2_player"]
 [ext_resource type="Script" path="res://scripts/world/day_night_cycle.gd" id="3_daynight"]
+[ext_resource type="Script" path="res://scripts/metro/metro_line.gd" id="4_metro"]
 
 [sub_resource type="ProceduralSkyMaterial" id="Sky_mat"]
 sky_top_color = Color(0.46, 0.5, 0.55, 1)
@@ -44,6 +45,9 @@ sun = NodePath("../Sun")
 
 [node name="Map" type="Node3D" parent="."]
 script = ExtResource("1_map")
+
+[node name="Metro" type="Node3D" parent="."]
+script = ExtResource("4_metro")
 
 [node name="Player" parent="." instance=ExtResource("2_player")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9, 3, 9)

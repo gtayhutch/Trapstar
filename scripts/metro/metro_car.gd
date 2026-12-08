@@ -1,0 +1,250 @@
+class_name MetroCar
+extends StaticBody3D
+## One rail car. Local frame: x along the track (car is `length` long, centered),
+## y up with 0 at the floor, z across with the doors on the `door_side` (+1/-1).
+## The car is a StaticBody3D moved by MetroLine each physics step, which also
+## carries anyone standing inside along with it.
+
+const HEIGHT := 2.45
+const DOOR_X := [-3.6, 3.6]
+const DOOR_W := 1.3
+const DOOR_H := 2.0
+
+const STEEL := Color(0.62, 0.64, 0.66)
+const STEEL_DARK := Color(0.4, 0.41, 0.43)
+const GLASS := Color(0.08, 0.1, 0.12)
+const UNDER := Color(0.13, 0.13, 0.14)
+const FLOOR := Color(0.3, 0.29, 0.28)
+const SEAT := Color(0.55, 0.28, 0.17)
+const POLE := Color(0.75, 0.75, 0.72)
+
+static var _mesh_cache := {}
+static var _body_mat: StandardMaterial3D
+static var _light_mat: StandardMaterial3D
+static var _door_mesh: BoxMesh
+
+var length := 14.0
+var width := 2.8
+var door_side := 1
+var stripe := Color(0.7, 0.33, 0.16)
+## 0 closed, 1 open.
+var doors := 0.0:
+	set(value):
+		if not is_equal_approx(value, doors) or _door_nodes.is_empty():
+			doors = value
+			_apply_doors()
+var _door_nodes: Array[Node3D] = []
+var _door_shapes: Array[CollisionShape3D] = []
+var _signs: Array[Label3D] = []
+
+
+func setup(car_length: float, car_width: float, side: int, line_color: Color, cab_front: bool, cab_back: bool) -> void:
+	length = car_length
+	width = car_width
+	door_side = side
+	stripe = line_color
+	var mi := MeshInstance3D.new()
+	mi.name = "Body"
+	mi.mesh = _body_mesh(cab_front, cab_back)
+	add_child(mi)
+	_build_collision()
+	_build_doors()
+	if cab_front:
+		_add_sign(1)
+	if cab_back:
+		_add_sign(-1)
+	doors = 0.0
+
+
+## Shows the destination on the end signs.
+func set_destination(text: String) -> void:
+	for s in _signs:
+		s.text = text
+
+
+## True when a world point is inside the car's cabin.
+func contains(p: Vector3) -> bool:
+	var l := global_transform.affine_inverse() * p
+	return absf(l.x) < length * 0.5 and absf(l.z) < width * 0.5 and l.y > -0.5 and l.y < HEIGHT + 0.3
+
+
+func _body_mesh(cab_front: bool, cab_back: bool) -> ArrayMesh:
+	var key := "%d_%s_%s_%s_%.1f" % [door_side, cab_front, cab_back, stripe.to_html(), length]
+	if _mesh_cache.has(key):
+		return _mesh_cache[key]
+	if _body_mat == null:
+		_body_mat = MetroMesh.vertex_material(0.45, 0.35)
+		_light_mat = MetroMesh.glow_material(Color(1.0, 0.97, 0.88), 1.6)
+	var L := length
+	var W := width
+	var hl := L * 0.5
+	var hw := W * 0.5
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# Underframe, trucks and floor.
+	MetroMesh.abox(st, Vector3(0, -0.15, 0), Vector3(L, 0.3, W), STEEL_DARK)
+	MetroMesh.abox(st, Vector3(0, -0.45, 0), Vector3(L - 1.6, 0.3, W - 0.3), UNDER)
+	for x in [-hl + 2.2, hl - 2.2]:
+		MetroMesh.abox(st, Vector3(x, -0.6, 0), Vector3(2.4, 0.4, W - 0.5), UNDER)
+		for z in [-0.72, 0.72]:
+			MetroMesh.abox(st, Vector3(x - 0.75, -0.66, z), Vector3(0.68, 0.68, 0.12), Color(0.08, 0.08, 0.08))
+			MetroMesh.abox(st, Vector3(x + 0.75, -0.66, z), Vector3(0.68, 0.68, 0.12), Color(0.08, 0.08, 0.08))
+	MetroMesh.abox(st, Vector3(0, 0.005, 0), Vector3(L - 0.2, 0.01, W - 0.2), FLOOR)
+	# Roof.
+	MetroMesh.abox(st, Vector3(0, HEIGHT + 0.07, 0), Vector3(L, 0.14, W), STEEL)
+	MetroMesh.abox(st, Vector3(0, HEIGHT + 0.2, 0), Vector3(L - 0.3, 0.14, W - 0.7), STEEL)
+	MetroMesh.abox(st, Vector3(0, HEIGHT - 0.02, 0), Vector3(L - 0.6, 0.04, W - 0.3), Color(0.82, 0.82, 0.8))
+	# Side walls: steel below, a dark window band, steel above, a stripe in the line color.
+	for side in [-1, 1]:
+		var z: float = side * (hw - 0.04)
+		var spans: Array = [[-hl, hl]]
+		if side == door_side:
+			spans = []
+			var x0 := -hl
+			for dx in DOOR_X:
+				spans.append([x0, dx - DOOR_W * 0.5])
+				x0 = dx + DOOR_W * 0.5
+			spans.append([x0, hl])
+			for dx in DOOR_X:
+				MetroMesh.abox(st, Vector3(dx, (DOOR_H + HEIGHT) * 0.5, z), Vector3(DOOR_W, HEIGHT - DOOR_H, 0.08), STEEL)
+				MetroMesh.abox(st, Vector3(dx, -0.01, z - side * 0.1), Vector3(DOOR_W, 0.02, 0.2), Color(0.85, 0.7, 0.2))
+		for sp in spans:
+			var a: float = sp[0]
+			var b: float = sp[1]
+			var cx := (a + b) * 0.5
+			var w := b - a
+			MetroMesh.abox(st, Vector3(cx, 0.48, z), Vector3(w, 0.96, 0.08), STEEL)
+			MetroMesh.abox(st, Vector3(cx, 1.4, z), Vector3(w, 0.88, 0.06), GLASS)
+			MetroMesh.abox(st, Vector3(cx, 2.15, z), Vector3(w, 0.6, 0.08), STEEL)
+			MetroMesh.abox(st, Vector3(cx, 0.8, z + side * 0.045), Vector3(w, 0.14, 0.01), stripe)
+			# window mullions
+			var n := int(w / 2.2)
+			for k in range(1, n + 1):
+				var mx := a + w * k / float(n + 1)
+				MetroMesh.abox(st, Vector3(mx, 1.4, z + side * 0.02), Vector3(0.08, 0.88, 0.04), STEEL)
+		# bench seats along the wall, between the doors
+		for sp in [[-hl + 0.4, DOOR_X[0] - DOOR_W * 0.5 - 0.3], [DOOR_X[0] + DOOR_W * 0.5 + 0.3, DOOR_X[1] - DOOR_W * 0.5 - 0.3], [DOOR_X[1] + DOOR_W * 0.5 + 0.3, hl - 0.4]]:
+			var a2: float = sp[0]
+			var b2: float = sp[1]
+			MetroMesh.abox(st, Vector3((a2 + b2) * 0.5, 0.22, side * (hw - 0.32)), Vector3(b2 - a2, 0.44, 0.5), SEAT.darkened(0.2))
+			MetroMesh.abox(st, Vector3((a2 + b2) * 0.5, 0.46, side * (hw - 0.32)), Vector3(b2 - a2, 0.06, 0.5), SEAT)
+			MetroMesh.abox(st, Vector3((a2 + b2) * 0.5, 0.8, side * (hw - 0.1)), Vector3(b2 - a2, 0.6, 0.06), SEAT)
+	# Poles by each door.
+	for dx in DOOR_X:
+		for off in [-1.0, 1.0]:
+			MetroMesh.abox(st, Vector3(dx + off, HEIGHT * 0.5, 0), Vector3(0.05, HEIGHT, 0.05), POLE)
+	MetroMesh.abox(st, Vector3(0, 1.95, -0.35), Vector3(L - 1.0, 0.04, 0.04), POLE)
+	MetroMesh.abox(st, Vector3(0, 1.95, 0.35), Vector3(L - 1.0, 0.04, 0.04), POLE)
+	# End walls, with a windshield, headlights and marker lights on cab ends.
+	for e in [-1, 1]:
+		var x: float = e * (hl - 0.04)
+		var cab: bool = cab_front if e > 0 else cab_back
+		MetroMesh.abox(st, Vector3(x, 0.48, 0), Vector3(0.08, 0.96, W), STEEL)
+		MetroMesh.abox(st, Vector3(x, 2.15, 0), Vector3(0.08, 0.6, W), STEEL)
+		MetroMesh.abox(st, Vector3(x, 1.4, -hw + 0.4), Vector3(0.08, 0.88, 0.8), STEEL if not cab else GLASS)
+		MetroMesh.abox(st, Vector3(x, 1.4, hw - 0.4), Vector3(0.08, 0.88, 0.8), GLASS if cab else STEEL)
+		MetroMesh.abox(st, Vector3(x, 1.4, 0), Vector3(0.08, 0.88, W - 1.6), GLASS)
+		if cab:
+			MetroMesh.abox(st, Vector3(x + e * 0.03, 0.8, 0), Vector3(0.02, 0.14, W - 0.1), stripe)
+			MetroMesh.abox(st, Vector3(x - e * 0.6, 1.0, -hw + 0.5), Vector3(0.05, 2.0, 0.05), STEEL_DARK)
+		else:
+			# gangway bellows between cars
+			MetroMesh.abox(st, Vector3(x + e * 0.3, 1.1, 0), Vector3(0.55, 2.1, 1.2), UNDER)
+	var mesh := st.commit()
+	mesh.surface_set_material(0, _body_mat)
+	# Emissive bits: ceiling light strip, headlights.
+	var lst := SurfaceTool.new()
+	lst.begin(Mesh.PRIMITIVE_TRIANGLES)
+	MetroMesh.abox(lst, Vector3(0, HEIGHT - 0.06, 0), Vector3(L - 1.5, 0.03, 0.25), Color.WHITE)
+	for e in [-1, 1]:
+		if (cab_front if e > 0 else cab_back):
+			for z in [-hw + 0.35, hw - 0.35]:
+				MetroMesh.abox(lst, Vector3(e * (hl + 0.01), 0.55, z), Vector3(0.04, 0.16, 0.3), Color.WHITE)
+	lst.commit(mesh)
+	mesh.surface_set_material(1, _light_mat)
+	_mesh_cache[key] = mesh
+	return mesh
+
+
+func _shape(center: Vector3, size: Vector3) -> CollisionShape3D:
+	var cs := CollisionShape3D.new()
+	var b := BoxShape3D.new()
+	b.size = size
+	cs.shape = b
+	cs.position = center
+	add_child(cs)
+	return cs
+
+
+func _build_collision() -> void:
+	var hl := length * 0.5
+	var hw := width * 0.5
+	_shape(Vector3(0, -0.15, 0), Vector3(length, 0.3, width))
+	_shape(Vector3(0, HEIGHT + 0.07, 0), Vector3(length, 0.14, width))
+	_shape(Vector3(-hl + 0.05, HEIGHT * 0.5, 0), Vector3(0.1, HEIGHT, width))
+	_shape(Vector3(hl - 0.05, HEIGHT * 0.5, 0), Vector3(0.1, HEIGHT, width))
+	for side in [-1, 1]:
+		var z: float = side * (hw - 0.05)
+		if side != door_side:
+			_shape(Vector3(0, HEIGHT * 0.5, z), Vector3(length, HEIGHT, 0.1))
+			continue
+		var x0 := -hl
+		for dx in DOOR_X:
+			var x1: float = dx - DOOR_W * 0.5
+			_shape(Vector3((x0 + x1) * 0.5, HEIGHT * 0.5, z), Vector3(x1 - x0, HEIGHT, 0.1))
+			x0 = dx + DOOR_W * 0.5
+			_door_shapes.append(_shape(Vector3(dx, HEIGHT * 0.5, z), Vector3(DOOR_W, HEIGHT, 0.1)))
+		_shape(Vector3((x0 + hl) * 0.5, HEIGHT * 0.5, z), Vector3(hl - x0, HEIGHT, 0.1))
+
+
+func _build_doors() -> void:
+	if _door_mesh == null:
+		_door_mesh = BoxMesh.new()
+		_door_mesh.size = Vector3(DOOR_W * 0.5, DOOR_H, 0.05)
+		var m := StandardMaterial3D.new()
+		m.albedo_color = STEEL.lightened(0.05)
+		m.metallic = 0.4
+		m.roughness = 0.4
+		_door_mesh.material = m
+	var hw := width * 0.5
+	for dx in DOOR_X:
+		for leaf in [-1, 1]:
+			var d := MeshInstance3D.new()
+			d.mesh = _door_mesh
+			d.set_meta("closed_x", dx + leaf * DOOR_W * 0.25)
+			d.set_meta("leaf", leaf)
+			d.position = Vector3(dx + leaf * DOOR_W * 0.25, DOOR_H * 0.5, door_side * (hw - 0.06))
+			add_child(d)
+			_door_nodes.append(d)
+			# small window in each leaf
+			var win := MeshInstance3D.new()
+			var wm := BoxMesh.new()
+			wm.size = Vector3(DOOR_W * 0.5 - 0.2, 0.7, 0.06)
+			var gm := StandardMaterial3D.new()
+			gm.albedo_color = GLASS
+			gm.roughness = 0.2
+			wm.material = gm
+			win.mesh = wm
+			win.position = Vector3(0, 0.35, 0)
+			d.add_child(win)
+
+
+func _apply_doors() -> void:
+	for d in _door_nodes:
+		d.position.x = float(d.get_meta("closed_x")) + int(d.get_meta("leaf")) * DOOR_W * 0.48 * doors
+	for cs in _door_shapes:
+		cs.disabled = doors > 0.6
+
+
+func _add_sign(end: int) -> void:
+	var l := Label3D.new()
+	l.font_size = 40
+	l.pixel_size = 0.006
+	l.outline_size = 0
+	l.modulate = Color(1.0, 0.72, 0.3)
+	l.double_sided = false
+	l.position = Vector3(end * (length * 0.5 + 0.05), 2.12, 0)
+	l.rotation.y = PI * 0.5 if end > 0 else -PI * 0.5
+	l.text = ""
+	add_child(l)
+	_signs.append(l)

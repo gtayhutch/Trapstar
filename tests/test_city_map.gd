@@ -46,10 +46,15 @@ func _initialize() -> void:
 	var m = MapMarkers.collect(self)
 	check(m.has_player, "player found")
 	var ids := []
+	var stations := 0
 	for l in m.landmarks:
-		ids.append(l.id)
+		if l.id == "metro":
+			stations += 1
+		else:
+			ids.append(l.id)
 	ids.sort()
 	check(ids == ["corner", "hideout", "home", "plug", "store"], "landmarks: %s" % [ids])
+	check(stations == 5, "metro station pins (%d)" % stations)
 	check(m.objectives.size() == 1 and m.objectives[0].kind == "tutorial", "tutorial objective shown")
 	if m.objectives.size() > 0:
 		var plug_pos = Vector2.ZERO

@@ -12,7 +12,7 @@ const MAP_PATH := "res://data/map/back_of_the_yards.json"
 const TILE := 250.0
 
 ## Draw order, bottom to top.
-enum Layer { AREAS, ALLEYS, STREETS, MAJOR, BUILDINGS, RAILS }
+enum Layer { AREAS, ALLEYS, STREETS, MAJOR, BUILDINGS, RAILS, METRO }
 
 const BACKGROUND := Color("16181c")
 const AREA_COLORS := {
@@ -108,7 +108,27 @@ func _build(data: Dictionary) -> void:
 		var pts := _pts(r.pts)
 		if pts.size() >= 2:
 			_add_line(Layer.RAILS, pts, 1.6, RAIL, true)
+	_add_metro()
 	_build_label_spots()
+
+
+## The elevated metro (data/metro/metro.json) as a thick line in its color.
+func _add_metro() -> void:
+	if not FileAccess.file_exists(MetroData.PATH):
+		return
+	var md := MetroData.shared()
+	for l in md.lines.values():
+		# in ~100 m pieces so each lands in the tile it crosses; outlines first
+		for pass_ in 2:
+			var s := 0.0
+			while s < l.length - 0.5:
+				var e := minf(s + 100.0, l.length)
+				var piece := PackedVector2Array([l.point_at(s), l.point_at((s + e) * 0.5), l.point_at(e)])
+				if pass_ == 0:
+					_add_line(Layer.METRO, piece, 7.0, Color(0.05, 0.05, 0.06, 0.9))
+				else:
+					_add_line(Layer.METRO, piece, 4.5, l.color)
+				s = e
 
 
 func _tile(layer: int, at: Vector2) -> Dictionary:

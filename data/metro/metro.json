@@ -1,0 +1,39 @@
+{
+  "_note": "Elevated metro over the 49th St freight corridor, plus a shuttle up Rosine to the old Packers stop. World meters, +x east, +z south. Station names are map_labels.json street ids or plain names. Line and agency names are placeholders.",
+  "agency": "Metro Rail",
+  "rail_y": 7.5,
+  "car_length": 14.0,
+  "car_gap": 1.0,
+  "car_width": 2.8,
+  "lines": [
+    {
+      "id": "rust",
+      "name": "Rust Line",
+      "color": "#b4532a",
+      "path": [[-958, 442.0], [115, 431.0], [379, 428.6], [953, 418.0]],
+      "tracks": [-3.45, 3.45],
+      "door_side": [1, -1],
+      "deck": [-4.9, 4.9],
+      "cars": 3,
+      "stops": ["damon", "ashford", "rosine"]
+    },
+    {
+      "id": "packers",
+      "name": "Packers Shuttle",
+      "color": "#b4532a",
+      "path": [[815.5, 405.0], [808.0, -420.0]],
+      "tracks": [1.5],
+      "door_side": [-1],
+      "deck": [0.0, 3.0],
+      "cars": 2,
+      "stops": ["rosine_spur", "packers"]
+    }
+  ],
+  "stations": [
+    {"id": "damon", "line": "rust", "name": "Damon", "kind": "island", "entrance": [-789, 437.6], "dir": 1, "platform_len": 60},
+    {"id": "ashford", "line": "rust", "name": "Ashford", "kind": "island", "entrance": [27, 432.0], "dir": 1, "platform_len": 60},
+    {"id": "rosine", "line": "rust", "name": "Rosine", "kind": "island", "entrance": [804, 421.3], "dir": -1, "platform_len": 60},
+    {"id": "rosine_spur", "line": "packers", "name": "Rosine", "map_label": "Shuttle Stn", "kind": "side", "entrance": [813.1, 318], "dir": -1, "platform_len": 44},
+    {"id": "packers", "line": "packers", "name": "Packers", "kind": "side", "entrance": [811.0, -322], "dir": 1, "platform_len": 44}
+  ]
+}

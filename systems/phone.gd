@@ -392,6 +392,7 @@ static func reason_text(reason: String) -> String:
 		"buy", "purchase", "shop": return "Purchase" + (" - " + what if what else "")
 		"deposit": return "Deposit"
 		"withdraw": return "Withdrawal"
+		"fare": return "Train fare"
 		"": return "Cash"
 	return reason.capitalize()
 

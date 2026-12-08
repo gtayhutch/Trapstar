@@ -38,9 +38,18 @@ static func collect(tree: SceneTree) -> MapMarkers:
 	for site in tree.get_nodes_in_group(&"map_landmark"):
 		if site is MapSite and site.is_inside_tree():
 			m.landmarks.append({"id": site.map_id, "label": site.map_label(), "pos": flat(site.map_position())})
+	m._collect_metro(tree)
 	m._collect_tutorial(tree)
 	m._collect_deals(tree)
 	return m
+
+
+## Metro station entrances, when the line is in the scene.
+func _collect_metro(tree: SceneTree) -> void:
+	if tree.get_first_node_in_group(&"metro_line") == null:
+		return
+	for st in MetroData.shared().stations:
+		landmarks.append({"id": "metro", "label": st.map_label(), "pos": st.entrance})
 
 
 func _collect_tutorial(tree: SceneTree) -> void:

@@ -17,6 +17,7 @@ const COLORS := {
 	"corner": Color(0.88, 0.4, 0.34),
 	"objective": Color(0.96, 0.66, 0.22),
 	"deal": Color(0.25, 0.8, 0.72),
+	"metro": Color(0.71, 0.33, 0.16),
 }
 
 ## Pin id -> art file name (without extension).
@@ -78,6 +79,14 @@ static func draw(ci: CanvasItem, id: String, at: Vector2, r: float, alpha := 1.0
 			ci.draw_circle(at + Vector2(0, -0.45) * s, s * 0.38, white)
 			ci.draw_colored_polygon(_shift([Vector2(-0.8, 0.9), Vector2(-0.6, 0.15), Vector2(0, -0.05),
 				Vector2(0.6, 0.15), Vector2(0.8, 0.9)], at, s), white)
+		"metro":
+			# front of a train: body, windshield, two lights
+			ci.draw_rect(Rect2(at + Vector2(-0.62, -0.85) * s, Vector2(1.24, 1.45) * s), white)
+			ci.draw_rect(Rect2(at + Vector2(-0.45, -0.65) * s, Vector2(0.9, 0.5) * s), col)
+			ci.draw_circle(at + Vector2(-0.33, 0.25) * s, s * 0.12, col)
+			ci.draw_circle(at + Vector2(0.33, 0.25) * s, s * 0.12, col)
+			ci.draw_line(at + Vector2(-0.4, 0.6) * s, at + Vector2(-0.7, 0.95) * s, white, maxf(1.5, s * 0.14))
+			ci.draw_line(at + Vector2(0.4, 0.6) * s, at + Vector2(0.7, 0.95) * s, white, maxf(1.5, s * 0.14))
 		"objective":
 			ci.draw_colored_polygon(_shift([Vector2(0, -1), Vector2(0.75, 0), Vector2(0, 1), Vector2(-0.75, 0)], at, s), white)
 		"deal":
