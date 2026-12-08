@@ -26,6 +26,7 @@ const REBINDABLE := {
 	&"sprint": "Sprint",
 	&"jump": "Jump",
 	&"interact": "Interact",
+	&"use_item": "Eat / drink held item",
 	&"inventory": "Inventory",
 	&"phone": "Phone",
 	&"map": "Map",

@@ -10,6 +10,7 @@ extends CanvasLayer
 const BANNER_SECONDS := 4.0
 
 var hotbar: Hotbar
+var needs: NeedsHud
 var inventory: InventoryScreen
 var phone: PhoneUI
 var minimap: Minimap
@@ -31,6 +32,9 @@ func _ready() -> void:
 	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_root)
+
+	needs = NeedsHud.new()
+	_root.add_child(needs)
 
 	hotbar = Hotbar.new()
 	_root.add_child(hotbar)
@@ -103,6 +107,10 @@ func _input(event: InputEvent) -> void:
 	elif open_screen != "" and event.is_action_pressed("pause"):
 		get_viewport().set_input_as_handled()
 		close()
+	elif open_screen == "" and event.is_action_pressed("use_item") and _player_free() \
+			and (not event is InputEventMouseButton or Input.mouse_mode == Input.MOUSE_MODE_CAPTURED):
+		if use_held_item():
+			get_viewport().set_input_as_handled()
 	elif open_screen == "" and event is InputEventKey and event.pressed and not event.echo:
 		var k: int = event.physical_keycode
 		if k >= KEY_1 and k <= KEY_9 and _player_free():
@@ -113,6 +121,25 @@ func _input(event: InputEvent) -> void:
 			Inventory.selected += 1
 		elif event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			Inventory.selected -= 1
+
+
+## Eats or drinks the item in hand. Returns false when it isn't a consumable.
+func use_held_item() -> bool:
+	var slot := Inventory.selected_slot()
+	if slot.is_empty() or not Needs.is_consumable(slot.id) or needs.is_busy():
+		return false
+	use_item(slot.id)
+	return true
+
+
+func use_item(id: StringName) -> void:
+	var blocker := Needs.use_blocker(id)
+	if blocker != "":
+		Sfx.play_ui(self, Sfx.ERROR, -12.0)
+		SliceUtil.toast(get_tree(), blocker)
+		return
+	SliceUtil.toast(get_tree(), Needs.use_item(id))
+	Sfx.play_ui(self, Sfx.DONE, -10.0)
 
 
 func toggle(screen: String) -> void:

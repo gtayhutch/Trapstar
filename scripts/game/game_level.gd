@@ -9,6 +9,7 @@ extends Node3D
 
 
 func _ready() -> void:
+	add_to_group(&"game_level")
 	_place_player()
 	if PlayerProfile.is_tutorial_active():
 		add_child(Tutorial.new())
@@ -26,6 +27,11 @@ func _place_player() -> void:
 	var y := map.ground_height(p.x, p.z) if map else p.y
 	player.global_position = Vector3(p.x, y + 1.0, p.z)
 	player.rotation.y = _spawn.global_rotation.y
+
+
+## After passing out (see Needs), the player wakes up at home.
+func send_player_home() -> void:
+	_place_player()
 
 
 func _unhandled_input(event: InputEvent) -> void:
