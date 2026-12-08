@@ -16,11 +16,29 @@ extends Node3D
 @export var snap_to_ground := true
 @export var ground_offset := 0.0
 @export var floor_markers: Array[Node3D] = []
+## Shows this place on the map and minimap. The id picks the label from
+## data/map/map_labels.json (landmarks) and the icon (home, plug, store,
+## hideout, corner). Leave empty to keep it off the map.
+@export var map_id := ""
+## Where the pin goes. Defaults to the site's own position.
+@export var map_anchor: Node3D
 
 
 func _enter_tree() -> void:
 	if clear_size != Vector2.ZERO:
 		add_to_group(&"map_clear_zone")
+	if map_id != "":
+		add_to_group(&"map_landmark")
+
+
+## Label for the map pin.
+func map_label() -> String:
+	return MapNames.landmark(map_id)
+
+
+## World position of the map pin.
+func map_position() -> Vector3:
+	return map_anchor.global_position if is_instance_valid(map_anchor) else global_position
 
 
 ## The cleared footprint as a world x/z polygon (empty when nothing is cleared).

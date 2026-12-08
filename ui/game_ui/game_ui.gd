@@ -1,6 +1,7 @@
 extends CanvasLayer
 ## Autoload "GameUI". The in-game screens that work in any gameplay scene:
-## the hotbar, the pockets screen (I), the phone (Tab) and message banners.
+## the hotbar, the minimap, the pockets screen (I), the phone (Tab), the full
+## map (M) and message banners.
 ## Hidden on the splash, menus and character creation.
 ##
 ## While the pockets or phone are open the player can't move or look and the
@@ -11,7 +12,9 @@ const BANNER_SECONDS := 4.0
 var hotbar: Hotbar
 var inventory: InventoryScreen
 var phone: PhoneUI
-## Which screen is up: "", "inventory" or "phone".
+var minimap: Minimap
+var map_screen: MapScreen
+## Which screen is up: "", "inventory", "phone" or "map".
 var open_screen := ""
 
 var _root: Control
@@ -31,6 +34,14 @@ func _ready() -> void:
 
 	hotbar = Hotbar.new()
 	_root.add_child(hotbar)
+
+	minimap = Minimap.new()
+	minimap.position = Vector2(24, 64)
+	_root.add_child(minimap)
+
+	map_screen = MapScreen.new()
+	map_screen.hide()
+	_root.add_child(map_screen)
 
 	inventory = InventoryScreen.new()
 	inventory.hide()
@@ -86,6 +97,9 @@ func _input(event: InputEvent) -> void:
 	elif event.is_action_pressed("inventory"):
 		get_viewport().set_input_as_handled()
 		toggle("inventory")
+	elif event.is_action_pressed("map"):
+		get_viewport().set_input_as_handled()
+		toggle("map")
 	elif open_screen != "" and event.is_action_pressed("pause"):
 		get_viewport().set_input_as_handled()
 		close()
@@ -119,6 +133,11 @@ func open(screen: String) -> void:
 	if screen == "inventory":
 		inventory.show()
 		inventory.open()
+	elif screen == "map":
+		map_screen.show()
+		map_screen.open()
+		minimap.hide()
+		_clear_banners()
 	elif screen == "phone":
 		_phone_holder.show()
 		_place_phone()
@@ -143,6 +162,9 @@ func close() -> void:
 func _close_current(animate: bool) -> void:
 	if open_screen == "inventory":
 		inventory.hide()
+	elif open_screen == "map":
+		map_screen.hide()
+		minimap.show()
 	elif open_screen == "phone":
 		if _phone_tween:
 			_phone_tween.kill()

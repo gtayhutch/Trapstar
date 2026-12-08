@@ -86,6 +86,7 @@ size = Vector3(0.625, 0.765625, 0.625)
 
 [node name="Hideout" type="Node3D" unique_id=1562453175]
 script = ExtResource("1_uhckp")
+map_id = "hideout"
 clear_size = Vector2(7.2, 6.2)
 
 [node name="Floor" type="StaticBody3D" parent="." unique_id=522080037]
