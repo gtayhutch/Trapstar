@@ -95,7 +95,7 @@ func state_at(t: float) -> Dictionary:
 	var i := _segment_index(tc)
 	var seg: Dictionary = segments[i]
 	var local := tc - float(seg.t0)
-	var out := {"stop": seg.stop, "moving": seg.kind == "move", "doors": 0.0}
+	var out := {"stop": seg.stop, "moving": seg.kind == "move", "doors": 0.0, "seg_t": local, "seg_left": float(seg.t1) - tc}
 	if seg.kind == "move":
 		var d: float = seg.s1 - seg.s0
 		out.s = float(seg.s0) + signf(d) * travelled(d, local)

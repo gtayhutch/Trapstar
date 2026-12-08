@@ -23,7 +23,7 @@ const COLORS := {
 ## Pin id -> art file name (without extension).
 const FILES := {
 	"home": "lm_home", "plug": "lm_plug", "store": "lm_store", "hideout": "lm_hideout",
-	"corner": "lm_corner", "objective": "objective", "deal": "customer",
+	"corner": "lm_corner", "metro": "lm_metro", "objective": "objective", "deal": "customer",
 }
 
 static var _textures := {}
