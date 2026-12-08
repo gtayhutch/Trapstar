@@ -76,6 +76,27 @@ const STYLES := {
 		"base": "Metal_Plain_1",
 		"awning": ["Prop_Awning", "Prop_Awning", "Prop_Awning_Pub", "Prop_Awning_Bakery"],
 	},
+	# detached alley garages: one floor, plain walls, a man door (garage door decal if drawn)
+	"garage": {
+		"w": 2.0,
+		"plain": ["Brick_Plain_3", "Brick_Plain_3_noWear"],
+		"window": ["Brick_Plain_3"],
+		"ground": ["Brick_Plain_3"],
+		"door": ["DoorFrame_Metal_Single", "Door_2"],
+		"narrow": "Brick_Plain_3",
+		"top": "Cornice_Small_Metal_Center",
+		"base": "Brick_Plain_1",
+	},
+	"garage_block": {
+		"w": 2.0,
+		"plain": ["Concrete_Plain_3"],
+		"window": ["Concrete_Plain_3"],
+		"ground": ["Concrete_Plain_3"],
+		"door": ["DoorFrame_Metal_Single", "Door_2"],
+		"narrow": "Concrete_Plain_3",
+		"top": "Cornice_Small_Metal_Center",
+		"base": "Concrete_Plain_1",
+	},
 	"industrial": {
 		"w": 2.0,
 		"plain": ["Concrete_Plain_3", "Metal_Plain_3", "Concrete_Plain_3"],
@@ -95,9 +116,39 @@ const DECAL_DIR := "res://assets/textures/chicago/decals/"
 const DECAL_H := {
 	"SignTaqueria": 0.95, "SignLiquors": 0.95, "SignCarniceria": 0.95, "SignCurrencyExchange": 0.95,
 	"GraffitiTag": 1.6, "GraffitiThrowUp": 1.3, "PosterBackOfTheYards": 0.9, "FlyerLostCat": 0.4,
-	"SignWeBuyHouses": 0.6, "GhostSign": 2.0,
+	"SignWeBuyHouses": 0.6, "GhostSign": 2.0, "BoardedWindow": 1.7, "GarageDoor": 2.3,
 }
 const STORE_SIGNS := ["SignTaqueria", "SignLiquors", "SignCarniceria", "SignCurrencyExchange"]
+## Shop signs per business type (map data "biz", from city business licenses and Overture
+## places). Signs that haven't been drawn yet are skipped, so dropping a new decal with one of
+## these names into assets/textures/chicago/decals/ makes it show up on those shops.
+const BIZ_SIGNS := {
+	"taqueria": ["SignTaqueria"], "bakery": ["SignPanaderia"], "bar": ["SignTavern", "SignLiquors"],
+	"liquor": ["SignLiquors"], "grocery": ["SignSupermercado", "SignCarniceria"],
+	"carniceria": ["SignCarniceria"], "currency": ["SignCurrencyExchange"],
+	"pawn": ["SignPawnShop", "SignCurrencyExchange"], "phones": ["SignCelulares"],
+	"barber": ["SignBarber"], "salon": ["SignBeautySalon"], "laundromat": ["SignLaundromat"],
+	"clothing": ["SignRopa"], "hardware": ["SignFerreteria"], "pharmacy": ["SignFarmacia"],
+	"clinic": ["SignClinica"], "dollar": ["SignDollarStore"], "tires": ["SignLlantas"],
+	"auto": ["SignAutoRepair"], "gas": ["SignGasStation"], "office": ["SignTaxService"],
+	"church": ["SignIglesia"], "school": ["SignSchool"], "community": ["SignCommunityCenter"],
+}
+static var _decal_ok := {}
+
+
+## The drawn signs for a business type (empty if none are drawn yet).
+static func signs_for(biz: String) -> Array:
+	var out := []
+	for nm in BIZ_SIGNS.get(biz, []):
+		if decal_exists(nm):
+			out.append(nm)
+	return out
+
+
+static func decal_exists(decal: String) -> bool:
+	if not _decal_ok.has(decal):
+		_decal_ok[decal] = ResourceLoader.exists(DECAL_DIR + decal + ".webp")
+	return _decal_ok[decal]
 const WALL_DECALS := ["GraffitiTag", "GraffitiThrowUp", "PosterBackOfTheYards", "SignWeBuyHouses",
 		"FlyerLostCat", "GraffitiTag", "GraffitiThrowUp"]
 
@@ -121,6 +172,10 @@ static func _piece(piece_name: String) -> Array:
 	if _pieces.has(piece_name):
 		return _pieces[piece_name]
 	var out := []
+	if piece_name == "Proc_GarageDoor":
+		out.append([_garage_door_mesh(), Transform3D.IDENTITY])
+		_pieces[piece_name] = out
+		return out
 	if piece_name.begins_with("Chicago_"):
 		out.append([_decal_mesh(piece_name.trim_prefix("Chicago_")), Transform3D.IDENTITY])
 		_pieces[piece_name] = out
@@ -136,9 +191,43 @@ static func _piece(piece_name: String) -> Array:
 	return out
 
 
+## Plain sectional garage door, 2.6 m x 2.2 m, origin at the bottom centre, used until a
+## GarageDoor decal is drawn. Instances are tinted per garage through the colour.
+static func _garage_door_mesh() -> Mesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var w := 1.3
+	for i in 4:
+		# four panels with a slight step between them so the sections read
+		var y0 := 0.02 + i * 0.55
+		var y1 := y0 + 0.53
+		var z := 0.04 + 0.012 * (i % 2)
+		var col := Color(0.86, 0.85, 0.82) if i % 2 == 0 else Color(0.8, 0.79, 0.76)
+		for v in [Vector3(-w, y0, z), Vector3(w, y1, z), Vector3(w, y0, z), Vector3(-w, y0, z), Vector3(-w, y1, z), Vector3(w, y1, z)]:  # clockwise = front
+			st.set_color(col)
+			st.set_normal(Vector3.BACK)
+			st.add_vertex(v)
+	# dark frame around the opening
+	var fr := Color(0.18, 0.17, 0.16)
+	for r in [[-w - 0.12, -w, 0.0, 2.3], [w, w + 0.12, 0.0, 2.3], [-w - 0.12, w + 0.12, 2.2, 2.32]]:
+		for v in [Vector3(r[0], r[2], 0.05), Vector3(r[1], r[3], 0.05), Vector3(r[1], r[2], 0.05),
+				Vector3(r[0], r[2], 0.05), Vector3(r[0], r[3], 0.05), Vector3(r[1], r[3], 0.05)]:
+			st.set_color(fr)
+			st.set_normal(Vector3.BACK)
+			st.add_vertex(v)
+	var mesh := st.commit()
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	m.vertex_color_is_srgb = true
+	m.roughness = 0.55
+	m.metallic = 0.2
+	mesh.surface_set_material(0, m)
+	return mesh
+
+
 static func _decal_mesh(decal: String) -> Mesh:
 	var tex: Texture2D = load(DECAL_DIR + decal + ".webp")
-	var h: float = DECAL_H.get(decal, 1.0)
+	var h: float = DECAL_H.get(decal, 0.95 if decal.begins_with("Sign") else 1.0)
 	var q := QuadMesh.new()
 	q.size = Vector2(h * tex.get_width() / tex.get_height(), h)
 	q.center_offset = Vector3(0, h * 0.5, 0) # origin at the bottom edge
@@ -198,9 +287,16 @@ func _fill(pieces: Array, mw: float, x3: Vector3, z3: Vector3, sx: float, sy: fl
 
 
 ## Walls for one building. `fronts[k]` marks edges that face a street (door, storefront, bay).
+## `signs` are the shop signs to use on the front (falls back to STORE_SIGNS on storefronts);
+## `boarded` covers some windows with plywood (vacant buildings), if that decal is drawn.
 func dress(poly: PackedVector2Array, ccw: bool, y0: float, wall_h: float, style_name: String,
-		fronts: Array, storefront: bool, seed_i: int, fire_escape: bool) -> void:
+		fronts: Array, storefront: bool, seed_i: int, fire_escape: bool, signs: Array = [],
+		boarded := false) -> void:
 	var st: Dictionary = STYLES[style_name]
+	var garage := style_name.begins_with("garage")
+	var board_ok := boarded and decal_exists("BoardedWindow")
+	if signs.is_empty() and storefront:
+		signs = [STORE_SIGNS[seed_i % STORE_SIGNS.size()]]
 	var floors := maxi(1, roundi(wall_h / FLOOR_H))
 	var sy := wall_h / (floors * FLOOR_H)
 	var n := poly.size()
@@ -229,6 +325,9 @@ func dress(poly: PackedVector2Array, ccw: bool, y0: float, wall_h: float, style_
 		var is_front: bool = fronts[k]
 		var sign_done := false
 		var door_at := count / 2 if is_front and not door_done else -1
+		if garage and is_front:
+			door_at = -1 # the garage door takes the front instead of a man door
+			door_done = true
 		if door_at >= 0:
 			door_done = true
 		var bay_at := -1
@@ -287,16 +386,28 @@ func dress(poly: PackedVector2Array, ccw: bool, y0: float, wall_h: float, style_
 				place(aw[h_seed % aw.size()], Transform3D(Basis(x3 * sx * 0.7, Vector3.UP * sy, z3),
 						Vector3(mid.x, y0 - 0.2 * sy, mid.z)))
 			var bb2 := Basis(x3, Vector3.UP, z3)
-			if is_front and storefront and m != door_at and h_seed % 2 == 1 and not sign_done:
-				# a shop sign over the storefront glass, one per street front
-				var sign_name: String = STORE_SIGNS[(seed_i + k) % STORE_SIGNS.size()]
+			if is_front and not signs.is_empty() and not sign_done and (m != door_at or count == 1) \
+					and (h_seed % 2 == 1 or m == count - 1 or not storefront):
+				# a shop sign over the storefront glass (or beside the door), one per street front
+				var sign_name: String = signs[(seed_i + k) % signs.size()]
 				place("Chicago_" + sign_name, Transform3D(bb2, Vector3(mid.x, y0 + 2.3 * sy, mid.z) + z3 * 0.12))
 				sign_done = true
+			elif garage and is_front and m == 0:
+				# garage doors facing the alley: one per ~3.2 m of front, centred
+				var nd := clampi(int(length / 3.2), 1, 3)
+				var dname := "Chicago_GarageDoor" if decal_exists("GarageDoor") else "Proc_GarageDoor"
+				for di in nd:
+					var gpos := Vector3(start.x, 0, start.y) + x3 * length * (di + 0.5) / nd
+					place(dname, Transform3D(Basis(x3, Vector3.UP, z3), Vector3(gpos.x, y0, gpos.z) + z3 * 0.02))
 			elif not is_front and style_name != "industrial" and m != escape_at and h_seed % 9 == 4:
 				# graffiti and posters on side and back walls, at street level
 				var dn: String = WALL_DECALS[(h_seed / 9) % WALL_DECALS.size()]
 				var lift := 0.3 if dn.begins_with("Graffiti") else 1.3
 				place("Chicago_" + dn, Transform3D(bb2, Vector3(mid.x, y0 + lift, mid.z) + z3 * (0.04 + 0.002 * (h_seed % 5))))
+			if board_ok and m != door_at and (is_front or h_seed % 2 == 0):
+				for f in floors:
+					if f == 0 or (h_seed + f) % 3 != 0:
+						place("Chicago_BoardedWindow", Transform3D(bb2, Vector3(mid.x, y0 + (f * FLOOR_H + 0.75) * sy, mid.z) + z3 * 0.08))
 			if m == escape_at:
 				_fire_escape(mid, x3, z3, y0, floors, sy)
 			m += span

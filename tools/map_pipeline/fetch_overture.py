@@ -54,3 +54,5 @@ if __name__ == "__main__":
     fetch(rel, "transportation", "segment", bbox, ["id", "geometry", "bbox", "names", "class", "subtype", "road_flags", "subclass"], f"{out}/segments.parquet")
     fetch(rel, "buildings", "building", bbox, ["id", "geometry", "bbox", "height", "num_floors", "class", "subtype", "names", "sources"], f"{out}/buildings.parquet")
     fetch(rel, "base", "land_use", bbox, ["id", "geometry", "bbox", "class", "subtype", "names"], f"{out}/land_use.parquet")
+    fetch(rel, "places", "place", bbox, ["id", "geometry", "bbox", "names", "categories", "confidence", "basic_category",
+                                          "taxonomy", "operating_status"], f"{out}/places.parquet")

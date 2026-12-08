@@ -5,11 +5,13 @@ Usage: python build_map.py area.json street_names.json <raw_dir> <out.json>
 World frame: meters, origin at area.json "origin_lonlat", +x east, +z south (Godot's -Z is north), +y up.
 Heights are relative to "base_elevation_m" (ground at the origin, NAVD88 meters).
 """
-import sys, json, re, math, warnings
-import numpy as np, pyarrow.parquet as pq, shapely, pyproj
+import sys, os, json, re, math, warnings
+import numpy as np, pyarrow.parquet as pq, shapely, shapely.prepared, pyproj
 from shapely.geometry import box, Polygon, MultiPolygon, LineString, MultiLineString
 from rasterio import features
 from rasterio.transform import from_origin
+from shapely.strtree import STRtree
+import enrich
 
 TERRAIN_CELL = 8.0   # meters between terrain samples
 RASTER = 1.0         # meters, building id raster used to bin lidar points
@@ -96,7 +98,30 @@ def main(area_path, names_path, raw, out_path):
                 continue
             polys.append(p)
             meta.append(b)
-    print(len(polys), "building footprints", file=sys.stderr)
+    print(len(polys), "building footprints (Overture)", file=sys.stderr)
+    report = {"overture": len(polys)}
+
+    # ---------- second sources: Chicago footprints, lidar-only structures ----------
+    lg = enrich.Grid(px, pz, py, cls, ret, (x0, z0, x1, z1), ground_at)
+    chi, demolished = [], []
+    if os.path.exists(f"{raw}/chicago_buildings.json"):
+        chi = enrich.chicago_polys(json.load(open(f"{raw}/chicago_buildings.json")), proj)
+        added, demolished = enrich.missing_from_chicago(polys, chi, lg, play)
+        for p, r in added:
+            polys.append(p.simplify(0.4, preserve_topology=True))
+            meta.append({"class": None, "height": None, "num_floors": r.get("stories") or None, "names": None,
+                         "src": "chicago"})
+        report.update(chicago=len(chi), chicago_added=len(added), chicago_demolished=len(demolished))
+        print("chicago footprints %d: %d added (lidar confirms, not in Overture), %d gone by 2017"
+              % (len(chi), len(added), len(demolished)), file=sys.stderr)
+    known = polys + [p for p, _ in chi]
+    structs = enrich.lidar_structures(lg, known, play)
+    for kind, p, h in structs:
+        polys.append(p)
+        meta.append({"class": kind, "height": h, "num_floors": None, "names": None, "src": "lidar"})
+    print("lidar-only candidates:", len(structs), file=sys.stderr)
+    attrs = enrich.chicago_attrs(polys, chi) if chi else [{} for _ in polys]
+    report["with_year_built"] = sum(1 for a in attrs if "y" in a)
 
     RW, RH = int((x1 - x0) / RASTER) + 1, int((z1 - z0) / RASTER) + 1
     # rasterio expects y up; we feed z directly and flip by using a top-left origin at z0 with positive step
@@ -132,15 +157,27 @@ def main(area_path, names_path, raw, out_path):
                 # small houses with a big spread between eave and ridge read as pitched roofs
                 if p.area < 260 and top - low > 1.6 and low > 2.2:
                     roof, eave = "gable", low
+        if b["class"] in ("tank", "stack"):
+            roof, eave = "flat", None
         if h is None and b["height"]:
             h, stats["overture"] = float(b["height"]), stats["overture"] + 1
         if h is None and b["num_floors"]:
             h, stats["floors"] = b["num_floors"] * FLOOR_H, stats["floors"] + 1
         if h is None:
             h, stats["default"] = 6.0, stats["default"] + 1
+        if b.get("src") == "lidar":
+            # lidar-only finds: parked trucks and buses come out under 5 m; 60 m+ is noise
+            if h < 5.0 or h >= 59.0 or (b["class"] == "stack" and h < 15.0):
+                continue
         h = min(max(h, 2.6), 60.0)
         kind = b["class"] or ("house" if p.area < 220 else "building" if p.area < 1200 else "industrial")
         rec = {"k": kind, "b": round(gbase, 2), "h": r1(h), "f": max(1, int(round((eave or h) / FLOOR_H)))}
+        a = attrs[i]
+        if a.get("st") and abs(a["st"] * FLOOR_H - (eave or h)) < FLOOR_H * 1.3:
+            rec["f"] = a["st"]  # city record agrees with the lidar height, trust its floor count
+        rec.update({k: v for k, v in a.items() if k != "st"})
+        if b.get("src"):
+            rec["src"] = b["src"]
         if roof == "gable":
             # gable roofs use the oriented bounding rectangle so the ridge is straight
             rect = p.minimum_rotated_rectangle
@@ -155,8 +192,11 @@ def main(area_path, names_path, raw, out_path):
             rec["pts"] = [r1(v) for v in np.asarray(pp.exterior.coords)[:-1].ravel()]
         if b["names"] and b["names"].get("primary"):
             rec["name"] = b["names"]["primary"]
+        rec["_poly"] = p
         buildings.append(rec)
     print("building heights:", stats, file=sys.stderr)
+    for kk in ("tank", "stack", "structure"):
+        report["lidar_" + kk] = sum(1 for r in buildings if r.get("src") == "lidar" and r["k"] == kk)
 
     # ---------- roads & rail ----------
     smap = names["streets"]
@@ -205,7 +245,82 @@ def main(area_path, names_path, raw, out_path):
                 p = shapely.geometry.polygon.orient(Polygon(p.exterior).simplify(0.8), 1.0)
                 if p.is_valid and not p.is_empty:
                     areas.append({"k": k, "c": lu["class"], "pts": [r1(v) for v in np.asarray(p.exterior.coords)[:-1].ravel()]})
+    for p, r in demolished:
+        g = p.buffer(1.5, join_style=2).intersection(play)
+        if isinstance(g, Polygon) and g.area > 30:
+            g = shapely.geometry.polygon.orient(Polygon(g.exterior).simplify(0.5), 1.0)
+            areas.append({"k": "lot", "c": "vacant", "pts": [r1(v) for v in np.asarray(g.exterior.coords)[:-1].ravel()]})
     print(len(areas), "areas", file=sys.stderr)
+
+    # ---------- what each building is: businesses, schools, churches, garages ----------
+    bpolys = [b["_poly"] for b in buildings]
+    pts = []
+    if os.path.exists(f"{raw}/chicago_licenses.json"):
+        for L_ in json.load(open(f"{raw}/chicago_licenses.json")):
+            x, z = _xz(*to_local.transform(L_["longitude"], L_["latitude"]))
+            pts.append((float(x), float(z), enrich.biz_from_license(L_["license_description"], L_["business_activity"])))
+    if os.path.exists(f"{raw}/places.parquet"):
+        for pl in pq.read_table(f"{raw}/places.parquet").to_pylist():
+            if (pl.get("confidence") or 0) < 0.5 or pl.get("operating_status") == "permanently_closed":
+                continue
+            g = shapely.from_wkb(pl["geometry"])
+            x, z = _xz(*to_local.transform(g.x, g.y))
+            pts.append((float(x), float(z), enrich.place_biz(pl)))
+    for lu in pq.read_table(f"{raw}/land_use.parquet").to_pylist():
+        if lu["subtype"] in ("education", "religious"):
+            g = proj(shapely.from_wkb(lu["geometry"]))
+            c = g.representative_point()
+            pts.append((c.x, c.y, "school" if lu["subtype"] == "education" else "church"))
+    biz = enrich.assign_businesses(bpolys, pts)
+    for k, lst in biz.items():
+        buildings[k]["biz"] = enrich.pick_biz(lst)
+    for b in buildings:
+        if b["k"] in ("school", "church") and "biz" not in b:
+            b["biz"] = b["k"]
+    report["businesses"] = sum(1 for b in buildings if "biz" in b)
+    # detached garages: small, low, on an alley and set back from any street
+    street_lines = [shapely.geometry.LineString(np.asarray(r["pts"]).reshape(-1, 2)) for r in roads if r["c"] != "alley"]
+    alley_lines = [shapely.geometry.LineString(np.asarray(r["pts"]).reshape(-1, 2)) for r in roads if r["c"] == "alley"]
+    st_tree, al_tree = STRtree(street_lines), STRtree(alley_lines)
+    ng = 0
+    for b in buildings:
+        p = b["_poly"]
+        if p.area > 90 or b["h"] > 6.0 or "biz" in b or b["k"] not in ("house", "building", "garage"):
+            continue
+        ka = al_tree.nearest(p.centroid)
+        ks = st_tree.nearest(p.centroid)
+        da = alley_lines[ka].distance(p) if ka is not None else 99
+        ds = street_lines[ks].distance(p) - 7 if ks is not None else 99
+        if da < 6.0 and ds > 12.0:
+            b["k"] = "garage"
+            ng += 1
+    report["garages"] = ng
+    for b in buildings:
+        del b["_poly"]
+
+    # ---------- trees from the lidar canopy ----------
+    ind = []
+    for lu in pq.read_table(f"{raw}/land_use.parquet").to_pylist():
+        if lu["class"] in ("industrial", "railway", "brownfield"):
+            g = proj(shapely.from_wkb(lu["geometry"]))
+            ind += list(g.geoms) if hasattr(g, "geoms") else [g]
+    # plant and yard areas: the lidar's "vegetation" there is mostly pipe racks and trailers
+    for bb, p in zip(buildings, bpolys):
+        if bb["k"] in ("industrial", "warehouse", "tank", "stack", "structure") or p.area > 2500:
+            ind.append(p.buffer(20.0))
+    ind = [g for g in ind if isinstance(g, Polygon)]
+    tlist = enrich.trees(lg, bpolys, ind)
+    # trunks can't stand in the roadway (crowns hanging over a street peak there)
+    pave = shapely.unary_union([shapely.geometry.LineString(np.asarray(r["pts"]).reshape(-1, 2)).buffer(r["w"] * 0.5 + 0.6)
+                                for r in roads if r["c"] != "pedestrian"])
+    pave = shapely.prepared.prep(pave)
+    tl = []
+    for x, z, h, r in tlist:
+        pt = shapely.geometry.Point(x, z)
+        if play.contains(pt) and not pave.contains(pt):
+            tl += [r1(x), r1(z), round(float(ground_at(x, z)), 2), r1(h), r1(r)]
+    report["trees"] = len(tl) // 5
+    print("report:", report, file=sys.stderr)
 
     out = {
         "meta": {
@@ -224,7 +339,9 @@ def main(area_path, names_path, raw, out_path):
         "roads": roads,
         "rails": rails,
         "areas": areas,
+        "trees": {"stride": 5, "fields": "x,z,ground,height,crown_radius", "v": tl},
     }
+    json.dump(report, open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "last_report.json"), "w"), indent=1)
     json.dump(out, open(out_path, "w"), separators=(",", ":"))
     print("wrote", out_path, file=sys.stderr)
 
