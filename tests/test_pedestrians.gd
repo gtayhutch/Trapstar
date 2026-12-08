@@ -16,13 +16,14 @@ func _initialize() -> void:
 	root.add_child(level)
 	current_scene = level
 	var map = level.get_node("Map")
-	var ps: PedestrianSystem = map.pedestrian_system
+	# untyped: a typed reference compiles the world scripts before autoloads exist under -s
+	var ps = map.pedestrian_system
 	check(ps != null, "pedestrian system created")
 	check(ps.lanes.size() > 300, "sidewalk lanes built (%d)" % ps.lanes.size())
 	check(not ps._links.is_empty(), "corner links built (%d)" % ps._links.size())
 	for i in 90:
 		await process_frame
-	var want := ps.target_count()
+	var want: int = ps.target_count()
 	check(want > 0, "daytime target above zero (%d)" % want)
 	check(ps.active_count() == want, "crowd filled (%d of %d)" % [ps.active_count(), want])
 	var cam := level.get_viewport().get_camera_3d()
