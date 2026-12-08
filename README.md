@@ -37,6 +37,21 @@ at corners and crossing at junctions, fewer at night. They are Quaternius townsp
 (`assets/quaternius/characters/`) with random skin tones and clothes. Toggle with the Map
 node's `pedestrians` setting. Test: `godot --headless --path . -s res://tests/test_pedestrians.gd`.
 
+### Map and minimap
+
+Press M for the full map of the neighborhood (drag or W A S D to pan, wheel to zoom,
+Space to find yourself). A round minimap sits in the top left and turns with the player.
+Both are drawn from the same map data and show the player, landmarks (Home, Dre, the food
+mart, the garage, the corner) and active objectives: the tutorial step with its route,
+and accepted phone deals at their meet spot. Code is in `ui/map/`.
+
+Street, landmark and neighborhood names come from `data/map/map_labels.json`. The left
+side is the street id in the map data, the right side is the name players see on the map,
+minimap and street signs, so renaming a street is a one-line edit there. Map art from the UI art
+list goes in `ui/map/icons/` (white silhouettes: `lm_home`, `lm_plug`, `lm_store`, `lm_hideout`,
+`lm_corner`, `objective`, `customer`, `player_arrow`, `north`, `minimap_ring`) and replaces
+the drawn glyphs; until then they're drawn in code. Test: `godot --headless --path . -s res://tests/test_city_map.gd`.
+
 ## Menus and settings
 
 Boot goes splash (studio card, then the content advisory) to the main menu. Any key skips a card, Esc skips both.
@@ -77,6 +92,9 @@ Run the settings test with `godot --headless --path . -s res://tests/test_settin
 | `sprint` | Shift |
 | `interact` | E |
 | `pause` | Esc |
+| `inventory` | I |
+| `phone` | Tab |
+| `map` | M |
 
 ## Exporting for Windows
 

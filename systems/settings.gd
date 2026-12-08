@@ -29,6 +29,7 @@ const REBINDABLE := {
 	&"use_item": "Eat / drink held item",
 	&"inventory": "Inventory",
 	&"phone": "Phone",
+	&"map": "Map",
 }
 
 const DEFAULTS := {
