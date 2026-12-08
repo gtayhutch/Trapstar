@@ -11,6 +11,7 @@ const MENU_SCENE := "res://ui/main_menu/main_menu.tscn"
 const CHARACTER_SCENE := "res://ui/character_creation/character_creation.tscn"
 ## First existing path wins. Put the real gameplay scene first.
 const GAME_SCENES: Array[String] = [
+	"res://scenes/game/game.tscn",
 	"res://scenes/slice/slice.tscn",
 	"res://scenes/main/main.tscn",
 ]

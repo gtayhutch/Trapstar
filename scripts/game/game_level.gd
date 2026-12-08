@@ -1,0 +1,34 @@
+extends Node3D
+## Root of the game in Back of the Yards: the city map plus the places the core
+## loop runs through. Buy herb from Dre in the alley off Pauline, baggies at the
+## food mart on 47th, bag it up in your garage off Justina, and sell on the
+## corner of Laughlin and 50th. New games run the first-time Tutorial.
+## F5 saves to the current save slot.
+
+@onready var _spawn: Node3D = $Sites/Home/PlayerSpawn
+
+
+func _ready() -> void:
+	_place_player()
+	if PlayerProfile.is_tutorial_active():
+		add_child(Tutorial.new())
+	else:
+		SliceUtil.toast.call_deferred(get_tree(), "Dre's in the alley off Pauline, baggies at the food mart on 47th, bag up in your garage, sell at Laughlin and 50th.")
+
+
+## The player always wakes up on their own block (position isn't saved yet).
+func _place_player() -> void:
+	var player := get_tree().get_first_node_in_group("player") as Node3D
+	if player == null or _spawn == null:
+		return
+	var map := MapSite.find_map(get_tree())
+	var p := _spawn.global_position
+	var y := map.ground_height(p.x, p.z) if map else p.y
+	player.global_position = Vector3(p.x, y + 1.0, p.z)
+	player.rotation.y = _spawn.global_rotation.y
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F5:
+		var ok := SaveManager.save_game()
+		SliceUtil.toast(get_tree(), "Game saved." if ok else "Save failed.")

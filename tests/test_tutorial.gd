@@ -52,47 +52,84 @@ func _initialize() -> void:
 		return
 	var spawner = tut._spawner
 	var station = tut._station
-	var shop = tut._shop
+	var plug = tut._plug
+	var store = tut._store
 	var player = tut._player
-	check(spawner != null and station != null and shop != null and player != null, "tutorial found shop, table, corner and player")
+	check(spawner != null and station != null and plug != null and store != null and player != null, "tutorial found plug, store, table, corner and player")
+	check(plug != store, "herb and baggies come from different places")
+	check(tut._routes.size() == 4, "a route for every leg")
 	check(tut.current_id() == &"move", "starts with moving")
 	check(not spawner.active, "customers held back")
 
-	player.global_position += Vector3(4, 0, 0)
-	await _frames(3)
-	check(tut.current_id() == &"store", "walking on -> store")
+	# The places are spread out: real walking between each one.
+	var legs := [player.global_position, plug.global_position, store.global_position, station.global_position, spawner.meet_point.global_position]
+	for i in legs.size() - 1:
+		var d: float = Vector2(legs[i].x - legs[i + 1].x, legs[i].z - legs[i + 1].z).length()
+		check(d > 150.0, "leg %d is a real walk (%d m)" % [i + 1, roundi(d)])
 
-	for id in station.recipe.inputs:
-		shop.buy(id, int(station.recipe.inputs[id]))
+	player.global_position += Vector3(0, 0, -4)
 	await _frames(3)
-	check(tut.current_id() == &"pack", "buying supplies skips ahead to packing: " + tut.current_id())
+	check(tut.current_id() == &"plug", "walking on -> go meet the plug")
+	check(tut.marker_target() != plug, "marker follows the route turns first")
+	check(tut.distance_left() > 200.0, "distance follows the route: %d m" % roundi(tut.distance_left()))
 
-	station.interact(player)
+	_teleport(player, plug)
 	await _frames(3)
-	check(tut.current_id() == &"collect", "packing started -> collect")
-	station.time_left = 0.01
+	check(tut.current_id() == &"buy_herb", "at the plug -> buy herb")
+	check(tut.marker_target() == plug, "marker on the plug")
+	plug.buy(&"dried_herb", 2)
 	await _frames(3)
-	station.interact(player)
+	check(tut.current_id() == &"buy_herb", "two isn't enough")
+	plug.buy(&"dried_herb", 1)
 	await _frames(3)
-	check(inv.has(station.recipe.output_id), "product collected")
-	check(tut.current_id() == &"corner", "product in hand -> corner")
+	check(tut.current_id() == &"store", "three herb -> go to the store")
+
+	_teleport(player, store)
+	await _frames(3)
+	check(tut.current_id() == &"buy_bags", "at the store -> buy baggies")
+	store.buy(&"packaging_bag", 3)
+	await _frames(3)
+	check(tut.current_id() == &"hideout", "baggies -> go to the garage")
+
+	_teleport(player, station)
+	await _frames(3)
+	check(tut.current_id() == &"pack", "at the garage -> pack")
+	for i in 3:
+		station.interact(player)
+		await _frames(2)
+		station.time_left = 0.01
+		await _frames(3)
+		station.interact(player)
+		await _frames(3)
+		if i < 2:
+			check(tut.current_id() == &"pack", "still packing after %d" % (i + 1))
+	check(inv.count(station.recipe.output_id) == 3, "three bagged")
+	check(tut.current_id() == &"corner", "all bagged -> corner")
 	check(spawner.active, "customers let through on the corner step")
-	check(spawner.max_qty == 1, "tutorial customer wants just one")
+	check(spawner.max_qty == 1, "tutorial customers want one each")
 
-	spawner.spawn_customer()
-	var c = spawner.current
-	check(c != null, "customer spawned")
-	c.global_position = spawner.meet_point.global_position
-	c._arrived(c.State.WAITING)
-	player.global_position = c.global_position + Vector3(1, 0, 0)
+	_teleport(player, spawner.meet_point)
 	await _frames(3)
-	check(tut.current_id() == &"sell", "near a waiting customer -> sell")
-
-	var cash_before: int = econ.cash
-	c.interact(player)
-	await _frames(3)
-	check(econ.cash > cash_before, "sale paid")
-	check(tut.current_id() == &"done", "sale -> done")
+	check(tut.current_id() == &"sell", "at the corner -> sell")
+	for i in 3:
+		spawner.spawn_customer()
+		var c = spawner.current
+		check(c != null, "customer %d spawned" % (i + 1))
+		if c == null:
+			break
+		c.global_position = spawner.meet_point.global_position
+		c._arrived(c.State.WAITING)
+		await _frames(3)
+		var cash_before: int = econ.cash
+		c.interact(player)
+		await _frames(3)
+		check(econ.cash > cash_before, "sale %d paid" % (i + 1))
+		c._arrived(c.State.LEAVING)
+		await _frames(2)
+		if i < 2:
+			check(tut.current_id() == &"sell", "keep selling after %d" % (i + 1))
+	check(tut.sales() == 3, "three sales counted")
+	check(tut.current_id() == &"done", "three sales -> done")
 	check(not profile.is_tutorial_active(), "tutorial marked finished")
 	check(spawner.max_qty == 2, "spawner settings restored")
 
@@ -100,7 +137,11 @@ func _initialize() -> void:
 	profile.start_tutorial()
 	profile.set_tutorial_step(5)
 	inv.clear()
-	check(tut.STEPS[tut._resume_step()] == &"store", "resume with empty pockets goes to the store")
+	check(tut.STEPS[tut._resume_step()] == &"plug", "resume with empty pockets goes to the plug")
+	inv.add_item(&"dried_herb", 3)
+	check(tut.STEPS[tut._resume_step()] == &"store", "resume with herb goes to the store")
+	inv.add_item(&"packaging_bag", 3)
+	check(tut.STEPS[tut._resume_step()] == &"hideout", "resume with herb and bags goes to the garage")
 	inv.add_item(station.recipe.output_id, 1)
 	check(tut.STEPS[tut._resume_step()] == &"corner", "resume with product goes to the corner")
 
@@ -122,6 +163,11 @@ func _end() -> void:
 		root.get_node("SaveManager").delete_save(s)
 	print("\n%s (%d failures)" % ["PASS" if _failures == 0 else "FAIL", _failures])
 	quit(1 if _failures else 0)
+
+
+func _teleport(player, target) -> void:
+	var p: Vector3 = target.global_position
+	player.global_position = Vector3(p.x + 1.0, p.y + 0.5, p.z)
 
 
 func _find_tutorial():

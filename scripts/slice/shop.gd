@@ -3,6 +3,8 @@ extends Node3D
 ## A shop counter. Interacting opens a menu where the player buys items with cash.
 
 @export var shop_name := "Corner Store"
+## Prompt verb: "Shop at" for a store, "Buy from" for a person.
+@export var verb := "Shop at"
 ## Item ids this shop sells.
 @export var stock: Array[StringName] = []
 ## Multiplier on each item's base_price.
@@ -12,7 +14,7 @@ var _menu: ShopMenu
 
 
 func get_prompt(_player: Node) -> String:
-	return "[E] Shop at %s" % shop_name
+	return "[E] %s %s" % [verb, shop_name]
 
 
 func interact(player: Node) -> void:
