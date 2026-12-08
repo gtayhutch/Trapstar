@@ -8,6 +8,9 @@ extends RefCounted
 ## every trunk gets a cylinder collider so the player can't walk through it.
 
 const VARIANTS := 4
+const MODEL_TREES := ["TreeMaple", "TreeElm"]
+## Variant per seed: 3 in 8 maples, 3 in 8 elms, 1 in 8 of each procedural shape.
+const VARIANT_PICK := [0, 0, 0, 1, 1, 1, 2, 3]
 const CHUNK := 200.0
 const VISIBLE_RANGE := 420.0
 const LEAF_COLORS := [Color(0.2, 0.28, 0.13), Color(0.24, 0.31, 0.14), Color(0.17, 0.25, 0.13),
@@ -19,7 +22,11 @@ static var _meshes: Array[Mesh] = []
 ## `trees` is the flat array data.trees.v: x, z, ground, height, crown radius per tree.
 static func plant(parent: Node3D, trees: Array, collide: bool) -> int:
 	if _meshes.is_empty():
-		for v in VARIANTS:
+		# Garrison's maple and elm first (most trees), then two procedural shapes for variety.
+		for nm in MODEL_TREES:
+			var mm := _model_tree(nm)
+			_meshes.append(mm if mm else _make_mesh(_meshes.size()))
+		for v in VARIANTS - MODEL_TREES.size():
 			_meshes.append(_make_mesh(v))
 	var batches := {} ## Vector3i(chunk x, chunk z, variant) -> Array of [Transform3D, Color]
 	var bodies := {} ## Vector2i -> StaticBody3D
@@ -31,7 +38,7 @@ static func plant(parent: Node3D, trees: Array, collide: bool) -> int:
 		var h: float = trees[i + 3]
 		var r: float = trees[i + 4]
 		var seed_i := absi(hash(Vector2i(roundi(x * 10.0), roundi(z * 10.0))))
-		var v := seed_i % VARIANTS
+		var v: int = VARIANT_PICK[seed_i % VARIANT_PICK.size()]
 		# unit mesh is 1 m tall with a crown 1 m in radius
 		# lidar crowns read narrow (only the canopy above half height counts); street trees here
 		# are wide maples, elms and locusts, so keep the crown at least ~a third of the height
@@ -104,6 +111,22 @@ void fragment() {
 		_mat = ShaderMaterial.new()
 		_mat.shader = sh
 	return _mat
+
+
+## One of Garrison's baked tree models squeezed to the unit tree size (1 m tall, crown radius
+## 1 m), keeping vertex alpha so the shader still tints only the leaves.
+static func _model_tree(model: String) -> Mesh:
+	var src := FacadeBuilder.model_mesh(model)
+	if src == null:
+		return null
+	var aabb := src.get_aabb()
+	var half := maxf(aabb.size.x, aabb.size.z) * 0.5
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.append_from(src, 0, Transform3D(Basis.from_scale(Vector3(1.0 / half, 1.0 / aabb.size.y, 1.0 / half)), Vector3.ZERO))
+	var mesh := st.commit()
+	mesh.surface_set_material(0, _material())
+	return mesh
 
 
 ## A unit tree: trunk 0..~0.4 of the height, crown blobs filling ~0.3..1.0, radius ~1.

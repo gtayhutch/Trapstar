@@ -117,7 +117,17 @@ const DECAL_H := {
 	"SignTaqueria": 0.95, "SignLiquors": 0.95, "SignCarniceria": 0.95, "SignCurrencyExchange": 0.95,
 	"GraffitiTag": 1.6, "GraffitiThrowUp": 1.3, "PosterBackOfTheYards": 0.9, "FlyerLostCat": 0.4,
 	"SignWeBuyHouses": 0.6, "GhostSign": 2.0, "BoardedWindow": 1.7, "GarageDoor": 2.3,
+	"GarageDoorDouble": 2.3, "RollingShutter": 2.5, "MuralFolk": 2.9, "WindowBarsScroll": 1.4,
 }
+## Window openings that take security bars: piece -> [bottom, height] of the opening in meters.
+const BAR_WINDOWS := {"Brick_Window_Trim": [0.31, 2.0], "Trim_Window": [1.12, 1.1]}
+
+## Garrison's props (assets/models/neighborhood/*.glb, baked to one vertex-coloured mesh each),
+## placed like pieces with a "Model_" prefix. They are recentred at load: x/z centred on the
+## origin, bottom at y = 0. `wall` is how far the wall side sits behind the centre, so a prop
+## placed at a wall point backs onto the wall.
+const MODEL_DIR := "res://assets/models/neighborhood/"
+const MODEL_WALL := {"Stoop": 0.77, "BackPorch": 2.5}
 const STORE_SIGNS := ["SignTaqueria", "SignLiquors", "SignCarniceria", "SignCurrencyExchange"]
 ## Shop signs per business type (map data "biz", from city business licenses and Overture
 ## places). Signs that haven't been drawn yet are skipped, so dropping a new decal with one of
@@ -176,6 +186,12 @@ static func _piece(piece_name: String) -> Array:
 		out.append([_garage_door_mesh(), Transform3D.IDENTITY])
 		_pieces[piece_name] = out
 		return out
+	if piece_name.begins_with("Model_"):
+		var mm := model_mesh(piece_name.trim_prefix("Model_"))
+		if mm:
+			out.append([mm, Transform3D.IDENTITY])
+		_pieces[piece_name] = out
+		return out
 	if piece_name.begins_with("Chicago_"):
 		out.append([_decal_mesh(piece_name.trim_prefix("Chicago_")), Transform3D.IDENTITY])
 		_pieces[piece_name] = out
@@ -223,6 +239,55 @@ static func _garage_door_mesh() -> Mesh:
 	m.metallic = 0.2
 	mesh.surface_set_material(0, m)
 	return mesh
+
+
+static var _models := {}
+
+
+## One of Garrison's baked props as a recentred mesh with a vertex-colour material (the
+## storage tank also gets the weathered steel texture), or null if the file is missing.
+static func model_mesh(model: String) -> Mesh:
+	if _models.has(model):
+		return _models[model]
+	var path := MODEL_DIR + model + ".glb"
+	var out: ArrayMesh = null
+	if ResourceLoader.exists(path):
+		var root: Node = (load(path) as PackedScene).instantiate()
+		var parts := []
+		_collect(root, Transform3D.IDENTITY, parts)
+		root.free()
+		if not parts.is_empty():
+			var src: Mesh = parts[0][0]
+			var xf: Transform3D = parts[0][1]
+			var aabb := xf * src.get_aabb()
+			var c := aabb.get_center()
+			xf = Transform3D(Basis.IDENTITY, Vector3(-c.x, -aabb.position.y, -c.z)) * xf
+			var st := SurfaceTool.new()
+			st.begin(Mesh.PRIMITIVE_TRIANGLES)
+			for s in src.get_surface_count():
+				st.append_from(src, s, xf)
+			out = st.commit()
+			out.surface_set_material(0, model_material(model))
+	_models[model] = out
+	return out
+
+
+static func model_material(model: String) -> Material:
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	m.vertex_color_is_srgb = true
+	m.roughness = 0.85
+	if model == "StorageTank":
+		var tex := "TankSteel"
+		m.albedo_texture = load("res://assets/textures/chicago/surfaces/%s_BaseColor.webp" % tex)
+		m.normal_enabled = true
+		m.normal_texture = load("res://assets/textures/chicago/surfaces/%s_Normal.webp" % tex)
+		m.uv1_triplanar = true
+		m.uv1_world_triplanar = true
+		m.uv1_scale = Vector3.ONE * 0.2
+		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		m.roughness = 0.6
+	return m
 
 
 static func _decal_mesh(decal: String) -> Mesh:
@@ -289,10 +354,16 @@ func _fill(pieces: Array, mw: float, x3: Vector3, z3: Vector3, sx: float, sy: fl
 ## Walls for one building. `fronts[k]` marks edges that face a street (door, storefront, bay).
 ## `signs` are the shop signs to use on the front (falls back to STORE_SIGNS on storefronts);
 ## `boarded` covers some windows with plywood (vacant buildings), if that decal is drawn.
+## `opts` turns on extras: stoop (at the front door), porch (wooden back porch on the rear
+## wall), bars (security bars on some ground-floor windows), mural (one painted side wall),
+## shutters (some storefront bays behind pulled-down rolling shutters).
 func dress(poly: PackedVector2Array, ccw: bool, y0: float, wall_h: float, style_name: String,
 		fronts: Array, storefront: bool, seed_i: int, fire_escape: bool, signs: Array = [],
-		boarded := false) -> void:
+		boarded := false, opts := {}) -> void:
 	var st: Dictionary = STYLES[style_name]
+	var shutters: bool = storefront and (boarded or opts.get("shutters", false)) and decal_exists("RollingShutter")
+	var bars: bool = opts.get("bars", false) and decal_exists("WindowBarsScroll")
+	var mural_left: bool = opts.get("mural", false) and decal_exists("MuralFolk")
 	var garage := style_name.begins_with("garage")
 	var board_ok := boarded and decal_exists("BoardedWindow")
 	if signs.is_empty() and storefront:
@@ -303,6 +374,23 @@ func dress(poly: PackedVector2Array, ccw: bool, y0: float, wall_h: float, style_
 	var door_done := false
 	var escape_done := not fire_escape or floors < 3
 	var use_bay: bool = st.has("bay") and floors >= 2 and seed_i % 2 == 0
+	# the back porch goes on the wall facing most directly away from the first street front
+	var porch_k := -1
+	if opts.get("porch", false) and floors >= 3:
+		var fk := fronts.find(true)
+		if fk >= 0:
+			var fd := poly[(fk + 1) % n] - poly[fk]
+			var best := -0.5
+			for k in n:
+				var ed := poly[(k + 1) % n] - poly[k]
+				if fronts[k] or ed.length() < 6.0:
+					continue
+				var dt := ed.normalized().dot(fd.normalized())
+				if dt < best:
+					best = dt
+					porch_k = k
+	if porch_k >= 0:
+		escape_done = true
 	for k in n:
 		var a := poly[k]
 		var c := poly[(k + 1) % n]
@@ -336,6 +424,11 @@ func dress(poly: PackedVector2Array, ccw: bool, y0: float, wall_h: float, style_
 			if count >= 3 and bay_at == count - 1:
 				bay_at = count - 2 # a 4 m bay needs two 2 m modules; keep it inside the edge
 			use_bay = false
+		var porch_at := count / 2 if k == porch_k else -1
+		var mural_at := -1
+		if mural_left and not is_front and length >= 7.5 and not garage:
+			mural_at = count / 2
+			mural_left = false
 		var escape_at := -1
 		if not escape_done and not is_front and count >= 3 and length > 9.0:
 			escape_at = count / 2
@@ -377,6 +470,10 @@ func dress(poly: PackedVector2Array, ccw: bool, y0: float, wall_h: float, style_
 						_fill(pieces, mw, x3, z3, sx, sy, p2)
 				else:
 					_fill(pieces, mw * span, x3, z3, sx, sy, pos)
+				if f == 0 and bars and span == 1 and BAR_WINDOWS.has(pieces[0]) and h_seed % 2 == 0:
+					var ob: Array = BAR_WINDOWS[pieces[0]]
+					place("Chicago_WindowBarsScroll", Transform3D(Basis(x3 * sx, Vector3.UP * sy * ob[1] / 1.4, z3),
+							pos + Vector3.UP * ob[0] * sy + z3 * 0.07))
 			if m == bay_at and span == 2:
 				var bb := Basis(x3, Vector3.UP, z3)
 				place("Floor_BayWindow", Transform3D(bb, Vector3(mid.x, y0 + FLOOR_H * sy, mid.z)))
@@ -386,6 +483,23 @@ func dress(poly: PackedVector2Array, ccw: bool, y0: float, wall_h: float, style_
 				place(aw[h_seed % aw.size()], Transform3D(Basis(x3 * sx * 0.7, Vector3.UP * sy, z3),
 						Vector3(mid.x, y0 - 0.2 * sy, mid.z)))
 			var bb2 := Basis(x3, Vector3.UP, z3)
+			var shut := shutters and is_front and m != door_at and (boarded or h_seed % 5 == 0)
+			if shut:
+				# pulled-down rolling shutter over the storefront glass
+				place("Chicago_RollingShutter", Transform3D(Basis(x3 * mw * sx * 0.92 / 5.04, Vector3.UP * sy * 0.92, z3),
+						Vector3(mid.x, y0 + 0.1 * sy, mid.z) + z3 * 0.1))
+			if m == door_at and opts.get("stoop", false) and not storefront and mw == st.w:
+				# the door sits in the first repeat of its module (see _fill)
+				var dpw := piece_width(st.door[0])
+				var reps := maxi(1, roundi(mw / dpw))
+				var doff := 0.5 * dpw * sx * mw / (reps * dpw) - mw * sx * 0.5
+				var dp := mid + x3 * doff
+				place("Model_Stoop", Transform3D(Basis(x3, Vector3.UP * 0.5, z3 * 0.8),
+						Vector3(dp.x, y0 - 0.02, dp.z) + z3 * (0.77 * 0.8 + 0.03)))
+			if m == porch_at:
+				place("Model_BackPorch", Transform3D(Basis(x3, Vector3.UP * sy, z3), Vector3(mid.x, y0, mid.z) + z3 * 2.52))
+			if m == mural_at:
+				place("Chicago_MuralFolk", Transform3D(bb2, Vector3(mid.x, y0 + 0.25, mid.z) + z3 * 0.05))
 			if is_front and not signs.is_empty() and not sign_done and (m != door_at or count == 1) \
 					and (h_seed % 2 == 1 or m == count - 1 or not storefront):
 				# a shop sign over the storefront glass (or beside the door), one per street front
@@ -393,20 +507,26 @@ func dress(poly: PackedVector2Array, ccw: bool, y0: float, wall_h: float, style_
 				place("Chicago_" + sign_name, Transform3D(bb2, Vector3(mid.x, y0 + 2.3 * sy, mid.z) + z3 * 0.12))
 				sign_done = true
 			elif garage and is_front and m == 0:
-				# garage doors facing the alley: one per ~3.2 m of front, centred
+				# garage doors facing the alley: a double door on two-car fronts, else one per ~3.2 m
 				var nd := clampi(int(length / 3.2), 1, 3)
 				var dname := "Chicago_GarageDoor" if decal_exists("GarageDoor") else "Proc_GarageDoor"
+				if length > 5.6 and length < 8.5 and seed_i % 3 != 0 and decal_exists("GarageDoorDouble"):
+					var gw := minf(1.0, (length - 0.6) / 5.41)
+					var gc := Vector3(start.x, 0, start.y) + x3 * length * 0.5
+					place("Chicago_GarageDoorDouble", Transform3D(Basis(x3 * gw, Vector3.UP, z3), Vector3(gc.x, y0, gc.z) + z3 * 0.02))
+					nd = 0
 				for di in nd:
 					var gpos := Vector3(start.x, 0, start.y) + x3 * length * (di + 0.5) / nd
 					place(dname, Transform3D(Basis(x3, Vector3.UP, z3), Vector3(gpos.x, y0, gpos.z) + z3 * 0.02))
-			elif not is_front and style_name != "industrial" and m != escape_at and h_seed % 9 == 4:
+			elif not is_front and style_name != "industrial" and m != escape_at and m != mural_at \
+					and m != porch_at and h_seed % 9 == 4:
 				# graffiti and posters on side and back walls, at street level
 				var dn: String = WALL_DECALS[(h_seed / 9) % WALL_DECALS.size()]
 				var lift := 0.3 if dn.begins_with("Graffiti") else 1.3
 				place("Chicago_" + dn, Transform3D(bb2, Vector3(mid.x, y0 + lift, mid.z) + z3 * (0.04 + 0.002 * (h_seed % 5))))
-			if board_ok and m != door_at and (is_front or h_seed % 2 == 0):
+			if board_ok and m != door_at and m != porch_at and (is_front or h_seed % 2 == 0):
 				for f in floors:
-					if f == 0 or (h_seed + f) % 3 != 0:
+					if (f == 0 and not shut) or (f > 0 and (h_seed + f) % 3 != 0):
 						place("Chicago_BoardedWindow", Transform3D(bb2, Vector3(mid.x, y0 + (f * FLOOR_H + 0.75) * sy, mid.z) + z3 * 0.08))
 			if m == escape_at:
 				_fire_escape(mid, x3, z3, y0, floors, sy)

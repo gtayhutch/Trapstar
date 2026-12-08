@@ -1,4 +1,4 @@
-[gd_resource type="ShaderMaterial" load_steps=8 format=3]
+[gd_resource type="ShaderMaterial" load_steps=14 format=3]
 
 [ext_resource type="Shader" path="res://assets/materials/map_ground.gdshader" id="1_shd"]
 [ext_resource type="Texture2D" path="res://assets/textures/chicago/surfaces/GrassDirt_BaseColor.webp" id="2_ga"]
@@ -7,6 +7,12 @@
 [ext_resource type="Texture2D" path="res://assets/textures/chicago/surfaces/VacantLot_Normal.webp" id="5_ln"]
 [ext_resource type="Texture2D" path="res://assets/textures/chicago/surfaces/Gravel_BaseColor.webp" id="6_ra"]
 [ext_resource type="Texture2D" path="res://assets/textures/chicago/surfaces/Gravel_Normal.webp" id="7_rn"]
+[ext_resource type="Texture2D" path="res://assets/textures/chicago/surfaces/VacantWeeds_BaseColor.webp" id="8_wa"]
+[ext_resource type="Texture2D" path="res://assets/textures/chicago/surfaces/VacantWeeds_Normal.webp" id="9_wn"]
+[ext_resource type="Texture2D" path="res://assets/textures/chicago/surfaces/TruckLot_BaseColor.webp" id="10_ta"]
+[ext_resource type="Texture2D" path="res://assets/textures/chicago/surfaces/TruckLot_Normal.webp" id="11_tn"]
+[ext_resource type="Texture2D" path="res://assets/textures/chicago/surfaces/Parkway_BaseColor.webp" id="12_pa"]
+[ext_resource type="Texture2D" path="res://assets/textures/chicago/surfaces/Parkway_Normal.webp" id="13_pn"]
 
 [resource]
 render_priority = 0
@@ -17,5 +23,11 @@ shader_parameter/lot_albedo = ExtResource("4_la")
 shader_parameter/lot_normal = ExtResource("5_ln")
 shader_parameter/gravel_albedo = ExtResource("6_ra")
 shader_parameter/gravel_normal = ExtResource("7_rn")
+shader_parameter/weeds_albedo = ExtResource("8_wa")
+shader_parameter/weeds_normal = ExtResource("9_wn")
+shader_parameter/truck_albedo = ExtResource("10_ta")
+shader_parameter/truck_normal = ExtResource("11_tn")
+shader_parameter/parkway_albedo = ExtResource("12_pa")
+shader_parameter/parkway_normal = ExtResource("13_pn")
 shader_parameter/tile = 6.0
 shader_parameter/gravel_tile = 3.0
