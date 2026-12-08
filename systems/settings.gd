@@ -26,6 +26,8 @@ const REBINDABLE := {
 	&"sprint": "Sprint",
 	&"jump": "Jump",
 	&"interact": "Interact",
+	&"inventory": "Inventory",
+	&"phone": "Phone",
 }
 
 const DEFAULTS := {

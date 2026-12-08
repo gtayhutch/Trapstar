@@ -6,12 +6,21 @@ extends Node
 signal inventory_changed
 signal item_added(id: StringName, qty: int)
 signal item_removed(id: StringName, qty: int)
+signal selected_changed(index: int)
 
 const CONFIG_PATH := "res://data/config/inventory_config.tres"
 
 var config: InventoryConfig
 ## Each slot is {} when empty, or { "id": StringName, "qty": int }.
 var slots: Array[Dictionary] = []
+## Hotbar slot the player has in hand (keys 1-9 or the mouse wheel).
+var selected: int = 0:
+	set(value):
+		var n := maxi(slots.size(), 1)
+		value = posmod(value, n)
+		if value != selected:
+			selected = value
+			selected_changed.emit(selected)
 
 
 func _ready() -> void:
@@ -115,6 +124,69 @@ func is_full() -> bool:
 	return true
 
 
+## The stack in the selected hotbar slot, or {} when that slot is empty.
+func selected_slot() -> Dictionary:
+	if selected < 0 or selected >= slots.size():
+		return {}
+	return slots[selected]
+
+
+## Drag and drop: moves the stack in `from` onto `to`. Same item merges up to
+## max_stack (any leftover stays in `from`), a different item swaps places.
+func move_slot(from: int, to: int) -> void:
+	if from == to or from < 0 or to < 0 or from >= slots.size() or to >= slots.size():
+		return
+	var a := slots[from]
+	var b := slots[to]
+	if a.is_empty():
+		return
+	if not b.is_empty() and b.id == a.id:
+		var item := ItemDB.get_item(a.id)
+		var cap := item.max_stack if item else 999
+		var n := mini(a.qty, cap - b.qty)
+		if n <= 0:
+			slots[from] = b
+			slots[to] = a
+		else:
+			b.qty += n
+			a.qty -= n
+			if a.qty == 0:
+				a.clear()
+	else:
+		slots[from] = b
+		slots[to] = a
+	inventory_changed.emit()
+
+
+## Moves half of a stack (rounded down) into the first empty slot.
+## Returns the new slot index, or -1 if the stack can't be split.
+func split_slot(index: int) -> int:
+	if index < 0 or index >= slots.size():
+		return -1
+	var s := slots[index]
+	if s.is_empty() or s.qty < 2:
+		return -1
+	for i in slots.size():
+		if slots[i].is_empty():
+			var half: int = s.qty / 2
+			s.qty -= half
+			slots[i] = {"id": s.id, "qty": half}
+			inventory_changed.emit()
+			return i
+	return -1
+
+
+## Rough street value of everything carried, from ItemData.base_price.
+func total_value() -> int:
+	var total := 0
+	for slot in slots:
+		if not slot.is_empty():
+			var item := ItemDB.get_item(slot.id)
+			if item:
+				total += item.base_price * slot.qty
+	return total
+
+
 func clear() -> void:
 	for slot in slots:
 		slot.clear()
@@ -129,6 +201,7 @@ func reset_to_defaults() -> void:
 		slots.append({})
 	for id in config.starting_items:
 		add_item(StringName(id), int(config.starting_items[id]))
+	selected = 0
 	inventory_changed.emit()
 
 
@@ -136,7 +209,7 @@ func get_save_data() -> Dictionary:
 	var out := []
 	for slot in slots:
 		out.append([] if slot.is_empty() else [String(slot.id), slot.qty])
-	return {"slots": out}
+	return {"slots": out, "selected": selected}
 
 
 func load_save_data(data: Dictionary) -> void:
@@ -153,4 +226,5 @@ func load_save_data(data: Dictionary) -> void:
 			push_warning("Inventory: dropping unknown item '%s' from save" % id)
 			continue
 		slots[i] = {"id": id, "qty": int(entry[1])}
+	selected = int(data.get("selected", 0))
 	inventory_changed.emit()

@@ -1,0 +1,99 @@
+class_name ItemIcon
+extends Control
+## Draws an item's icon. Uses ItemData.icon when the item has one, otherwise a
+## simple drawn placeholder picked by item id or category, so every item has
+## something readable until real icon art (128x128 PNG) is added.
+
+const CATEGORY_COLORS := {
+	ItemData.Category.INGREDIENT: Color(0.32, 0.55, 0.3),
+	ItemData.Category.PRODUCT: Color(0.85, 0.6, 0.2),
+	ItemData.Category.TOOL: Color(0.4, 0.5, 0.65),
+	ItemData.Category.MISC: Color(0.5, 0.5, 0.5),
+}
+## Placeholder shape per item id. Anything not listed uses its category's shape.
+const GLYPHS := {
+	&"dried_herb": "leaf",
+	&"herb_seed": "seed",
+	&"fertilizer": "jug",
+	&"packaging_bag": "bag",
+	&"packaged_herb": "bag_full",
+}
+const CATEGORY_GLYPHS := {
+	ItemData.Category.INGREDIENT: "leaf",
+	ItemData.Category.PRODUCT: "bag_full",
+	ItemData.Category.TOOL: "wrench",
+	ItemData.Category.MISC: "box",
+}
+
+var item_id: StringName = &"":
+	set(value):
+		item_id = value
+		queue_redraw()
+
+
+func _init() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+static func color_for(id: StringName) -> Color:
+	var item := ItemDB.get_item(id)
+	return CATEGORY_COLORS.get(item.category, Color.GRAY) if item else Color.GRAY
+
+
+func _draw() -> void:
+	if item_id == &"":
+		return
+	var item := ItemDB.get_item(item_id)
+	if item and item.icon:
+		draw_texture_rect(item.icon, Rect2(Vector2.ZERO, size), false)
+		return
+	var glyph: String = GLYPHS.get(item_id, CATEGORY_GLYPHS.get(item.category if item else ItemData.Category.MISC, "box"))
+	var c := color_for(item_id)
+	var s := minf(size.x, size.y)
+	var o := (size - Vector2(s, s)) * 0.5
+	var p := func(x: float, y: float) -> Vector2: return o + Vector2(x, y) * s
+	match glyph:
+		"leaf":
+			var pts := PackedVector2Array()
+			for i in 17:
+				var t := float(i) / 16.0
+				pts.append(p.call(0.5 + sin(t * PI) * 0.26 * (1.0 if i < 9 else 1.0), 0.12 + t * 0.7))
+			for i in range(16, -1, -1):
+				var t := float(i) / 16.0
+				pts.append(p.call(0.5 - sin(t * PI) * 0.26, 0.12 + t * 0.7))
+			draw_colored_polygon(pts, Color(0.42, 0.7, 0.32))
+			draw_line(p.call(0.5, 0.18), p.call(0.5, 0.9), Color(0.2, 0.4, 0.18), s * 0.04)
+			for k in 3:
+				var y := 0.35 + k * 0.15
+				draw_line(p.call(0.5, y + 0.06), p.call(0.66, y - 0.04), Color(0.2, 0.4, 0.18), s * 0.025)
+				draw_line(p.call(0.5, y + 0.06), p.call(0.34, y - 0.04), Color(0.2, 0.4, 0.18), s * 0.025)
+		"seed":
+			for k in 3:
+				var cx := 0.33 + k * 0.17
+				var cy := 0.55 - (k % 2) * 0.14
+				var pts := PackedVector2Array()
+				for i in 20:
+					var a := TAU * i / 20.0
+					pts.append(p.call(cx + cos(a) * 0.1, cy + sin(a) * 0.15))
+				draw_colored_polygon(pts, Color(0.55, 0.4, 0.22))
+				draw_line(p.call(cx, cy - 0.1), p.call(cx, cy + 0.1), Color(0.35, 0.24, 0.12), s * 0.02)
+		"jug":
+			draw_rect(Rect2(p.call(0.28, 0.3), Vector2(0.44, 0.58) * s), Color(0.35, 0.5, 0.7))
+			draw_rect(Rect2(p.call(0.42, 0.14), Vector2(0.16, 0.16) * s), Color(0.25, 0.35, 0.5))
+			draw_rect(Rect2(p.call(0.32, 0.48), Vector2(0.36, 0.2) * s), Color(0.9, 0.85, 0.5))
+		"bag", "bag_full":
+			var body := PackedVector2Array([p.call(0.26, 0.26), p.call(0.74, 0.26), p.call(0.78, 0.86), p.call(0.22, 0.86)])
+			draw_colored_polygon(body, Color(0.85, 0.88, 0.9, 0.35))
+			if glyph == "bag_full":
+				draw_colored_polygon(PackedVector2Array([p.call(0.25, 0.5), p.call(0.75, 0.46), p.call(0.77, 0.84), p.call(0.23, 0.84)]), Color(0.38, 0.62, 0.3))
+				for k in 5:
+					draw_circle(p.call(0.3 + k * 0.1, 0.6 + (k % 2) * 0.12), s * 0.035, Color(0.28, 0.48, 0.22))
+			draw_polyline(PackedVector2Array([body[0], body[1], body[2], body[3], body[0]]), Color(0.92, 0.94, 0.96), s * 0.03)
+			draw_line(p.call(0.26, 0.34), p.call(0.74, 0.34), Color(0.85, 0.3, 0.3), s * 0.035)
+		"wrench":
+			draw_line(p.call(0.3, 0.75), p.call(0.65, 0.35), c.lightened(0.3), s * 0.1)
+			draw_circle(p.call(0.68, 0.3), s * 0.13, c.lightened(0.3))
+			draw_circle(p.call(0.74, 0.24), s * 0.06, Color(0, 0, 0, 0.6))
+		_:
+			draw_rect(Rect2(p.call(0.22, 0.3), Vector2(0.56, 0.5) * s), c)
+			draw_rect(Rect2(p.call(0.22, 0.3), Vector2(0.56, 0.12) * s), c.lightened(0.2))
