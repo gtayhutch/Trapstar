@@ -205,6 +205,7 @@ func _row(icon: String, text: String, sub: String, pos: Vector2) -> Control:
 	dot.custom_minimum_size = Vector2(30, 30)
 	dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dot.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	dot.draw.connect(func() -> void: MapIcons.draw(dot, icon, dot.size * 0.5, 12.0))
 	row.add_child(dot)
 	var col := UiKit.vbox(0)

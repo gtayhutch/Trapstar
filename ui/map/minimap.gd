@@ -45,6 +45,7 @@ func _ready() -> void:
 	_ring = Control.new()
 	_ring.name = "Ring"
 	_ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ring.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_ring.size = _mask.size
 	_ring.draw.connect(_draw_ring)
 	add_child(_ring)
