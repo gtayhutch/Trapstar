@@ -14,6 +14,9 @@ var wanted_qty := 1
 var offer := 0
 ## Seconds the customer waits before giving up.
 var patience := 75.0
+## Phone deal this customer is here for (0 for walk-ups), and who they are.
+var deal_id := 0
+var contact_name := ""
 
 var state := State.ARRIVING
 var _said := ""
@@ -62,6 +65,9 @@ func _process(delta: float) -> void:
 		patience -= delta
 		if patience <= 0.0:
 			_say("Forget it.")
+			if deal_id:
+				Phone.fail_deal(deal_id)
+				deal_id = 0
 			leave()
 			return
 	_update_label()
@@ -100,6 +106,9 @@ func interact(_player: Node) -> void:
 	if not Inventory.remove_item(wanted_id, wanted_qty):
 		return
 	Economy.add_cash(offer, "sale:%s" % wanted_id)
+	if deal_id:
+		Phone.complete_deal(deal_id)
+		deal_id = 0
 	SliceUtil.toast(get_tree(), "Sold %dx %s for %s." % [wanted_qty, SliceUtil.item_name(wanted_id), SliceUtil.money(offer)])
 	Sfx.play_ui(self, Sfx.SELL)
 	_say("Pleasure doing business.")
@@ -116,7 +125,7 @@ func _update_label() -> void:
 	if _said != "":
 		_label.text = _said
 	elif state == State.WAITING:
-		_label.text = "%dx %s\n%s  (%ds)" % [wanted_qty, SliceUtil.item_name(wanted_id), SliceUtil.money(offer), ceili(patience)]
+		_label.text = ("%s\n" % contact_name if contact_name else "") + "%dx %s\n%s  (%ds)" % [wanted_qty, SliceUtil.item_name(wanted_id), SliceUtil.money(offer), ceili(patience)]
 	else:
 		_label.text = ""
 
