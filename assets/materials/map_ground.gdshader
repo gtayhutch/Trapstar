@@ -12,6 +12,8 @@ uniform sampler2D gravel_normal : hint_normal, filter_linear_mipmap_anisotropic,
 uniform float tile = 6.0;
 uniform float gravel_tile = 3.0;
 
+#include "res://assets/shaders/weather.gdshaderinc"
+
 varying vec3 world_pos;
 
 void vertex() {
@@ -39,4 +41,6 @@ void fragment() {
 		ALBEDO = texture(gravel_albedo, g).rgb;
 		NORMAL_MAP = texture(gravel_normal, g).rgb;
 	}
+	// Grass soaks rain up, so fewer puddles there.
+	WEATHER_FRAGMENT(1.0, (id > 0.6 && id < 0.95) ? 0.35 : 1.0, 1.0)
 }

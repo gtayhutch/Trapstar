@@ -52,22 +52,22 @@ const PRESETS := {
 	Preset.LOW: {
 		"msaa": 0, "screen_aa": ScreenAA.FXAA, "taa": false, "shadows": 1, "ssao": 0,
 		"ssil": false, "ssr": false, "glow": false, "fog": true, "volumetric_fog": false,
-		"view_distance": 0, "detail": 0, "anisotropic": 1,
+		"view_distance": 0, "detail": 0, "anisotropic": 1, "weather": 0,
 	},
 	Preset.MEDIUM: {
 		"msaa": 0, "screen_aa": ScreenAA.SMAA, "taa": false, "shadows": 2, "ssao": 1,
 		"ssil": false, "ssr": false, "glow": true, "fog": true, "volumetric_fog": false,
-		"view_distance": 1, "detail": 1, "anisotropic": 2,
+		"view_distance": 1, "detail": 1, "anisotropic": 2, "weather": 1,
 	},
 	Preset.HIGH: {
 		"msaa": 2, "screen_aa": ScreenAA.SMAA, "taa": false, "shadows": 3, "ssao": 3,
 		"ssil": true, "ssr": false, "glow": true, "fog": true, "volumetric_fog": false,
-		"view_distance": 2, "detail": 2, "anisotropic": 4,
+		"view_distance": 2, "detail": 2, "anisotropic": 4, "weather": 2,
 	},
 	Preset.ULTRA: {
 		"msaa": 2, "screen_aa": ScreenAA.SMAA, "taa": false, "shadows": 4, "ssao": 4,
 		"ssil": true, "ssr": true, "glow": true, "fog": true, "volumetric_fog": true,
-		"view_distance": 3, "detail": 3, "anisotropic": 4,
+		"view_distance": 3, "detail": 3, "anisotropic": 4, "weather": 3,
 	},
 }
 
@@ -113,6 +113,7 @@ const DEFAULTS := {
 		"view_distance": 2,
 		"detail": 2,
 		"anisotropic": 4,
+		"weather": 2,
 		"brightness": 1.0,
 	},
 	"audio": {

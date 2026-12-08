@@ -82,6 +82,12 @@ func _draw() -> void:
 			draw_circle(c + Vector2(0.12, 0.08) * s, s * 0.045, col)
 			draw_line(c + Vector2(-0.14, 0.22) * s, c + Vector2(-0.26, 0.34) * s, w, s * 0.05)
 			draw_line(c + Vector2(0.14, 0.22) * s, c + Vector2(0.26, 0.34) * s, w, s * 0.05)
+		"weather":
+			# Sun peeking over a cloud.
+			draw_circle(c + Vector2(0.1, -0.1) * s, s * 0.16, Color(1.0, 0.82, 0.3))
+			draw_circle(c + Vector2(-0.12, 0.06) * s, s * 0.14, w)
+			draw_circle(c + Vector2(0.06, 0.02) * s, s * 0.17, w)
+			draw_style_box(UiKit.box(w, 12), Rect2(c + Vector2(-0.28, 0.06) * s, Vector2(0.56, 0.18) * s))
 		"settings":
 			for k in 8:
 				var a := TAU * k / 8.0

@@ -74,6 +74,7 @@ var walk_anim_speed := WALK_SPEED_QUATERNIUS
 
 
 func _ready() -> void:
+	add_to_group(&"weather_skip")
 	if _model != null:
 		return # already set up by randomize_look()
 	if model_name == "":
@@ -134,6 +135,8 @@ func _load(file: String, recolor: bool) -> void:
 	_mesh.mesh = _merged(file, _mesh.mesh)
 	_mesh.material_override = null
 	_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	# Layer 2 only: people don't count as cover in the weather cover map (WeatherFX).
+	_mesh.layers = 2
 	_player = _model.find_child("AnimationPlayer", true, false)
 	for clip: StringName in ANIMS.values():
 		if _player.has_animation(clip):
@@ -156,6 +159,8 @@ func _load_scanned(n: String) -> void:
 	add_child(_model)
 	_mesh = _model.find_children("*", "MeshInstance3D", true, false)[0]
 	_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	# People stay out of the weather cover map and keep their own materials (WeatherFX).
+	_mesh.layers = 2
 	_player = _model.get_node("AnimationPlayer")
 	_player.callback_mode_process = keep[0]
 	_player.speed_scale = keep[1]

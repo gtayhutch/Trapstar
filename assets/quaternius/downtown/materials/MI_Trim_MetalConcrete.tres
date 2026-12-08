@@ -20,3 +20,4 @@ shader_parameter/wear_color = Color(0.7371929, 0.737193, 0.73719275, 1)
 shader_parameter/use_wear_color = true
 shader_parameter/use_detail_normal = true
 shader_parameter/detail_normal_intensity = 1.0
+shader_parameter/weather_porous = 0.6

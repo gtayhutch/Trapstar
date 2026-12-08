@@ -9,6 +9,7 @@ Autoloads registered in `project.godot`, in load order:
 | `GameClock` | `game_clock.gd` | In-game time, day cycle, sleep |
 | `Economy` | `economy.gd` | Cash and bank, in whole dollars |
 | `Inventory` | `inventory.gd` | Player inventory, slot based with stack limits |
+| `Weather` | `weather.gd` | Forecast, rain/snow intensity, wetness, puddles and snow cover (see `docs/weather.md`) |
 
 Tunables live in `res://data/config/*.tres` and can be edited in the inspector.
 
