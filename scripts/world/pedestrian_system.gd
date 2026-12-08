@@ -26,8 +26,8 @@ const LANE_STEP := 3.0 ## meters between lane points
 const LANE_FROM_CURB := 1.5 ## lane center, measured from the curb into the sidewalk
 const KEEP_RIGHT := 0.55 ## people walk this far right of the lane center
 const LINK_DIST := 4.5 ## lane points closer than this on different lanes are linked
-const SIDEWALK_TOP := 0.25 ## sidewalk slab top above the terrain (StreetDresser)
-const ROAD_TOP := 0.1
+const SIDEWALK_TOP := 0.0 ## sidewalks sit on the terrain (GroundMesher)
+const ROAD_TOP := GroundMesher.ROAD_Y
 const GRID := 24.0
 const LOD_FRAMES := 4
 ## Share of max_count out on the street for each hour, midnight first.
