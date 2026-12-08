@@ -1,0 +1,273 @@
+extends SceneTree
+## Builds game-ready NPC scenes from Garrison's Tripo FBX exports (Mixamo rig, T-pose, no clips).
+## For each model: loads the FBX, makes mesh LODs, swaps in a material that uses the downsized
+## textures (prep_textures.py), scales to a real height, and retargets the Kenney walk / idle /
+## run clips onto the Mixamo skeleton (baked as an AnimationLibrary inside the scene).
+##
+## Run from the repo: godot --headless -s res://tools/npcs/build_tripo.gd -- <models/npcs dir>
+## Writes res://assets/npcs/<name>/<name>.scn
+
+const OUT := "res://assets/npcs/"
+## Source clips: Kenney Animated Characters (CC0, T-pose humanoid with real proportions).
+const KD := "res://assets/kenney/characters/anims/"
+const CLIPS := {"walk": [KD + "walk.glb", "Walk"], "idle": [KD + "idle.glb", "Idle"], "run": [KD + "run.glb", "Run"]}
+const FPS := 30.0
+const HEIGHT_F := 1.68
+const HEIGHT_M := 1.78
+
+## target bone -> [source bone, target child for direction, source child for direction]
+## Empty child = keep the delta as is (no rest alignment).
+const MAP := {
+	"Hips": ["Hips", "Spine", "Spine"],
+	"Spine": ["Spine", "Spine1", "Chest"],
+	"Spine1": ["Chest", "Spine2", "UpperChest"],
+	"Spine2": ["UpperChest", "Neck", "Neck"],
+	"Neck": ["Neck", "Head", "Head"],
+	"Head": ["Head", "", ""],
+	"LeftShoulder": ["LeftShoulder", "LeftArm", "LeftArm"],
+	"LeftArm": ["LeftArm", "LeftForeArm", "LeftForeArm"],
+	"LeftForeArm": ["LeftForeArm", "LeftHand", "LeftHand"],
+	"LeftHand": ["LeftHand", "@LeftForeArm", ""],
+	"RightShoulder": ["RightShoulder", "RightArm", "RightArm"],
+	"RightArm": ["RightArm", "RightForeArm", "RightForeArm"],
+	"RightForeArm": ["RightForeArm", "RightHand", "RightHand"],
+	"RightHand": ["RightHand", "@RightForeArm", ""],
+	"LeftUpLeg": ["LeftUpLeg", "LeftLeg", "LeftLeg"],
+	"LeftLeg": ["LeftLeg", "LeftFoot", "LeftFoot"],
+	"LeftFoot": ["LeftFoot", "LeftToeBase", "LeftToes"],
+	"LeftToeBase": ["LeftToes", "", ""],
+	"RightUpLeg": ["RightUpLeg", "RightLeg", "RightLeg"],
+	"RightLeg": ["RightLeg", "RightFoot", "RightFoot"],
+	"RightFoot": ["RightFoot", "RightToeBase", "RightToes"],
+	"RightToeBase": ["RightToes", "", ""],
+}
+const PRE := "mixamorig_"
+## Measured from the source idle pose, the swing can be scaled: legs/hips by LEG_K, arms by ARM_K.
+## ARM_DOWN turns the arms toward the body (degrees), for sources whose arms stick out.
+const LEG_K := 1.0
+const ARM_K := 1.0
+const ARM_DOWN := 10.0
+const LEG_BONES := ["Hips", "LeftUpLeg", "LeftLeg", "LeftFoot", "RightUpLeg", "RightLeg", "RightFoot"]
+const ARM_BONES := ["LeftShoulder", "LeftArm", "LeftForeArm", "LeftHand", "RightShoulder", "RightArm", "RightForeArm", "RightHand"]
+
+var _idle: Animation
+
+
+func _init() -> void:
+	var args := OS.get_cmdline_user_args()
+	var src_dir: String = args[0]
+	var qs: Skeleton3D
+	var anims := {}
+	for clip: String in CLIPS:
+		var q: Node = (load(CLIPS[clip][0]) as PackedScene).instantiate()
+		if qs == null:
+			qs = q.find_children("*", "Skeleton3D", true, false)[0]
+		var qa: AnimationPlayer = q.find_child("AnimationPlayer", true, false)
+		anims[clip] = qa.get_animation(CLIPS[clip][1])
+	_idle = anims["idle"]
+	for d in DirAccess.get_directories_at(src_dir):
+		var files := DirAccess.get_files_at(src_dir.path_join(d))
+		var fbx := ""
+		for f in files:
+			if f.get_extension().to_lower() == "fbx":
+				fbx = src_dir.path_join(d).path_join(f)
+		if fbx == "":
+			print("skip ", d, " (no fbx)")
+			continue
+		_build(d, fbx, qs, anims)
+	quit()
+
+
+func _build(name: String, fbx: String, qs: Skeleton3D, anims: Dictionary) -> void:
+	var doc := FBXDocument.new()
+	var st := FBXState.new()
+	if doc.append_from_file(fbx, st) != OK:
+		push_error("can't read " + fbx)
+		return
+	# LODs first: the scene caches the mesh it builds
+	var im: ImporterMesh = st.get_meshes()[0].mesh
+	im.generate_lods(60.0, 25.0, [])
+	var src_root: Node = doc.generate_scene(st)
+	var sk: Skeleton3D = src_root.find_children("*", "Skeleton3D", true, false)[0]
+	var smi: MeshInstance3D = src_root.find_children("*", "MeshInstance3D", true, false)[0]
+	var mesh: ArrayMesh = smi.mesh
+	var tris := 0
+	var a := mesh.surface_get_arrays(0)
+	tris = (a[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
+	var aabb := smi.get_aabb()
+	var female := name.contains("female")
+	var height := HEIGHT_F if female else HEIGHT_M
+	var s := height / aabb.size.y
+
+	var dir := OUT + name + "/"
+	var mat := StandardMaterial3D.new()
+	mat.resource_name = name
+	mat.albedo_texture = load(dir + name + "_Albedo.png")
+	mat.normal_enabled = true
+	mat.normal_texture = load(dir + name + "_Normal.png")
+	mat.roughness_texture = load(dir + name + "_Roughness.png")
+	mat.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+	mat.roughness = 1.0
+	mat.metallic = 0.0
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	mesh.surface_set_material(0, mat)
+	mesh.resource_name = name
+
+	var skin: Skin = smi.skin
+	var root := Node3D.new()
+	root.name = name
+	var rig := Node3D.new()
+	rig.name = "Rig"
+	rig.scale = Vector3.ONE * s
+	root.add_child(rig)
+	sk.owner = null
+	sk.get_parent().remove_child(sk)
+	for c in sk.get_children():
+		sk.remove_child(c)
+		c.free()
+	sk.name = "Skeleton3D"
+	rig.add_child(sk)
+	var mi := MeshInstance3D.new()
+	mi.name = "Body"
+	mi.mesh = mesh
+	sk.add_child(mi)
+	mi.skeleton = NodePath("..")
+	mi.skin = skin
+	var ap := AnimationPlayer.new()
+	ap.name = "AnimationPlayer"
+	root.add_child(ap)
+	ap.root_node = NodePath("../Rig")
+	var lib := AnimationLibrary.new()
+	for clip: String in anims:
+		lib.add_animation(clip, _retarget(anims[clip], qs, sk))
+	ap.add_animation_library("", lib)
+	for n in [rig, sk, mi, ap]:
+		n.owner = root
+	var ps := PackedScene.new()
+	ps.pack(root)
+	var err := ResourceSaver.save(ps, dir + name + ".scn", ResourceSaver.FLAG_COMPRESS)
+	print("%s: %d tris, %d LODs, raw height %.3f -> scale %.3f, save %d" % [name, tris, im.get_surface_lod_count(0), aabb.size.y, s, err])
+	src_root.free()
+
+
+# ---- retargeting -----------------------------------------------------------
+
+## Local poses of the source skeleton at time t, as global transforms (skeleton space).
+func _src_globals(anim: Animation, qs: Skeleton3D, t: float) -> Array[Transform3D]:
+	var n := qs.get_bone_count()
+	var loc: Array[Transform3D] = []
+	for b in n:
+		loc.append(qs.get_bone_rest(b))
+	for tr in anim.get_track_count():
+		var path := anim.track_get_path(tr)
+		var b := qs.find_bone(path.get_concatenated_subnames())
+		if b < 0:
+			continue
+		match anim.track_get_type(tr):
+			Animation.TYPE_POSITION_3D:
+				loc[b].origin = anim.position_track_interpolate(tr, t)
+			Animation.TYPE_ROTATION_3D:
+				var sc := loc[b].basis.get_scale()
+				loc[b].basis = Basis(anim.rotation_track_interpolate(tr, t)).scaled(sc)
+			Animation.TYPE_SCALE_3D:
+				loc[b].basis = Basis(loc[b].basis.get_rotation_quaternion()).scaled(anim.scale_track_interpolate(tr, t))
+	var glob: Array[Transform3D] = []
+	glob.resize(n)
+	for b in n: # Godot keeps parents before children
+		var p := qs.get_bone_parent(b)
+		glob[b] = loc[b] if p < 0 else glob[p] * loc[b]
+	return glob
+
+
+func _arc(from: Vector3, to: Vector3) -> Quaternion:
+	if from.length() < 1e-6 or to.length() < 1e-6:
+		return Quaternion.IDENTITY
+	return Quaternion(from.normalized(), to.normalized())
+
+
+func _retarget(src: Animation, qs: Skeleton3D, sk: Skeleton3D) -> Animation:
+	var nt := sk.get_bone_count()
+	# rest alignment per mapped target bone
+	var corr := {}
+	var src_of := {}
+	for tb: String in MAP:
+		var m: Array = MAP[tb]
+		var b := sk.find_bone(PRE + tb)
+		var sb := qs.find_bone(m[0])
+		if b < 0 or sb < 0:
+			continue
+		src_of[b] = sb
+	for tb: String in MAP:
+		var m: Array = MAP[tb]
+		var b := sk.find_bone(PRE + tb)
+		if not src_of.has(b):
+			continue
+		var c := Quaternion.IDENTITY
+		if m[1] != "" and not (m[1] as String).begins_with("@"):
+			var tc := sk.find_bone(PRE + m[1])
+			var sc := qs.find_bone(m[2])
+			var td := sk.get_bone_global_rest(tc).origin - sk.get_bone_global_rest(b).origin
+			var sd := qs.get_bone_global_rest(sc).origin - qs.get_bone_global_rest(src_of[b]).origin
+			c = _arc(td, sd)
+		corr[b] = c
+	for tb: String in MAP: # hands borrow the forearm's alignment
+		var m: Array = MAP[tb]
+		if (m[1] as String).begins_with("@"):
+			var b := sk.find_bone(PRE + tb)
+			var ref := sk.find_bone(PRE + (m[1] as String).substr(1))
+			if corr.has(ref) and b >= 0:
+				corr[b] = corr[ref]
+	var hips := sk.find_bone(PRE + "Hips")
+	var s_hips := qs.find_bone("Hips")
+	# hip height ratio from the source idle (its rest pose is mid-stride)
+	var idle_g := _src_globals(_idle, qs, 0.0)
+	var ratio := sk.get_bone_global_rest(hips).origin.y / idle_g[s_hips].origin.y
+
+	var kk := {}
+	var adj := {}
+	for b: int in src_of:
+		var nm := sk.get_bone_name(b).trim_prefix(PRE)
+		kk[b] = LEG_K if nm in LEG_BONES else (ARM_K if nm in ARM_BONES else 1.0)
+		if nm in ["LeftArm", "LeftForeArm", "LeftHand"]:
+			adj[b] = Quaternion(Vector3.BACK, -deg_to_rad(ARM_DOWN))
+		elif nm in ["RightArm", "RightForeArm", "RightHand"]:
+			adj[b] = Quaternion(Vector3.BACK, deg_to_rad(ARM_DOWN))
+		else:
+			adj[b] = Quaternion.IDENTITY
+	var idle_hp: Vector3 = idle_g[s_hips].origin
+
+	var out := Animation.new()
+	out.length = src.length
+	out.loop_mode = Animation.LOOP_LINEAR
+	var rot_tr := {}
+	for b in nt:
+		if src_of.has(b):
+			var tr := out.add_track(Animation.TYPE_ROTATION_3D)
+			out.track_set_path(tr, NodePath("Skeleton3D:" + sk.get_bone_name(b)))
+			rot_tr[b] = tr
+	var pos_tr := out.add_track(Animation.TYPE_POSITION_3D)
+	out.track_set_path(pos_tr, NodePath("Skeleton3D:" + sk.get_bone_name(hips)))
+	var frames := int(round(src.length * FPS))
+	for f in frames + 1:
+		var t := minf(f / FPS, src.length)
+		var sg := _src_globals(src, qs, t)
+		var tg: Array[Quaternion] = []
+		tg.resize(nt)
+		for b in nt:
+			var p := sk.get_bone_parent(b)
+			var pg := Quaternion.IDENTITY if p < 0 else tg[p]
+			if src_of.has(b):
+				var sb: int = src_of[b]
+				var sr_inv := qs.get_bone_global_rest(sb).basis.get_rotation_quaternion().inverse()
+				var d := sg[sb].basis.get_rotation_quaternion() * sr_inv
+				var d_idle := idle_g[sb].basis.get_rotation_quaternion() * sr_inv
+				d = d_idle.slerp(d, kk[b])
+				tg[b] = (adj[b] * d * corr[b] * sk.get_bone_global_rest(b).basis.get_rotation_quaternion()).normalized()
+				var local := (pg.inverse() * tg[b]).normalized()
+				out.rotation_track_insert_key(rot_tr[b], t, local)
+			else:
+				tg[b] = (pg * sk.get_bone_rest(b).basis.get_rotation_quaternion()).normalized()
+		var dh: Vector3 = sg[s_hips].origin - idle_hp
+		var hp: Vector3 = (idle_hp + Vector3(dh.x * LEG_K, dh.y * LEG_K * LEG_K, dh.z * LEG_K)) * ratio
+		out.position_track_insert_key(pos_tr, t, hp)
+	return out
