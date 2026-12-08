@@ -80,6 +80,8 @@ func _load(n: String) -> void:
 	add_child(_model)
 	for mi: MeshInstance3D in _model.find_children("*", "MeshInstance3D", true, false):
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		# Moving people would smear into the SDFGI volume; they still receive GI.
+		mi.gi_mode = GeometryInstance3D.GI_MODE_DYNAMIC
 	_player = _model.get_node("AnimationPlayer")
 	_player.callback_mode_process = keep_mode
 	_player.speed_scale = speed

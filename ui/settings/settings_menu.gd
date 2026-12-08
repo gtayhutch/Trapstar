@@ -207,6 +207,8 @@ func _build_graphics_rows() -> void:
 		Callable(), "Shadow sharpness and how far away shadows are drawn. One of the biggest costs.")
 	_add_option(g, "Ambient occlusion", ["Off", "Low", "Medium", "High", "Ultra"], [0, 1, 2, 3, 4], "graphics", "ssao",
 		Callable(), "SSAO: soft contact shadows in corners and under objects.")
+	_add_option(g, "Global illumination", ["Off", "Low", "High"], [0, 1, 2], "graphics", "gi",
+		Callable(), "SDFGI: sunlight and sky light bouncing around the whole street, so shade under awnings, alleys and rooms looks real. One of the biggest costs.")
 	_add_toggle(g, "Indirect lighting", "graphics", "ssil", Callable(),
 		"SSIL: light bouncing off nearby surfaces, so colours bleed onto each other.")
 	_add_toggle(g, "Reflections", "graphics", "ssr", Callable(),
@@ -216,6 +218,10 @@ func _build_graphics_rows() -> void:
 	_add_toggle(g, "Fog", "graphics", "fog", Callable(), "Distance haze. Hides where the view distance ends.")
 	_add_toggle(g, "Volumetric fog", "graphics", "volumetric_fog", Callable(),
 		"Light shafts and glowing haze around street lamps at night. Costly.")
+	_add_toggle(g, "Eye adaptation", "graphics", "eye_adaptation", Callable(),
+		"Your eyes adjust: stepping out of a dark room into sun is bright at first, and nights open up after a moment.")
+	_add_toggle(g, "Camera effects", "graphics", "camera_fx", Callable(),
+		"Film grain, darker screen corners and slight colour fringing at the edges. A style choice, almost free.")
 
 	_add_header(g, "WORLD")
 	_add_option(g, "View distance", ["Low", "Medium", "High", "Ultra"], [0, 1, 2, 3], "graphics", "view_distance",

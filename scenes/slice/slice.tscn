@@ -1,5 +1,6 @@
 [gd_scene format=3]
 
+[ext_resource type="Script" path="res://scripts/world/scene_look.gd" id="95_look"]
 [ext_resource type="Script" path="res://scripts/world/weather_fx.gd" id="92_weather"]
 [ext_resource type="Script" path="res://scripts/world/day_night_cycle.gd" id="90_daynight"]
 [ext_resource type="Script" path="res://scripts/world/street_lamp_light.gd" id="91_lamplight"]
@@ -339,6 +340,11 @@ shadow_enabled = true
 
 [node name="DayNight" type="Node" parent="." node_paths=PackedStringArray("world_environment", "sun")]
 script = ExtResource("90_daynight")
+world_environment = NodePath("../WorldEnvironment")
+sun = NodePath("../Sun")
+
+[node name="Look" type="Node" parent="." node_paths=PackedStringArray("world_environment", "sun")]
+script = ExtResource("95_look")
 world_environment = NodePath("../WorldEnvironment")
 sun = NodePath("../Sun")
 

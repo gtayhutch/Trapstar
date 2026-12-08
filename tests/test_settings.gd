@@ -59,6 +59,11 @@ func _initialize() -> void:
 	settings.set_value("graphics", "preset", settings.Preset.ULTRA)
 	check(bool(settings.get_value("graphics", "volumetric_fog")) and int(settings.get_value("graphics", "shadows")) == 4,
 		"Ultra preset turns on volumetric fog and ultra shadows")
+	check(int(settings.get_value("graphics", "gi")) == 2, "Ultra preset turns on high global illumination")
+	settings.set_value("graphics", "preset", settings.Preset.LOW)
+	check(int(settings.get_value("graphics", "gi")) == 0 and bool(settings.get_value("graphics", "camera_fx")),
+		"Low preset turns GI off but leaves camera effects as the player set them")
+	settings.set_value("graphics", "preset", settings.Preset.ULTRA)
 
 	# Rebinding swaps keys when they clash.
 	var e_key := InputEventKey.new()
