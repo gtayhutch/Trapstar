@@ -24,6 +24,10 @@ func _initialize() -> void:
 	check(not pause.is_open, "pause menu doesn't open on the main menu")
 
 	router.start_new_game(1)
+	await _wait_for_scene(router.CHARACTER_SCENE, 5.0)
+	check(not root.get_node("PauseMenu").can_open(), "no pause menu in character creation")
+	current_scene.set_tutorial_enabled(false)
+	current_scene.confirm()
 	await _wait_for_scene(router.game_scene(), 5.0)
 	check(not clock.paused, "clock runs in game")
 

@@ -71,8 +71,10 @@ func slot_text(slot: int, info: Dictionary) -> String:
 	var tag := "  (current)" if slot == current_slot else ""
 	if info.is_empty():
 		return "Slot %d    Empty%s" % [slot + 1, tag]
-	return "Slot %d    Day %d, %s    $%s%s\n%s" % [
+	var who: String = info.get("name", "")
+	return "Slot %d    %sDay %d, %s    $%s%s\n%s" % [
 		slot + 1,
+		(who + "    ") if who != "" else "",
 		int(info.get("day", 1)),
 		info.get("time", ""),
 		format_money(int(info.get("cash", 0))),

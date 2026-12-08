@@ -108,7 +108,7 @@ func delete_save(slot: int) -> void:
 		DirAccess.remove_absolute(slot_path(slot))
 
 
-## Summary for a load menu: { slot, saved_at, day, time, cash } or {} if empty.
+## Summary for a load menu: { slot, saved_at, day, time, cash, name } or {} if empty.
 func get_slot_info(slot: int) -> Dictionary:
 	var payload := _read_slot(slot)
 	if payload.is_empty():
@@ -148,6 +148,9 @@ func _build_meta() -> Dictionary:
 	var economy := get_node_or_null("/root/Economy")
 	if economy:
 		meta["cash"] = economy.cash
+	var profile := get_node_or_null("/root/PlayerProfile")
+	if profile:
+		meta["name"] = profile.display_name
 	return meta
 
 
