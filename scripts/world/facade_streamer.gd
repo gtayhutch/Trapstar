@@ -23,7 +23,11 @@ var _road_grid := {} ## Vector2i (32 m) -> Array of indices into _road_segs
 const ROAD_GRID := 32.0
 var _timer := 0.0
 var _queue: Array[Vector2i] = []
-var _roof_mat: StandardMaterial3D
+var _roof_mats := {}
+## Roof and prop surfaces per cell: tar (flat roofs), shingle (gable roofs), metal (rooftop
+## units, vents), plain (vertex colour only: chimneys, gable ends, stilts), silo (concrete
+## silo walls) and iron (wrought-iron front fences, UV mapped).
+const ROOF_SURFACES := ["tar", "shingle", "metal", "plain", "silo", "iron"]
 var stats := {"cells": 0, "pieces": 0, "built": 0, "build_ms": 0.0, "worst_ms": 0.0}
 var _first := true
 
@@ -160,14 +164,22 @@ func _build_cell(key: Vector2i) -> void:
 	add_child(holder)
 	_live[key] = holder
 	var fb := FacadeBuilder.new()
-	var roofs := SurfaceTool.new()
-	roofs.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var roofs := {}
+	for nm in ROOF_SURFACES:
+		roofs[nm] = SurfaceTool.new()
+		roofs[nm].begin(Mesh.PRIMITIVE_TRIANGLES)
+		roofs[nm].set_meta("n", 0)
 	for i in _cells[key]:
 		_dress(fb, map.data.buildings[i], roofs)
 	fb.commit(holder)
-	var mesh := roofs.commit()
+	var mesh := ArrayMesh.new()
+	for nm in ROOF_SURFACES:
+		var stl: SurfaceTool = roofs[nm]
+		if int(stl.get_meta("n")) == 0:
+			continue
+		stl.commit(mesh)
+		mesh.surface_set_material(mesh.get_surface_count() - 1, _roof_material(nm))
 	if mesh.get_surface_count() > 0:
-		mesh.surface_set_material(0, _roof_material())
 		var mi := MeshInstance3D.new()
 		mi.mesh = mesh
 		holder.add_child(mi)
@@ -185,18 +197,54 @@ func is_busy() -> bool:
 	return not _queue.is_empty()
 
 
-func _roof_material() -> StandardMaterial3D:
-	if _roof_mat == null:
-		_roof_mat = StandardMaterial3D.new()
-		_roof_mat.vertex_color_use_as_albedo = true
-		_roof_mat.vertex_color_is_srgb = true
-		_roof_mat.roughness = 0.9
-		_roof_mat.uv1_triplanar = true
-		_roof_mat.uv1_world_triplanar = true
-		_roof_mat.uv1_scale = Vector3.ONE * 0.25
-		_roof_mat.albedo_texture = load(FacadeBuilder.MAT_DIR + "T_RoofSlate_BaseColor.png")
-		_roof_mat.albedo_color = Color(1.6, 1.6, 1.6)
-	return _roof_mat
+const SURF_DIR := "res://assets/textures/chicago/surfaces/"
+## surface -> [texture, metres per repeat, tint, roughness, metallic]
+const ROOF_TEX := {
+	"tar": ["TarRoof", 4.0, Color(1, 1, 1), 0.95, 0.0],
+	"shingle": ["ShingleRoof", 3.0, Color(1, 1, 1), 0.9, 0.0],
+	"metal": ["HvacMetal", 1.5, Color(1, 1, 1), 0.5, 0.4],
+	"silo": ["SiloConcrete", 6.0, Color(1, 1, 1), 0.9, 0.0],
+}
+
+
+## Vertex colours stay on (they tint each roof and unit a little); textures are projected in
+## world space, so roofs need no UVs.
+func _roof_material(nm: String) -> StandardMaterial3D:
+	if _roof_mats.has(nm):
+		return _roof_mats[nm]
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	m.vertex_color_is_srgb = true
+	m.roughness = 0.9
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	if ROOF_TEX.has(nm):
+		var t: Array = ROOF_TEX[nm]
+		m.albedo_texture = load(SURF_DIR + t[0] + "_BaseColor.webp")
+		m.normal_enabled = true
+		m.normal_texture = load(SURF_DIR + t[0] + "_Normal.webp")
+		m.uv1_triplanar = true
+		m.uv1_world_triplanar = true
+		m.uv1_scale = Vector3.ONE / float(t[1])
+		m.albedo_color = t[2]
+		m.roughness = t[3]
+		m.metallic = t[4]
+	elif nm == "iron":
+		m.vertex_color_use_as_albedo = false
+		m.albedo_texture = load(FacadeBuilder.DECAL_DIR + "FenceIronSpearTile.webp")
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+		m.alpha_scissor_threshold = 0.5
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		m.roughness = 0.6
+		m.metallic = 0.5
+	_roof_mats[nm] = m
+	return m
+
+
+## Adds to one of the cell's roof surfaces (and counts it, so empty ones are skipped).
+static func _rs(roofs: Dictionary, nm: String) -> SurfaceTool:
+	var stl: SurfaceTool = roofs[nm]
+	stl.set_meta("n", int(stl.get_meta("n")) + 1)
+	return stl
 
 
 # ---------------------------------------------------------------- per building
@@ -256,10 +304,10 @@ func _style(b: Dictionary, area: float, storefront: bool, seed_i: int) -> String
 	return "greystone"
 
 
-func _dress(fb: FacadeBuilder, b: Dictionary, roofs: SurfaceTool) -> void:
+func _dress(fb: FacadeBuilder, b: Dictionary, roofs: Dictionary) -> void:
 	var k_: String = b.k
 	if k_ == "tank" or k_ == "stack":
-		_tank_top(roofs, b)
+		_tank(fb, roofs, b)
 		return
 	var poly := MapBuilder._pts(b.pts)
 	var c := _center(b.pts)
@@ -313,7 +361,19 @@ func _dress(fb: FacadeBuilder, b: Dictionary, roofs: SurfaceTool) -> void:
 		storefront = true
 	var fire_escape := not gable and style != "industrial" and not k_ == "garage" and seed_i % 3 == 0
 	var boarded: bool = b.get("v", 0) == 1 or b.get("c", "") == "U"
-	fb.dress(poly, ccw, y0, wall_h, style, fronts, storefront, seed_i, fire_escape, signs, boarded)
+	var home: bool = style in ["brick", "worn", "cream", "greystone"] and biz == "" and k_ != "garage"
+	var roll := (seed_i / 11) % 12
+	var opts := {
+		"stoop": home and best_d > 1.5 and best_d < 14.0 and roll < 8,
+		"porch": home and not gable and roll % 2 == 0,
+		"bars": (home and roll % 3 == 0) or storefront,
+		"mural": style != "industrial" and k_ != "garage" and seed_i % 13 == 0,
+		"shutters": storefront,
+	}
+	fb.dress(poly, ccw, y0, wall_h, style, fronts, storefront, seed_i, fire_escape and not opts.porch, signs,
+			boarded, opts)
+	if home and best >= 0 and roll >= 3 and roll < 9:
+		_front_fence(roofs, b, poly, best, ccw, best_d)
 	if gable:
 		_gable_roof(roofs, b, poly, wall_h, seed_i)
 		if seed_i % 3 != 0 and poly.size() == 4:
@@ -324,12 +384,12 @@ func _dress(fb: FacadeBuilder, b: Dictionary, roofs: SurfaceTool) -> void:
 			var ye := y0 + wall_h
 			var yr := maxf(y0 + float(b.h), ye + 1.0)
 			var e := poly[1] - poly[0]
-			_box(roofs, Vector3(at.x, ye, at.y), Vector3(0.55, yr - ye + 0.9, 0.55), -atan2(e.y, e.x),
+			_box(_rs(roofs, "plain"), Vector3(at.x, ye, at.y), Vector3(0.55, yr - ye + 0.9, 0.55), -atan2(e.y, e.x),
 					Color(0.4, 0.23, 0.17))
 	else:
-		_flat_roof(roofs, b, poly, wall_h)
+		_flat_roof(_rs(roofs, "tar"), b, poly, wall_h)
 		if k_ != "garage":
-			_roof_clutter(roofs, b, poly, wall_h, seed_i, area, style)
+			_roof_clutter(fb, roofs, b, poly, wall_h, seed_i, area, style)
 
 
 static func _edge_out(poly: PackedVector2Array, k: int, ccw: bool) -> Vector2:
@@ -361,7 +421,7 @@ func _flat_roof(st: SurfaceTool, b: Dictionary, poly: PackedVector2Array, wall_h
 	if idx.is_empty():
 		poly = Geometry2D.convex_hull(poly)
 		idx = Geometry2D.triangulate_polygon(poly)
-	var col := Color(0.32, 0.31, 0.3)
+	var col := Color(0.85, 0.84, 0.82)
 	for t in range(0, idx.size(), 3):
 		var p0 := poly[idx[t]]
 		var p1 := poly[idx[t + 1]]
@@ -370,10 +430,12 @@ func _flat_roof(st: SurfaceTool, b: Dictionary, poly: PackedVector2Array, wall_h
 
 
 ## Gable roof planes with a small overhang, and the brick gable ends.
-func _gable_roof(st: SurfaceTool, b: Dictionary, r: PackedVector2Array, wall_h: float, seed_i: int) -> void:
+func _gable_roof(roofs: Dictionary, b: Dictionary, r: PackedVector2Array, wall_h: float, seed_i: int) -> void:
+	var st := _rs(roofs, "plain")
 	var ye: float = float(b.b) + wall_h
 	var yr: float = maxf(float(b.b) + float(b.h), ye + 1.0)
-	var roof: Color = MapBuilder.ROOF_SHINGLE[seed_i % MapBuilder.ROOF_SHINGLE.size()].lightened(0.25)
+	# the shingle texture carries the colour; vertex colour only varies it a little per house
+	var roof: Color = Color(1, 1, 1).lerp(MapBuilder.ROOF_SHINGLE[seed_i % MapBuilder.ROOF_SHINGLE.size()].lightened(0.5), 0.5)
 	var wall := Color(0.62, 0.45, 0.4)
 	var center := (r[0] + r[1] + r[2] + r[3]) * 0.25
 	var m0 := (r[3] + r[0]) * 0.5
@@ -395,7 +457,7 @@ func _gable_roof(st: SurfaceTool, b: Dictionary, r: PackedVector2Array, wall_h: 
 		var nrm := (ec - ea).cross(ridge_a - ea).normalized()
 		if nrm.y < 0.0:
 			nrm = -nrm
-		MapBuilder._quad(st, ea, ec, ridge_c, ridge_a, nrm, roof)
+		MapBuilder._quad(_rs(roofs, "shingle"), ea, ec, ridge_c, ridge_a, nrm, roof)
 
 
 ## Boxes on a vertex-coloured surface: rooftop units, chimneys, tank rims.
@@ -414,8 +476,8 @@ static func _box(st: SurfaceTool, c: Vector3, size: Vector3, ang: float, col: Co
 
 
 ## Air handlers, vents and the odd water tank on commercial and apartment roofs.
-func _roof_clutter(st: SurfaceTool, b: Dictionary, poly: PackedVector2Array, wall_h: float, seed_i: int,
-		area: float, style: String) -> void:
+func _roof_clutter(fb: FacadeBuilder, roofs: Dictionary, b: Dictionary, poly: PackedVector2Array,
+		wall_h: float, seed_i: int, area: float, style: String) -> void:
 	if area < 110.0:
 		return
 	var residential := style in ["brick", "worn", "cream", "greystone"] and not b.has("biz")
@@ -438,25 +500,94 @@ func _roof_clutter(st: SurfaceTool, b: Dictionary, poly: PackedVector2Array, wal
 		if residential:
 			# brick chimney stack or a small vent box
 			if i == 0:
-				_box(st, Vector3(at.x, y - 0.3, at.y), Vector3(0.7, 1.6, 0.7), ang, Color(0.42, 0.24, 0.18))
+				_box(_rs(roofs, "plain"), Vector3(at.x, y - 0.3, at.y), Vector3(0.7, 1.6, 0.7), ang, Color(0.42, 0.24, 0.18))
 			else:
-				_box(st, Vector3(at.x, y, at.y), Vector3(0.6, 0.5, 0.6), ang, Color(0.55, 0.55, 0.53))
+				_box(_rs(roofs, "metal"), Vector3(at.x, y, at.y), Vector3(0.6, 0.5, 0.6), ang, Color(0.95, 0.95, 0.93))
 		else:
 			var big := rng.randf() < 0.5
 			var sz := Vector3(2.2, 1.3, 1.5) if big else Vector3(1.1, 0.9, 1.1)
-			_box(st, Vector3(at.x, y, at.y), sz, ang, Color(0.62, 0.62, 0.6) if rng.randf() < 0.7 else Color(0.5, 0.5, 0.47))
+			_box(_rs(roofs, "metal"), Vector3(at.x, y, at.y), sz, ang, Color(1, 1, 1) if rng.randf() < 0.7 else Color(0.8, 0.8, 0.76))
 	if not residential and area > 600.0 and seed_i % 5 == 0:
 		# a rooftop water tank on stilts, Chicago style
 		var at2 := c + Vector2(sqrt(area) * 0.2, 0).rotated(float(seed_i % 6))
 		if Geometry2D.is_point_in_polygon(at2, poly):
-			for lx in [-0.8, 0.8]:
-				for lz in [-0.8, 0.8]:
-					_box(st, Vector3(at2.x + lx, y, at2.y + lz), Vector3(0.2, 2.2, 0.2), 0.0, Color(0.25, 0.22, 0.2))
-			_box(st, Vector3(at2.x, y + 2.2, at2.y), Vector3(2.6, 2.6, 2.6), 0.4, Color(0.42, 0.33, 0.25))
+			if FacadeBuilder.model_mesh("WaterTank"):
+				fb.place("Model_WaterTank", Transform3D(Basis(Vector3.UP, float(seed_i % 628) * 0.01),
+						Vector3(at2.x, y - 0.05, at2.y)))
+			else:
+				var st := _rs(roofs, "plain")
+				for lx in [-0.8, 0.8]:
+					for lz in [-0.8, 0.8]:
+						_box(st, Vector3(at2.x + lx, y, at2.y + lz), Vector3(0.2, 2.2, 0.2), 0.0, Color(0.25, 0.22, 0.2))
+				_box(st, Vector3(at2.x, y + 2.2, at2.y), Vector3(2.6, 2.6, 2.6), 0.4, Color(0.42, 0.33, 0.25))
 
 
-## A rim and walkway on top of a storage tank or silo.
-func _tank_top(st: SurfaceTool, b: Dictionary) -> void:
+## Storage tanks get Garrison's tank model stretched over the massing; tall silos and stacks
+## keep the massing, with concrete walls on silos. Both get a small rim box on top.
+func _tank(fb: FacadeBuilder, roofs: Dictionary, b: Dictionary) -> void:
+	var poly := MapBuilder._pts(b.pts)
 	var c := _center(b.pts)
-	var y := float(b.b) + float(b.h)
-	_box(st, Vector3(c.x, y - 0.05, c.y), Vector3(1.4, 0.9, 1.4), 0.0, Color(0.58, 0.58, 0.56))
+	var y0 := float(b.b)
+	var h := float(b.h)
+	var y := y0 + h
+	var r := sqrt(absf(MapBuilder._signed_area(poly)) / PI)
+	if b.k == "tank" and h <= 20.0 and FacadeBuilder.model_mesh("StorageTank"):
+		# the model is 10 m across and 12.4 m tall; cover the massing (inset 0.3 m) with a bit to spare
+		var sxz := (r * 2.0 + 0.5) / 10.0
+		var seed_i := absi(hash(Vector2i(roundi(c.x), roundi(c.y))))
+		fb.place("Model_StorageTank", Transform3D(Basis(Vector3.UP, float(seed_i % 628) * 0.01)
+				.scaled(Vector3(sxz, h / 12.4, sxz)), Vector3(c.x, y0 - 0.1, c.y)))
+		return
+	if b.k == "tank":
+		var ccw := MapBuilder._signed_area(poly) > 0.0
+		var st := _rs(roofs, "silo")
+		var n := poly.size()
+		for k in n:
+			var a := poly[k]
+			var e := poly[(k + 1) % n]
+			var d := e - a
+			var o := (Vector2(d.y, -d.x) if ccw else Vector2(-d.y, d.x)).normalized()
+			var a2 := a + o * 0.05
+			var e2 := e + o * 0.05
+			MapBuilder._quad(st, Vector3(a2.x, y0 - 0.3, a2.y), Vector3(e2.x, y0 - 0.3, e2.y), Vector3(e2.x, y + 0.02, e2.y),
+					Vector3(a2.x, y + 0.02, a2.y), Vector3(o.x, 0, o.y), Color(0.95, 0.94, 0.9))
+	_box(_rs(roofs, "metal"), Vector3(c.x, y - 0.05, c.y), Vector3(1.4, 0.9, 1.4), 0.0, Color(0.9, 0.9, 0.88))
+
+
+## Wrought-iron fence along the front yard of a house, at the sidewalk edge, with a gap for
+## the front walk in the middle.
+func _front_fence(roofs: Dictionary, b: Dictionary, poly: PackedVector2Array, k: int, ccw: bool, road_d: float) -> void:
+	# road_d is measured from 2 m outside the wall to the curb; the sidewalk is MapBuilder.SIDEWALK wide
+	var yard := road_d + 2.0 - MapBuilder.SIDEWALK
+	if yard < 2.5 or yard > 9.0:
+		return
+	var a := poly[k]
+	var e := poly[(k + 1) % poly.size()]
+	var elen := a.distance_to(e)
+	if elen < 4.0:
+		return
+	var o := _edge_out(poly, k, ccw)
+	var dir := (e - a) / elen
+	var p0 := a + o * (yard - 0.3)
+	var gap := 1.4
+	var st := _rs(roofs, "iron")
+	var mid := elen * 0.5
+	for seg in [[0.0, mid - gap * 0.5], [mid + gap * 0.5, elen]]:
+		var s0: float = seg[0]
+		var s1: float = seg[1]
+		if s1 - s0 < 0.3:
+			continue
+		var q0 := p0 + dir * s0
+		var q1 := p0 + dir * s1
+		var g0 := map.ground_height(q0.x, q0.y)
+		var g1 := map.ground_height(q1.x, q1.y)
+		_fence_quad(st, Vector3(q0.x, g0, q0.y), Vector3(q1.x, g1, q1.y), 1.05, s0 / 1.05, s1 / 1.05, Vector3(o.x, 0, o.y))
+
+
+## A vertical fence strip from a to b, `h` tall, texture repeating every `h` metres along it.
+static func _fence_quad(st: SurfaceTool, a: Vector3, b: Vector3, h: float, u0: float, u1: float, n: Vector3) -> void:
+	var up := Vector3.UP * h
+	for v in [[a, u0, 1.0], [b + up, u1, 0.0], [b, u1, 1.0], [a, u0, 1.0], [a + up, u0, 0.0], [b + up, u1, 0.0]]:
+		st.set_normal(n)
+		st.set_uv(Vector2(v[1], v[2]))
+		st.add_vertex(v[0])

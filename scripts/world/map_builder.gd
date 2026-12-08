@@ -99,6 +99,9 @@ func build() -> void:
 ## building was. Drops every building whose footprint overlaps a site's footprint,
 ## before anything is built, so massings, facades and pedestrian lanes all agree.
 ## Sites only need to be in the tree, which they are before any _ready() runs.
+var _clear_zones: Array[PackedVector2Array] = []
+
+
 func _apply_clear_zones() -> void:
 	if not is_inside_tree() or Engine.is_editor_hint():
 		return
@@ -108,6 +111,7 @@ func _apply_clear_zones() -> void:
 			var poly: PackedVector2Array = site.clear_polygon()
 			if poly.size() >= 3:
 				zones.append(poly)
+	_clear_zones = zones
 	if zones.is_empty():
 		return
 	var kept: Array = []
@@ -246,6 +250,127 @@ func _build_terrain() -> void:
 
 # ---------------------------------------------------------------- roads, lots, rails
 
+static func _edge_key(a: Vector2, b: Vector2) -> String:
+	var ka := "%d,%d" % [roundi(a.x * 4.0), roundi(a.y * 4.0)]
+	var kb := "%d,%d" % [roundi(b.x * 4.0), roundi(b.y * 4.0)]
+	return ka + "|" + kb if ka < kb else kb + "|" + ka
+
+const FENCE_H := 1.2 ## chain-link height; matches the gate model
+const CHAIN_LINK := preload("res://assets/textures/chicago/decals/FenceChainLinkTile.webp")
+
+
+## Chain-link fences around most vacant lots, each with a gate (Garrison's gate model) in the
+## middle of its longest side. Fences have no collision, so a lot never walls off a route.
+func _build_lot_fences() -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var posts := SurfaceTool.new()
+	posts.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var gates: Array[Transform3D] = []
+	var gate_ok := FacadeBuilder.model_mesh("ChainLinkGate") != null
+	# neighbouring vacant parcels share edges; those run through the middle of one open lot,
+	# so only edges used once get a fence
+	var lots: Array[PackedVector2Array] = []
+	var edge_use := {}
+	for a in data.areas:
+		if a.k == "lot" and a.get("c", "") == "vacant":
+			var poly := _pts(a.pts)
+			lots.append(poly)
+			for k in poly.size():
+				var ek := _edge_key(poly[k], poly[(k + 1) % poly.size()])
+				edge_use[ek] = int(edge_use.get(ek, 0)) + 1
+	var post_col := Color(0.42, 0.43, 0.42)
+	for poly in lots:
+		var c := Vector2.ZERO
+		for p in poly:
+			c += p
+		c /= poly.size()
+		if absi(hash(Vector2i(roundi(c.x), roundi(c.y)))) % 5 >= 3:
+			continue # leave some lots open
+		var blocked := false
+		for zone in _clear_zones:
+			if not Geometry2D.intersect_polygons(poly, zone).is_empty():
+				blocked = true
+		if blocked:
+			continue
+		var n := poly.size()
+		var longest := -1
+		var longest_l := 0.0
+		for k in n:
+			var el := poly[k].distance_to(poly[(k + 1) % n])
+			if el > longest_l and edge_use[_edge_key(poly[k], poly[(k + 1) % n])] == 1:
+				longest_l = el
+				longest = k
+		for k in n:
+			var p0 := poly[k]
+			var p1 := poly[(k + 1) % n]
+			var L := p0.distance_to(p1)
+			if L < 0.5 or edge_use[_edge_key(p0, p1)] > 1:
+				continue
+			var dir := (p1 - p0) / L
+			var spans := [[0.0, L]]
+			if k == longest and gate_ok and L > 4.0:
+				spans = [[0.0, L * 0.5 - 0.55], [L * 0.5 + 0.55, L]]
+				var g := p0 + dir * L * 0.5
+				var x3 := Vector3(dir.x, 0, dir.y)
+				gates.append(Transform3D(Basis(x3, Vector3.UP, x3.cross(Vector3.UP)), Vector3(g.x, ground_height(g.x, g.y), g.y)))
+			# posts every ~3 m plus a top rail, so the fence reads from a distance
+			var np := maxi(1, ceili(L / 3.0))
+			for pi in np + 1:
+				var pp := p0 + dir * L * float(pi) / np
+				FacadeStreamer._box(posts, Vector3(pp.x, ground_height(pp.x, pp.y) - 0.05, pp.y), Vector3(0.06, FENCE_H + 0.1, 0.06), 0.0, post_col)
+			for sp in spans:
+				var q0: Vector2 = p0 + dir * float(sp[0])
+				var q1: Vector2 = p0 + dir * float(sp[1])
+				var r0 := Vector3(q0.x, ground_height(q0.x, q0.y) + FENCE_H, q0.y)
+				var r1 := Vector3(q1.x, ground_height(q1.x, q1.y) + FENCE_H, q1.y)
+				var nr := Vector3(-dir.y, 0, dir.x) * 0.025
+				_quad(posts, r0 - nr, r1 - nr, r1 + nr, r0 + nr, Vector3.UP, post_col)
+				_quad(posts, r0 + nr, r1 + nr, r1 + nr + Vector3.DOWN * 0.05, r0 + nr + Vector3.DOWN * 0.05, nr.normalized(), post_col)
+				_quad(posts, r1 - nr, r0 - nr, r0 - nr + Vector3.DOWN * 0.05, r1 - nr + Vector3.DOWN * 0.05, -nr.normalized(), post_col)
+				var up := Vector3.UP * FENCE_H
+				var a3 := Vector3(q0.x, ground_height(q0.x, q0.y), q0.y)
+				var b3 := Vector3(q1.x, ground_height(q1.x, q1.y), q1.y)
+				var u0: float = float(sp[0]) / FENCE_H
+				var u1: float = float(sp[1]) / FENCE_H
+				var nrm := Vector3(-dir.y, 0, dir.x)
+				for v in [[a3, u0, 1.0], [b3 + up, u1, 0.0], [b3, u1, 1.0], [a3, u0, 1.0], [a3 + up, u0, 0.0], [b3 + up, u1, 0.0]]:
+					st.set_normal(nrm)
+					st.set_uv(Vector2(v[1], v[2]))
+					st.add_vertex(v[0])
+	var mesh := st.commit()
+	if mesh.get_surface_count() == 0:
+		return
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = CHAIN_LINK
+	# thin wire: alpha scissor loses it in the mipmaps a few metres away, so blend instead
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_color = Color(1, 1, 1, 1.6)
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.metallic = 0.6
+	m.roughness = 0.5
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	mesh.surface_set_material(0, m)
+	posts.commit(mesh)
+	mesh.surface_set_material(1, _mat("building"))
+	var mi := MeshInstance3D.new()
+	mi.name = "LotFences"
+	mi.mesh = mesh
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	if not gates.is_empty():
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = FacadeBuilder.model_mesh("ChainLinkGate")
+		mm.instance_count = gates.size()
+		for i in gates.size():
+			mm.set_instance_transform(i, gates[i])
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = "LotGates"
+		mmi.multimesh = mm
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mmi)
+
 const ROAD_COLOR := {
 	"secondary": Color(0.17, 0.17, 0.18), "tertiary": Color(0.19, 0.19, 0.2),
 	"residential": Color(0.21, 0.21, 0.21), "unclassified": Color(0.21, 0.21, 0.21),
@@ -254,6 +379,9 @@ const ROAD_COLOR := {
 const SIDEWALK_COLOR := Color(0.52, 0.51, 0.48)
 const AREA_COLOR := {"green": Color(0.27, 0.36, 0.2, 0.7), "lot": Color(0.38, 0.35, 0.3, 0.5)}
 const RAIL_COLOR := Color(0.3, 0.26, 0.22, 0.3)
+## Lot kinds with their own ground: overgrown weeds on vacant land, truck-lot gravel on
+## industrial yards, track ballast on railway land (alpha ids, see map_ground.gdshader).
+const LOT_GROUND := {"vacant": 0.4, "brownfield": 0.4, "industrial": 0.2, "railway": 0.3}
 ## Vertex alpha on the ground tells map_ground.gdshader which texture to use.
 const GROUND_YARD := 0.9
 const GROUND_MATERIAL := preload("res://assets/materials/map_ground.tres")
@@ -266,6 +394,8 @@ func _build_flat_layers() -> void:
 		var poly := _pts(a.pts)
 		var idx := Geometry2D.triangulate_polygon(poly)
 		var col: Color = AREA_COLOR.get(a.k, AREA_COLOR.lot)
+		if a.k == "lot" and LOT_GROUND.has(a.get("c", "")):
+			col.a = LOT_GROUND[a.c]
 		for t in range(0, idx.size(), 3):
 			var v := []
 			for k in 3:
@@ -275,6 +405,8 @@ func _build_flat_layers() -> void:
 	for r in data.rails:
 		_ribbon(st, _pts(r.pts), 4.0, 0.12, RAIL_COLOR, false)
 	_add_mesh("Ground", st, "ground", false)
+	if not Engine.is_editor_hint():
+		_build_lot_fences()
 	if street_kit:
 		var sd := StreetDresser.new(self)
 		sd.build_surfaces()

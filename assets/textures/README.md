@@ -28,13 +28,29 @@ Where they are used:
 - Quaternius facade bricks: MI_RedBrick = CommonBrick, MI_RedBrick_Pale = CommonBrickHistoric,
   MI_WornBrick = BurgundyBrick, MI_WhiteBrick = Greystone. Roads use Asphalt, sidewalks Sidewalk,
   alleys AlleyGround (`M_BaseMaterial` has a `uv_scale` for these).
-- Map ground (`assets/materials/map_ground.gdshader`): yards and parks GrassDirt, lots VacantLot,
-  rail beds Gravel. The mesh's vertex alpha picks which.
+- Map ground (`assets/materials/map_ground.gdshader`): yards and parks GrassDirt with Parkway
+  dirt patches, open lots VacantLot, vacant and brownfield lots VacantWeeds, industrial yards
+  TruckLot, rail beds Gravel. The mesh's vertex alpha picks which.
+- Roofs (`FacadeStreamer.ROOF_TEX`): flat roofs TarRoof, gable roofs ShingleRoof, rooftop units
+  HvacMetal, tall silos SiloConcrete. Storage tank models use TankSteel.
+- Shop signs by business type (`FacadeBuilder.BIZ_SIGNS`); garages get GarageDoor or
+  GarageDoorDouble; vacant buildings BoardedWindow and RollingShutter (shutters also on some
+  open shops); some houses WindowBarsScroll on ground-floor windows; MuralFolk on the odd side
+  wall. Fences: FenceChainLinkTile around vacant lots (MapBuilder), FenceIronSpearTile along
+  front yards (FacadeStreamer).
 - Storefronts get one shop sign per street front; side walls sometimes get graffiti or a poster
   (`FacadeBuilder.STORE_SIGNS`, `WALL_DECALS`).
 - Slice materials in `assets/materials/`.
 
-Not used yet: siding, roll siding, concrete block, ghost sign brick, porch boards and timber, tar
-roof, brick pavers, crosswalk asphalt, wood paneling, ceiling tile, plaster, checkered linoleum,
-and the glass block, fence, window bar, manhole, storm drain, oil stain, puddle, alley number,
-no parking and bus stop decals.
+Not used yet: siding, roll siding, Insulbrick, pressed metal cornice, concrete block, ghost sign
+brick, porch boards and timber, brick pavers, crosswalk asphalt, wood paneling, ceiling tile,
+plaster, checkered linoleum, and the glass block, older fence and window bar, manhole, storm
+drain, oil stain, puddle, alley number, no parking and bus stop decals.
+
+## ../models/neighborhood/
+
+Props made from the originals in `art_source/models`, baked to one vertex-coloured mesh each
+(vertex alpha 1 marks leaves). TreeMaple and TreeElm are most of the street trees
+(`TreePlanter`); Stoop goes at house front doors, BackPorch on the rear wall of three-storey
+flat-roof houses, WaterTank on some commercial roofs, StorageTank over low storage tanks
+(`FacadeBuilder`, `FacadeStreamer`); ChainLinkGate in vacant-lot fences (`MapBuilder`).
