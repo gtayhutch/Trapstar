@@ -1,0 +1,44 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/game/map_site.gd" id="1_f2waa"]
+[ext_resource type="Script" path="res://scripts/slice/customer_spawner.gd" id="2_qmfvh"]
+[ext_resource type="PackedScene" path="res://assets/kenney/retro-urban-kit/detail-bench.glb" id="3_vs7mq"]
+[ext_resource type="PackedScene" path="res://assets/kenney/furniture-kit/trashcan.glb" id="4_ps2g7"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_85yr4"]
+size = Vector3(1.8117001, 1.2272766, 0.96637505)
+
+[node name="Corner" type="Node3D" unique_id=1120951479 node_paths=PackedStringArray("floor_markers")]
+script = ExtResource("1_f2waa")
+floor_markers = [NodePath("Customers/SpawnPoint"), NodePath("Customers/MeetPoint"), NodePath("Customers/ExitPoint")]
+
+[node name="Customers" type="Node3D" parent="." unique_id=373432159 node_paths=PackedStringArray("spawn_point", "meet_point", "exit_point")]
+script = ExtResource("2_qmfvh")
+spawn_point = NodePath("SpawnPoint")
+meet_point = NodePath("MeetPoint")
+exit_point = NodePath("ExitPoint")
+wanted_items = Array[StringName]([&"packaged_herb"])
+
+[node name="SpawnPoint" type="Marker3D" parent="Customers" unique_id=1811697676]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.3, 0, -35)
+
+[node name="MeetPoint" type="Marker3D" parent="Customers" unique_id=297199504]
+
+[node name="ExitPoint" type="Marker3D" parent="Customers" unique_id=1830887290]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.6, 0, 52)
+
+[node name="Bench" type="StaticBody3D" parent="." unique_id=2011200640]
+transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, 1.2, 0.1, -3)
+
+[node name="Model" type="Node3D" parent="Bench" unique_id=1855571421 instance=ExtResource("3_vs7mq")]
+transform = Transform3D(3, 0, 0, 0, 3, 0, 0, 0, 3, 0, 0, 0)
+
+[node name="Collision" type="CollisionShape3D" parent="Bench" unique_id=1824503869]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.6136383, 2.9802322e-08)
+shape = SubResource("BoxShape3D_85yr4")
+
+[node name="Trashcan" type="Node3D" parent="." unique_id=1217954639]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.1, 0.1, 1.8)
+
+[node name="Model" type="Node3D" parent="Trashcan" unique_id=1045032124 instance=ExtResource("4_ps2g7")]
+transform = Transform3D(2.2, 0, 0, 0, 2.2, 0, 0, 0, 2.2, 0, 0, 0)

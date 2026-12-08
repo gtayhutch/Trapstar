@@ -36,6 +36,7 @@ var pedestrian_system: PedestrianSystem
 
 
 func _ready() -> void:
+	add_to_group(&"map_builder")
 	build()
 
 
@@ -69,6 +70,7 @@ func build() -> void:
 	data = JSON.parse_string(text)
 	_terrain = data.terrain
 	_heights = PackedFloat32Array(_terrain.y)
+	_apply_clear_zones()
 	_build_terrain()
 	_build_flat_layers()
 	_build_buildings()
@@ -84,6 +86,34 @@ func build() -> void:
 		pedestrian_system.name = "Pedestrians"
 		add_child(pedestrian_system)
 		pedestrian_system.setup(self)
+
+
+## Gameplay sites (MapSite nodes in the "map_clear_zone" group) stand where a real
+## building was. Drops every building whose footprint overlaps a site's footprint,
+## before anything is built, so massings, facades and pedestrian lanes all agree.
+## Sites only need to be in the tree, which they are before any _ready() runs.
+func _apply_clear_zones() -> void:
+	if not is_inside_tree() or Engine.is_editor_hint():
+		return
+	var zones: Array[PackedVector2Array] = []
+	for site in get_tree().get_nodes_in_group(&"map_clear_zone"):
+		if site.has_method("clear_polygon"):
+			var poly: PackedVector2Array = site.clear_polygon()
+			if poly.size() >= 3:
+				zones.append(poly)
+	if zones.is_empty():
+		return
+	var kept: Array = []
+	for b in data.buildings:
+		var poly := _pts(b.pts)
+		var hit := false
+		for zone in zones:
+			if not Geometry2D.intersect_polygons(poly, zone).is_empty():
+				hit = true
+				break
+		if not hit:
+			kept.append(b)
+	data.buildings = kept
 
 
 func _use_facades() -> bool:

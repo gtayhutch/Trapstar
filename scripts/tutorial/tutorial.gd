@@ -1,45 +1,86 @@
 class_name Tutorial
 extends CanvasLayer
-## First-time guide for a new game. Walks the player through the core loop one
-## objective at a time: buy supplies at the store, bag them at the packing table,
-## then sell to a customer on the corner. Shows the objective on screen and a
-## floating marker over where to go.
+## First-time guide for a new game, spread across the neighborhood. The player
+## walks the whole loop for real: meet Dre in an alley to buy herb, pick up
+## baggies at the food mart on 47th, bag three up in their garage, then walk to
+## the corner and sell all three. Each leg is a few hundred meters of streets
+## and alleys, led by a waypoint marker that follows the turns (TutorialRoute),
+## an arrow at the screen edge when the marker is off screen, written
+## directions, and lines from Dre and the people you meet.
 ##
 ## Add it to a gameplay scene while PlayerProfile.is_tutorial_active(). It finds
-## the Shop, CraftingStation and CustomerSpawner in the current scene by type,
-## so it keeps working when those move to another map. Steps check the game
-## state every frame, so doing things early or out of order is fine, and a
-## loaded save picks up at the right step.
+## the parts by what they do: the Shop that stocks the herb (Dre), the Shop that
+## stocks baggies (the store), the CraftingStation and the CustomerSpawner. Steps
+## check the game state every frame, so doing things early or out of order is
+## fine, and a loaded save picks up at the right step.
 
 signal step_changed(index: int, id: StringName)
 signal completed
+## A line of dialogue was shown (speaker, text).
+signal said(speaker: String, text: String)
 
-const STEPS: Array[StringName] = [&"move", &"store", &"buy", &"pack", &"collect", &"corner", &"sell", &"done"]
-## Metres the player must walk on the first step.
+const STEPS: Array[StringName] = [
+	&"move", &"plug", &"buy_herb", &"store", &"buy_bags", &"hideout", &"pack", &"corner", &"sell", &"done",
+]
+## Steps where the player walks somewhere, and the route leg that leads there.
+const LEGS := {&"plug": &"plug", &"store": &"store", &"hideout": &"hideout", &"corner": &"corner"}
+## How many to buy, bag and sell. Enough to feel the loop, small enough to afford.
+const TARGET := 3
+const HERB := &"dried_herb"
+const BAGS := &"packaging_bag"
+## Meters the player must walk on the first step.
 const MOVE_DISTANCE := 3.0
 ## How close counts as "at" a place.
-const ARRIVE_DISTANCE := 3.5
+const ARRIVE_DISTANCE := 4.0
+const CORNER_DISTANCE := 7.0
+## A route turn counts as passed this close.
+const TURN_DISTANCE := 8.0
 const MARKER_HEIGHT := 2.4
-const DONE_HOLD := 8.0
+const DONE_HOLD := 10.0
+const TIP_SECONDS := 14.0
 const OBJECTIVE_FONT := preload("res://assets/fonts/Oswald-Variable.ttf")
+const ACCENT := Color("f0a030")
+
+const TIPS: Array[String] = [
+	"Hold Shift to run.",
+	"The orange marker shows your next turn. Its number is the distance left.",
+	"When the marker is off screen, the arrow at the edge points to it.",
+	"F5 saves your game. Esc opens the menu.",
+	"Pedestrians won't move for you. Step around them.",
+]
 
 var step := 0
 
 var _player: Node3D
-var _shop: Shop
+var _plug: Shop
+var _store: Shop
 var _station: CraftingStation
 var _spawner: CustomerSpawner
+var _routes := {}
+var _turn := 0
 var _start_pos := Vector3.ZERO
-var _sold := false
+var _sales := 0
 var _done_timer := 0.0
-var _spawner_qty := Vector2i(1, 2)
+var _saved_spawner := {}
+var _tip_index := 0
+var _tip_time := 0.0
 
 var _panel: PanelContainer
 var _counter: Label
 var _title: Label
 var _body: Label
+var _tip: Label
 var _marker: Label3D
 var _marker_time := 0.0
+var _edge: Control
+var _edge_arrow: Label
+var _edge_dist: Label
+var _subtitle: PanelContainer
+var _sub_speaker: Label
+var _sub_text: Label
+var _lines: Array = []
+var _line_time := 0.0
+var _said_steps := {}
 
 
 func _ready() -> void:
@@ -47,21 +88,29 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_to_group("tutorial")
 	_build_panel()
+	_build_edge_arrow()
+	_build_subtitle()
 	_build_marker.call_deferred()
 	Economy.cash_changed.connect(_on_cash_changed)
 	_find_parts.call_deferred()
 
 
 func _find_parts() -> void:
-	var scene := get_tree().current_scene
+	var scene := get_tree().current_scene if get_tree().current_scene else get_parent()
 	_player = get_tree().get_first_node_in_group("player") as Node3D
-	_shop = _find(scene, func(n: Node) -> bool: return n is Shop) as Shop
+	_plug = _find(scene, func(n: Node) -> bool: return n is Shop and HERB in (n as Shop).stock) as Shop
+	_store = _find(scene, func(n: Node) -> bool: return n is Shop and BAGS in (n as Shop).stock) as Shop
 	_station = _find(scene, func(n: Node) -> bool: return n is CraftingStation) as CraftingStation
 	_spawner = _find(scene, func(n: Node) -> bool: return n is CustomerSpawner) as CustomerSpawner
+	for r in get_tree().get_nodes_in_group(&"tutorial_route"):
+		_routes[r.leg] = r.points_nodes()
 	if _player:
 		_start_pos = _player.global_position
 	if _spawner:
-		_spawner_qty = Vector2i(_spawner.min_qty, _spawner.max_qty)
+		_saved_spawner = {
+			"min_qty": _spawner.min_qty, "max_qty": _spawner.max_qty,
+			"min_delay": _spawner.min_delay, "max_delay": _spawner.max_delay,
+		}
 		_spawner.active = false
 	var resume := PlayerProfile.tutorial_step
 	if resume > 0:
@@ -81,11 +130,18 @@ func current_id() -> StringName:
 	return STEPS[step]
 
 
+func sales() -> int:
+	return _sales
+
+
 func _process(delta: float) -> void:
+	_update_lines(delta)
+	_update_route()
 	_update_marker(delta)
+	_update_tip(delta)
 	if STEPS[step] == &"done":
 		_done_timer -= delta
-		if _done_timer <= 0.0:
+		if _done_timer <= 0.0 and _lines.is_empty():
 			_finish()
 		return
 	# Walk forward through every step that's already satisfied.
@@ -93,9 +149,7 @@ func _process(delta: float) -> void:
 	while STEPS[step] != &"done" and _is_step_done(STEPS[step]) and guard < STEPS.size():
 		_go_to(step + 1, true)
 		guard += 1
-	# The customer walked off before the sale: go back to waiting on the corner.
-	if STEPS[step] == &"sell" and not _customer_waiting():
-		_go_to(STEPS.find(&"corner"), false)
+	_keep_customer_waiting()
 	_refresh_text()
 
 
@@ -103,18 +157,24 @@ func _is_step_done(id: StringName) -> bool:
 	match id:
 		&"move":
 			return _player != null and _flat_distance(_player.global_position, _start_pos) >= MOVE_DISTANCE
+		&"plug":
+			return _near(_plug) or _herb_units() >= TARGET
+		&"buy_herb":
+			return _herb_units() >= TARGET
 		&"store":
-			return _near(_shop) or _has_supplies() or _has_product()
-		&"buy":
-			return _has_supplies() or _station_busy() or _has_product()
+			return _near(_store) or _bag_units() >= TARGET
+		&"buy_bags":
+			return _bag_units() >= TARGET
+		&"hideout":
+			return _near(_station) or _station_busy() or _packed_units() > 0
 		&"pack":
-			return _station_busy() or _has_product()
-		&"collect":
-			return _has_product() and not _station_busy()
+			if _station_busy():
+				return false
+			return _packed_units() >= TARGET or (_product() > 0 and not _can_pack())
 		&"corner":
-			return _customer_waiting() and _near(_spawner.current)
+			return _near(_meet_point(), CORNER_DISTANCE) or (_customer_waiting() and _near(_spawner.current))
 		&"sell":
-			return _sold
+			return _sales >= TARGET or (_sales > 0 and _product() == 0)
 	return false
 
 
@@ -123,14 +183,16 @@ func _go_to(index: int, celebrate: bool) -> void:
 	if celebrate:
 		Sfx.play_ui(self, Sfx.DONE, -6.0)
 	step = index
+	_turn = 0
+	_tip_time = 0.0
 	var id := STEPS[step]
 	if id in [&"corner", &"sell"] and _spawner:
-		# One customer at a time, after one product, with plenty of patience.
+		# One product per customer, short gaps between them, and patience.
 		_spawner.min_qty = 1
 		_spawner.max_qty = 1
+		_spawner.min_delay = 1.5
+		_spawner.max_delay = 3.0
 		_spawner.active = true
-	if id == &"corner":
-		_sold = false
 	if id == &"done":
 		_done_timer = DONE_HOLD
 		_restore_spawner()
@@ -139,6 +201,8 @@ func _go_to(index: int, celebrate: bool) -> void:
 			SaveManager.save_game()
 	else:
 		PlayerProfile.set_tutorial_step(step)
+	if celebrate:
+		_say_for_step(id)
 	_refresh_text()
 	_pulse_panel()
 	step_changed.emit(step, id)
@@ -155,8 +219,8 @@ func _finish() -> void:
 
 func _restore_spawner() -> void:
 	if _spawner:
-		_spawner.min_qty = _spawner_qty.x
-		_spawner.max_qty = _spawner_qty.y
+		for key in _saved_spawner:
+			_spawner.set(key, _saved_spawner[key])
 		_spawner.active = true
 
 
@@ -167,46 +231,72 @@ func _exit_tree() -> void:
 
 ## Picks a step from the player's pockets when a save is loaded mid-tutorial.
 func _resume_step() -> int:
-	if _has_product():
+	if _product() > 0:
 		return STEPS.find(&"corner")
-	if _has_supplies():
-		return STEPS.find(&"pack")
-	return STEPS.find(&"store")
+	if Inventory.count(HERB) > 0 and Inventory.count(BAGS) > 0:
+		return STEPS.find(&"hideout")
+	if Inventory.count(HERB) > 0:
+		return STEPS.find(&"store")
+	return STEPS.find(&"plug")
 
 
 func _on_cash_changed(_amount: int, delta: int, reason: String) -> void:
 	if delta > 0 and reason.begins_with("sale:"):
-		_sold = true
+		_sales += 1
 
 
 # --- State checks ----------------------------------------------------------
 
-func _has_supplies() -> bool:
+func _product() -> int:
+	if _station == null or _station.recipe == null:
+		return 0
+	return Inventory.count(_station.recipe.output_id)
+
+
+## Everything that started as herb this run: loose, on the table, bagged or sold.
+func _herb_units() -> int:
+	return Inventory.count(HERB) + _in_progress() + _product() + _sales
+
+
+func _bag_units() -> int:
+	return Inventory.count(BAGS) + _in_progress() + _product() + _sales
+
+
+func _packed_units() -> int:
+	return _product() + _sales
+
+
+func _in_progress() -> int:
+	return 1 if _station_busy() else 0
+
+
+func _can_pack() -> bool:
 	return _station != null and _station.recipe != null and _station.recipe.can_craft()
-
-
-func _has_product() -> bool:
-	return _station != null and _station.recipe != null and Inventory.has(_station.recipe.output_id)
 
 
 func _station_busy() -> bool:
 	return _station != null and _station.state != CraftingStation.State.IDLE
 
 
+func _meet_point() -> Node3D:
+	return _spawner.meet_point if _spawner else null
+
+
 func _customer_waiting() -> bool:
 	if _spawner == null or _spawner.current == null or not is_instance_valid(_spawner.current):
 		return false
-	var c := _spawner.current
-	if c.state == Customer.State.WAITING:
-		c.patience = maxf(c.patience, 180.0)
-		return true
-	return false
+	return _spawner.current.state == Customer.State.WAITING
 
 
-func _near(node: Node) -> bool:
+func _keep_customer_waiting() -> void:
+	if _customer_waiting():
+		_spawner.current.patience = maxf(_spawner.current.patience, 180.0)
+
+
+func _near(node: Node, distance := ARRIVE_DISTANCE) -> bool:
 	if _player == null or not (node is Node3D) or not is_instance_valid(node):
 		return false
-	return _flat_distance(_player.global_position, (node as Node3D).global_position) <= ARRIVE_DISTANCE
+	return _flat_distance(_player.global_position, (node as Node3D).global_position) <= distance
 
 
 static func _flat_distance(a: Vector3, b: Vector3) -> float:
@@ -229,31 +319,40 @@ static func _find(node: Node, test: Callable) -> Node:
 
 func _objective() -> Array[String]:
 	var recipe: RecipeData = _station.recipe if _station else null
-	var needs := recipe.describe_inputs() if recipe else "supplies"
-	var product := SliceUtil.item_name(recipe.output_id) if recipe else "your product"
-	var shop_name := _shop.shop_name if _shop else "the store"
-	var table := _station.station_name if _station else "the table"
+	var product := SliceUtil.item_name(recipe.output_id) if recipe else "product"
+	var herb := SliceUtil.item_name(HERB)
+	var bags := SliceUtil.item_name(BAGS)
+	var plug := _plug.shop_name if _plug else "your plug"
+	var store := _store.shop_name if _store else "the store"
 	match STEPS[step]:
 		&"move":
 			return ["Get your bearings", "Welcome to the block, %s. Look around with the mouse, move with W A S D and hold Shift to run." % PlayerProfile.display_name]
+		&"plug":
+			return ["Meet %s" % plug, "%s is waiting in the alley off Pauline, just north of 47th. Walk up Pauline, cross 47th, then cut right into the alley." % plug]
+		&"buy_herb":
+			return ["Buy from %s" % plug, "Look at %s and press E. Pick up at least %d %s.   %d / %d" % [plug, TARGET, herb, mini(_herb_units(), TARGET), TARGET]]
 		&"store":
-			return ["Hit the %s" % shop_name, "You start with %s. Head to the %s. Follow the marker." % [SliceUtil.money(Economy.cash), shop_name]]
-		&"buy":
-			return ["Buy your supplies", "Look at the counter and press E. You need %s." % needs]
+			return ["Get baggies", "The %s is on 47th, east of Ashford, on the south side of the street. Come back out of the alley and head east." % store]
+		&"buy_bags":
+			return ["Buy baggies", "Step up to the counter and press E. Buy at least %d %s.   %d / %d" % [TARGET, bags, mini(_bag_units(), TARGET), TARGET]]
+		&"hideout":
+			return ["Lay low at your garage", "Your garage is in the alley between Justina and Laughlin. Take the alley just west of the store south, then follow it east and south again."]
 		&"pack":
-			return ["Bag it up", "Take it to the %s in your hideout. Look at it and press E to start." % table]
-		&"collect":
+			var done := "Bagged %d / %d" % [mini(_packed_units(), TARGET), TARGET]
 			if _station_busy() and _station.state == CraftingStation.State.WORKING:
-				return ["Bag it up", "Packing takes a moment... %ds" % ceili(_station.time_left)]
-			return ["Collect it", "Press E at the %s to pocket your %s." % [table, product]]
+				return ["Bag it up", "Bagging... %ds.   %s" % [ceili(_station.time_left), done]]
+			if _station_busy():
+				return ["Bag it up", "Press E at the table to pocket the %s.   %s" % [product, done]]
+			return ["Bag it up", "Look at the packing table and press E to bag one up. One at a time.   %s" % done]
 		&"corner":
-			if _customer_waiting():
-				return ["Meet your customer", "Someone's waiting on the corner. Walk up to them."]
-			return ["Work the corner", "Customers come to the corner by the street. Go there and wait for one."]
+			return ["Work the corner", "Head to Laughlin and 50th. Take the alley south to 49th, go east to Laughlin, then south one block."]
 		&"sell":
-			return ["Make the sale", "Look at the customer and press E to sell your %s." % product]
+			var sold := "Sold %d / %d" % [mini(_sales, TARGET), TARGET]
+			if _customer_waiting():
+				return ["Make the sale", "Look at the customer and press E to sell your %s.   %s" % [product, sold]]
+			return ["Wait for customers", "Hang by the corner. Someone's on the way up Laughlin.   %s" % sold]
 		&"done":
-			return ["That's the hustle", "Buy, bag, sell, repeat. Grow your cash and move up. Press F5 to save, Esc for the menu."]
+			return ["That's the hustle", "Buy from %s, bag it in the garage, sell on the corner. Repeat, stack cash, move up. F5 saves." % plug]
 	return ["", ""]
 
 
@@ -267,35 +366,193 @@ func _refresh_text() -> void:
 	_counter.text = "TUTORIAL COMPLETE" if STEPS[step] == &"done" else "TUTORIAL  %d / %d" % [shown, STEPS.size() - 1]
 
 
-# --- Marker ----------------------------------------------------------------
+func _update_tip(delta: float) -> void:
+	if _tip == null:
+		return
+	var walking := LEGS.has(STEPS[step])
+	_tip.visible = walking
+	if not walking:
+		return
+	_tip_time -= delta
+	if _tip_time <= 0.0:
+		_tip_time = TIP_SECONDS
+		_tip.text = "TIP   " + TIPS[_tip_index % TIPS.size()]
+		_tip_index += 1
 
-func _marker_target() -> Node3D:
+
+# --- Dialogue --------------------------------------------------------------
+
+## Queues a line of dialogue at the bottom of the screen.
+func say(speaker: String, text: String) -> void:
+	_lines.append([speaker, text])
+	if _lines.size() == 1:
+		_show_line()
+
+
+func _say_for_step(id: StringName) -> void:
+	if _said_steps.has(id):
+		return
+	_said_steps[id] = true
+	var plug := _plug.shop_name.to_upper() if _plug else "DRE"
+	var text_from := "%s  (TEXT)" % plug
+	match id:
+		&"plug":
+			say(text_from, "You up? Come see me. Alley off Pauline, north of 47th. Bring cash.")
+		&"buy_herb":
+			say(plug, "So you're %s. My cousin says you're good for it. Take three to start." % PlayerProfile.display_name)
+		&"store":
+			say(plug, "Don't walk around with it loose. Get baggies at the food mart on 47th, by Ashford.")
+		&"buy_bags":
+			say("CLERK", "Help you?")
+		&"hideout":
+			say(text_from, "Bag it up at your garage. Alley between Justina and Laughlin. Keep the door down.")
+		&"corner":
+			say(text_from, "Laughlin and 50th. I told some people you'd be out there.")
+		&"done":
+			say(text_from, "Heard you moved it all. Come see me when you're dry. Same alley.")
+
+
+func _show_line() -> void:
+	if _subtitle == null or _lines.is_empty():
+		return
+	var line: Array = _lines[0]
+	_sub_speaker.text = line[0]
+	_sub_text.text = line[1]
+	_line_time = clampf(2.0 + line[1].length() * 0.055, 4.0, 8.0)
+	_subtitle.visible = true
+	_subtitle.modulate.a = 0.0
+	create_tween().tween_property(_subtitle, "modulate:a", 1.0, 0.25)
+	said.emit(line[0], line[1])
+
+
+func _update_lines(delta: float) -> void:
+	if _lines.is_empty():
+		return
+	_line_time -= delta
+	if _line_time <= 0.0:
+		_lines.pop_front()
+		if _lines.is_empty():
+			_subtitle.visible = false
+		else:
+			_show_line()
+
+
+# --- Route and marker ------------------------------------------------------
+
+## Where the current step's place is.
+func _goal() -> Node3D:
 	match STEPS[step]:
-		&"store", &"buy":
-			return _shop
-		&"pack", &"collect":
+		&"plug", &"buy_herb":
+			return _plug
+		&"store", &"buy_bags":
+			return _store
+		&"hideout", &"pack":
 			return _station
 		&"corner", &"sell":
 			if _customer_waiting():
 				return _spawner.current
-			return _spawner.meet_point if _spawner else null
+			return _meet_point()
 	return null
+
+
+func _route() -> Array:
+	var leg: StringName = LEGS.get(STEPS[step], &"")
+	return _routes.get(leg, [])
+
+
+## Skips turns the player has reached, or is already past (closer to the goal
+## than the turn is), so starting a leg off the route still leads somewhere sane.
+func _update_route() -> void:
+	var route := _route()
+	var goal := _goal()
+	if _player == null or goal == null or not is_instance_valid(goal):
+		return
+	var pp := _player.global_position
+	var gp := goal.global_position
+	while _turn < route.size():
+		var tp: Vector3 = (route[_turn] as Node3D).global_position
+		if _flat_distance(pp, tp) < TURN_DISTANCE or _flat_distance(pp, gp) < _flat_distance(tp, gp):
+			_turn += 1
+		else:
+			break
+
+
+## The marker's current spot: the next turn on the route, else the goal itself.
+func marker_target() -> Node3D:
+	var goal := _goal()
+	if goal == null or not is_instance_valid(goal):
+		return null
+	var route := _route()
+	if _turn < route.size():
+		return route[_turn]
+	return goal
+
+
+## Meters left along the route (next turn, the turns after it, then the goal).
+func distance_left() -> float:
+	var target := marker_target()
+	if target == null or _player == null:
+		return 0.0
+	var d := _flat_distance(_player.global_position, target.global_position)
+	var route := _route()
+	var prev := target.global_position
+	for i in range(_turn + 1, route.size()):
+		var p: Vector3 = (route[i] as Node3D).global_position
+		d += _flat_distance(prev, p)
+		prev = p
+	if _turn < route.size():
+		d += _flat_distance(prev, _goal().global_position)
+	return d
 
 
 func _update_marker(delta: float) -> void:
 	if _marker == null:
 		return
-	var target := _marker_target()
-	_marker.visible = target != null and is_instance_valid(target)
+	var target := marker_target()
+	_marker.visible = target != null
 	if not _marker.visible:
+		_edge.visible = false
 		return
 	_marker_time += delta
 	var bob := sin(_marker_time * 3.0) * 0.12
-	var pos := target.global_position + Vector3(0, MARKER_HEIGHT + bob, 0)
-	_marker.global_position = pos
-	if _player:
-		var d := _flat_distance(_player.global_position, target.global_position)
-		_marker.text = "▼" if d < 6.0 else "▼\n%d m" % roundi(d)
+	_marker.global_position = target.global_position + Vector3(0, MARKER_HEIGHT + bob, 0)
+	var dist := distance_left()
+	_marker.text = "▼" if dist < 6.0 else "▼\n%d m" % roundi(dist)
+	_update_edge_arrow(_marker.global_position, dist)
+
+
+## Shows an arrow at the screen edge pointing at the marker when it's off screen.
+func _update_edge_arrow(world_pos: Vector3, dist: float) -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		_edge.visible = false
+		return
+	var rect := get_viewport().get_visible_rect()
+	var inner := rect.grow(-70.0)
+	var center := rect.size * 0.5
+	var local := cam.global_transform.affine_inverse() * world_pos
+	var dir: Vector2
+	if local.z < -0.05:
+		var sp := cam.unproject_position(world_pos)
+		if inner.has_point(sp):
+			_edge.visible = false
+			return
+		dir = sp - center
+	else:
+		# Behind the camera: point to the side it's on, or down when straight behind.
+		dir = Vector2(local.x, -local.y)
+		if absf(dir.x) < 0.001 and absf(dir.y) < 0.001:
+			dir = Vector2.DOWN
+		elif dir.y < 0.0:
+			dir.y = 0.0
+	# Push the point out to the edge of the inner rect along dir.
+	var half := inner.size * 0.5
+	var t := minf(half.x / maxf(absf(dir.x), 0.001), half.y / maxf(absf(dir.y), 0.001))
+	_edge.visible = true
+	_edge.position = center + dir * t - _edge.size * 0.5
+	_edge_arrow.pivot_offset = _edge_arrow.size * 0.5
+	_edge_arrow.rotation = dir.angle() + PI * 0.5
+	_edge_dist.text = "%d m" % roundi(dist)
 
 
 func _build_marker() -> void:
@@ -305,7 +562,7 @@ func _build_marker() -> void:
 	_marker.font = OBJECTIVE_FONT
 	_marker.font_size = 44
 	_marker.outline_size = 12
-	_marker.modulate = Color("f0a030")
+	_marker.modulate = ACCENT
 	_marker.outline_modulate = Color(0, 0, 0, 0.85)
 	_marker.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_marker.no_depth_test = true
@@ -319,10 +576,11 @@ func _build_marker() -> void:
 			_marker.queue_free())
 
 
-# --- Panel -----------------------------------------------------------------
+# --- Panels ----------------------------------------------------------------
 
 func _build_panel() -> void:
 	var root := Control.new()
+	root.name = "Root"
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
@@ -360,6 +618,70 @@ func _build_panel() -> void:
 	_body.custom_minimum_size = Vector2(440, 0)
 	_body.add_theme_font_size_override("font_size", 22)
 	v.add_child(_body)
+	_tip = Label.new()
+	_tip.theme_type_variation = &"DimLabel"
+	_tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_tip.custom_minimum_size = Vector2(440, 0)
+	_tip.add_theme_font_size_override("font_size", 18)
+	_tip.visible = false
+	v.add_child(_tip)
+
+
+func _build_edge_arrow() -> void:
+	_edge = VBoxContainer.new()
+	_edge.name = "EdgeArrow"
+	_edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_edge.size = Vector2(90, 90)
+	(_edge as VBoxContainer).alignment = BoxContainer.ALIGNMENT_CENTER
+	_edge.visible = false
+	get_node("Root").add_child(_edge)
+	_edge_arrow = Label.new()
+	_edge_arrow.text = "▲"
+	_edge_arrow.add_theme_font_override("font", OBJECTIVE_FONT)
+	_edge_arrow.add_theme_font_size_override("font_size", 44)
+	_edge_arrow.add_theme_color_override("font_color", ACCENT)
+	_edge_arrow.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+	_edge_arrow.add_theme_constant_override("outline_size", 10)
+	_edge_arrow.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_edge.add_child(_edge_arrow)
+	_edge_dist = Label.new()
+	_edge_dist.add_theme_font_size_override("font_size", 20)
+	_edge_dist.add_theme_constant_override("outline_size", 8)
+	_edge_dist.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+	_edge_dist.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_edge.add_child(_edge_dist)
+
+
+func _build_subtitle() -> void:
+	_subtitle = PanelContainer.new()
+	_subtitle.name = "Subtitle"
+	_subtitle.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_subtitle.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_KEEP_SIZE)
+	_subtitle.offset_left = -420
+	_subtitle.offset_right = 420
+	_subtitle.offset_top = -380
+	_subtitle.offset_bottom = -260
+	_subtitle.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_subtitle.visible = false
+	get_node("Root").add_child(_subtitle)
+	var m := MarginContainer.new()
+	for side in ["left", "right"]:
+		m.add_theme_constant_override("margin_" + side, 22)
+	for side in ["top", "bottom"]:
+		m.add_theme_constant_override("margin_" + side, 12)
+	_subtitle.add_child(m)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 2)
+	m.add_child(v)
+	_sub_speaker = Label.new()
+	_sub_speaker.theme_type_variation = &"AccentLabel"
+	_sub_speaker.add_theme_font_size_override("font_size", 18)
+	v.add_child(_sub_speaker)
+	_sub_text = Label.new()
+	_sub_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_sub_text.custom_minimum_size = Vector2(790, 0)
+	_sub_text.add_theme_font_size_override("font_size", 24)
+	v.add_child(_sub_text)
 
 
 func _pulse_panel() -> void:
@@ -401,3 +723,7 @@ func _show_intro() -> void:
 	t.tween_interval(2.4)
 	t.tween_property(card, "modulate:a", 0.0, 1.2)
 	t.tween_callback(card.queue_free)
+	# Dre's first text lands as the card fades.
+	t.tween_callback(func() -> void:
+		if step <= STEPS.find(&"plug"):
+			_say_for_step(&"plug"))

@@ -49,6 +49,8 @@ static var _material: ShaderMaterial
 
 ## Model to show. Empty picks one at random.
 @export var model_name := ""
+## Clip to play on its own (idle, walk or run). Empty leaves it to the owner.
+@export var start_animation: StringName = &""
 
 var _model: Node3D
 var _mesh: MeshInstance3D
@@ -65,6 +67,8 @@ func _ready() -> void:
 		_load(m[0], m[1])
 	else:
 		_load(model_name, true)
+	if start_animation != &"":
+		play(start_animation)
 
 
 ## Swaps to a random model and outfit (pooled pedestrians call this when they reappear).
