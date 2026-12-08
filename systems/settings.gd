@@ -275,7 +275,8 @@ func _apply_graphics() -> void:
 	vp.scaling_3d_scale = float(get_value("graphics", "render_scale"))
 	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2 if vp.scaling_3d_scale < 0.99 else Viewport.SCALING_3D_MODE_BILINEAR
 	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][q]
-	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED if q == Quality.LOW else Viewport.SCREEN_SPACE_AA_FXAA
+	# SMAA rather than FXAA: FXAA smears texture detail along with the edges.
+	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED if q == Quality.LOW else Viewport.SCREEN_SPACE_AA_SMAA
 	vp.positional_shadow_atlas_size = [1024, 2048, 4096][q]
 	RenderingServer.directional_shadow_atlas_set_size([1024, 2048, 4096][q], q == Quality.HIGH)
 	RenderingServer.directional_soft_shadow_filter_set_quality(

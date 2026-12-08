@@ -122,9 +122,12 @@ func _use_facades() -> bool:
 
 # ---------------------------------------------------------------- materials
 
-func _mat(key: String) -> StandardMaterial3D:
+func _mat(key: String) -> Material:
 	if _materials.has(key):
 		return _materials[key]
+	if key == "ground":
+		_materials[key] = GROUND_MATERIAL
+		return GROUND_MATERIAL
 	var m := StandardMaterial3D.new()
 	m.vertex_color_use_as_albedo = true
 	m.vertex_color_is_srgb = true
@@ -204,6 +207,7 @@ func _build_terrain() -> void:
 			var p11 := Vector3(x0 + (j + 1) * cell, _heights[(i + 1) * w + j + 1], z0 + (i + 1) * cell)
 			var shade := 0.92 + 0.08 * sin(float(i * 7 + j * 13))
 			var col := Color(0.33, 0.31, 0.26) * shade
+			col.a = GROUND_YARD
 			var n1 := (p01 - p00).cross(p10 - p00).normalized()
 			var n2 := (p01 - p10).cross(p11 - p10).normalized()
 			_tri(st, p00, p10, p01, n1, col)
@@ -219,8 +223,11 @@ const ROAD_COLOR := {
 	"alley": Color(0.3, 0.29, 0.27), "unknown": Color(0.22, 0.22, 0.22), "pedestrian": Color(0.45, 0.44, 0.42),
 }
 const SIDEWALK_COLOR := Color(0.52, 0.51, 0.48)
-const AREA_COLOR := {"green": Color(0.27, 0.36, 0.2), "lot": Color(0.38, 0.35, 0.3)}
-const RAIL_COLOR := Color(0.3, 0.26, 0.22)
+const AREA_COLOR := {"green": Color(0.27, 0.36, 0.2, 0.7), "lot": Color(0.38, 0.35, 0.3, 0.5)}
+const RAIL_COLOR := Color(0.3, 0.26, 0.22, 0.3)
+## Vertex alpha on the ground tells map_ground.gdshader which texture to use.
+const GROUND_YARD := 0.9
+const GROUND_MATERIAL := preload("res://assets/materials/map_ground.tres")
 
 
 func _build_flat_layers() -> void:

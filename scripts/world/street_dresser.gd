@@ -154,9 +154,9 @@ func build_surfaces() -> void:
 			ribbon(alley, line, float(r.w), 0.1, ASPHALT_TILE, true)
 		else:
 			ribbon(road, line, float(r.w), 0.1, ASPHALT_TILE, true)
-	_add_surface("Sidewalks", walk, "MI_Concrete")
-	_add_surface("Roads", road, "MI_Asphalt", Color(0.78, 0.78, 0.8))
-	_add_surface("Alleys", alley, "MI_Concrete", Color(0.62, 0.6, 0.57))
+	_add_surface("Sidewalks", walk, "MI_Sidewalk")
+	_add_surface("Roads", road, "MI_Asphalt", Color(0.72, 0.72, 0.74))
+	_add_surface("Alleys", alley, "MI_AlleyGround")
 
 
 func _add_surface(node_name: String, st: SurfaceTool, mat_name: String, tint := Color.WHITE) -> void:

@@ -1,0 +1,21 @@
+[gd_resource type="ShaderMaterial" load_steps=8 format=3]
+
+[ext_resource type="Shader" path="res://assets/materials/map_ground.gdshader" id="1_shd"]
+[ext_resource type="Texture2D" path="res://assets/textures/chicago/surfaces/GrassDirt_BaseColor.webp" id="2_ga"]
+[ext_resource type="Texture2D" path="res://assets/textures/chicago/surfaces/GrassDirt_Normal.webp" id="3_gn"]
+[ext_resource type="Texture2D" path="res://assets/textures/chicago/surfaces/VacantLot_BaseColor.webp" id="4_la"]
+[ext_resource type="Texture2D" path="res://assets/textures/chicago/surfaces/VacantLot_Normal.webp" id="5_ln"]
+[ext_resource type="Texture2D" path="res://assets/textures/chicago/surfaces/Gravel_BaseColor.webp" id="6_ra"]
+[ext_resource type="Texture2D" path="res://assets/textures/chicago/surfaces/Gravel_Normal.webp" id="7_rn"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_shd")
+shader_parameter/grass_albedo = ExtResource("2_ga")
+shader_parameter/grass_normal = ExtResource("3_gn")
+shader_parameter/lot_albedo = ExtResource("4_la")
+shader_parameter/lot_normal = ExtResource("5_ln")
+shader_parameter/gravel_albedo = ExtResource("6_ra")
+shader_parameter/gravel_normal = ExtResource("7_rn")
+shader_parameter/tile = 6.0
+shader_parameter/gravel_tile = 3.0

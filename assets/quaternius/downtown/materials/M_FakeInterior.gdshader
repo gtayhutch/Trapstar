@@ -6,10 +6,10 @@ render_mode blend_mix, depth_draw_opaque, depth_test_default, cull_back, diffuse
 varying vec3 var_tangent_view_dir;
 varying vec3 var_instance_pos;
 
-uniform sampler2D lit_interior_1 : source_color;
+uniform sampler2D lit_interior_1 : source_color, filter_linear;
 uniform float depth : hint_range(0.0, 1.0) = 0.60000002384186;
-uniform sampler2D lit_interior_2 : source_color;
-uniform sampler2D dark_interior : source_color;
+uniform sampler2D lit_interior_2 : source_color, filter_linear;
+uniform sampler2D dark_interior : source_color, filter_linear;
 uniform float percentage_lit : hint_range(0.0, 1.0) = 0.41999998688698;
 uniform float manual_darkorLit : hint_range(0.0, 1.0) = 0.0;
 uniform float manual_interiortype : hint_range(0.0, 1.0) = 0.0;
@@ -17,7 +17,7 @@ uniform bool hasRandomWindows = true;
 uniform float percentage_variations : hint_range(0.0, 1.0) = 0.5;
 uniform float light_intensity : hint_range(0.0, 3.0) = 1.0;
 uniform float manual_curtain_type : hint_range(0.0, 3.0) = 0.0;
-uniform sampler2D curtain_texture : source_color, hint_default_black;
+uniform sampler2D curtain_texture : source_color, hint_default_black, filter_linear;
 // Trapstar: glow of lit windows at night, set by DayNightCycle. 0 in daylight.
 uniform float night_glow : hint_range(0.0, 4.0) = 0.0;
 
