@@ -15,7 +15,26 @@ Rules:
   (RGTC), everything else has it off. `M_BaseMaterial.gdshader` rebuilds normal Z itself.
 - Materials in `assets/materials/` use world triplanar UVs, so `uv1_scale` is 1 / (metres per tile).
 
-## generated/
+## chicago/
 
-Procedural placeholders (dirt, wood planks, corrugated metal). Replace them with real textures
-under the same names and the materials pick them up.
+Chicago surfaces and decals made from the originals in the local `art_source/textures` folder
+(not in the repo). Stored as lossy WebP, since Godot recompresses them on import anyway.
+
+- `surfaces/`: `<Name>_BaseColor`, `_Normal` and `_ORM`. Normal and ORM maps are generated from
+  the colour image. Ground sets (asphalt, sidewalk, alley, vacant lot, grass) are 2048, the rest 1024.
+- `decals/`: signs, graffiti, posters, fences and grates, cropped to their alpha.
+
+Where they are used:
+- Quaternius facade bricks: MI_RedBrick = CommonBrick, MI_RedBrick_Pale = CommonBrickHistoric,
+  MI_WornBrick = BurgundyBrick, MI_WhiteBrick = Greystone. Roads use Asphalt, sidewalks Sidewalk,
+  alleys AlleyGround (`M_BaseMaterial` has a `uv_scale` for these).
+- Map ground (`assets/materials/map_ground.gdshader`): yards and parks GrassDirt, lots VacantLot,
+  rail beds Gravel. The mesh's vertex alpha picks which.
+- Storefronts get one shop sign per street front; side walls sometimes get graffiti or a poster
+  (`FacadeBuilder.STORE_SIGNS`, `WALL_DECALS`).
+- Slice materials in `assets/materials/`.
+
+Not used yet: siding, roll siding, concrete block, ghost sign brick, porch boards and timber, tar
+roof, brick pavers, crosswalk asphalt, wood paneling, ceiling tile, plaster, checkered linoleum,
+and the glass block, fence, window bar, manhole, storm drain, oil stain, puddle, alley number,
+no parking and bus stop decals.

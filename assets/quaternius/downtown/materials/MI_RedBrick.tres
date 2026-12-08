@@ -1,10 +1,10 @@
 [gd_resource type="ShaderMaterial" load_steps=7 format=3]
 
 [ext_resource type="Shader" path="res://assets/quaternius/downtown/materials/M_BaseMaterial.gdshader" id="1_fh3ee"]
-[ext_resource type="Texture2D" path="res://assets/quaternius/downtown/materials/T_RedBrick_BaseColor.png" id="2_fb52a"]
-[ext_resource type="Texture2D" path="res://assets/quaternius/downtown/materials/T_RedBrick_Normal.png" id="3_d72xi"]
+[ext_resource type="Texture2D" path="res://assets/textures/chicago/surfaces/CommonBrick_BaseColor.webp" id="2_fb52a"]
+[ext_resource type="Texture2D" path="res://assets/textures/chicago/surfaces/CommonBrick_Normal.webp" id="3_d72xi"]
 [ext_resource type="Texture2D" path="res://assets/quaternius/downtown/materials/T_CornerDamage_Normal.png" id="4_il2ig"]
-[ext_resource type="Texture2D" path="res://assets/quaternius/downtown/materials/T_RedBrick_ORM.png" id="5_ubq52"]
+[ext_resource type="Texture2D" path="res://assets/textures/chicago/surfaces/CommonBrick_ORM.webp" id="5_ubq52"]
 [ext_resource type="Texture2D" path="res://assets/quaternius/downtown/materials/T_Noise_Drips.png" id="6_fb52a"]
 
 [resource]

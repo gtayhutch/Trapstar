@@ -89,6 +89,18 @@ const STYLES := {
 	},
 }
 
+## Flat decals (Chicago signs, graffiti, posters) built as quads. Height in meters; width
+## follows the image. Names are placed like any other piece, prefixed with "Chicago_".
+const DECAL_DIR := "res://assets/textures/chicago/decals/"
+const DECAL_H := {
+	"SignTaqueria": 0.95, "SignLiquors": 0.95, "SignCarniceria": 0.95, "SignCurrencyExchange": 0.95,
+	"GraffitiTag": 1.6, "GraffitiThrowUp": 1.3, "PosterBackOfTheYards": 0.9, "FlyerLostCat": 0.4,
+	"SignWeBuyHouses": 0.6, "GhostSign": 2.0,
+}
+const STORE_SIGNS := ["SignTaqueria", "SignLiquors", "SignCarniceria", "SignCurrencyExchange"]
+const WALL_DECALS := ["GraffitiTag", "GraffitiThrowUp", "PosterBackOfTheYards", "SignWeBuyHouses",
+		"FlyerLostCat", "GraffitiTag", "GraffitiThrowUp"]
+
 ## Pieces that cast their own shadows. Plain walls don't need to: the massing behind them
 ## already casts the building's shadow, which saves most of the shadow-pass cost.
 const SHADOW_PIECES := ["Prop_FireEscape_Bottom", "Prop_FireEscape_Center", "Prop_FireEscape_Top",
@@ -109,6 +121,10 @@ static func _piece(piece_name: String) -> Array:
 	if _pieces.has(piece_name):
 		return _pieces[piece_name]
 	var out := []
+	if piece_name.begins_with("Chicago_"):
+		out.append([_decal_mesh(piece_name.trim_prefix("Chicago_")), Transform3D.IDENTITY])
+		_pieces[piece_name] = out
+		return out
 	var ps: PackedScene = load(MESH_DIR + piece_name + ".gltf")
 	if ps == null:
 		push_warning("FacadeBuilder: missing piece %s" % piece_name)
@@ -118,6 +134,22 @@ static func _piece(piece_name: String) -> Array:
 		root.free()
 	_pieces[piece_name] = out
 	return out
+
+
+static func _decal_mesh(decal: String) -> Mesh:
+	var tex: Texture2D = load(DECAL_DIR + decal + ".webp")
+	var h: float = DECAL_H.get(decal, 1.0)
+	var q := QuadMesh.new()
+	q.size = Vector2(h * tex.get_width() / tex.get_height(), h)
+	q.center_offset = Vector3(0, h * 0.5, 0) # origin at the bottom edge
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = tex
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	m.alpha_scissor_threshold = 0.5
+	m.roughness = 0.85
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	q.material = m
+	return q
 
 
 static func _collect(n: Node, xf: Transform3D, out: Array) -> void:
@@ -195,6 +227,7 @@ func dress(poly: PackedVector2Array, ccw: bool, y0: float, wall_h: float, style_
 		var count := maxi(1, roundi(length / mw))
 		var sx := length / (count * mw)
 		var is_front: bool = fronts[k]
+		var sign_done := false
 		var door_at := count / 2 if is_front and not door_done else -1
 		if door_at >= 0:
 			door_done = true
@@ -253,6 +286,17 @@ func dress(poly: PackedVector2Array, ccw: bool, y0: float, wall_h: float, style_
 				var aw: Array = st.awning
 				place(aw[h_seed % aw.size()], Transform3D(Basis(x3 * sx * 0.7, Vector3.UP * sy, z3),
 						Vector3(mid.x, y0 - 0.2 * sy, mid.z)))
+			var bb2 := Basis(x3, Vector3.UP, z3)
+			if is_front and storefront and m != door_at and h_seed % 2 == 1 and not sign_done:
+				# a shop sign over the storefront glass, one per street front
+				var sign_name: String = STORE_SIGNS[(seed_i + k) % STORE_SIGNS.size()]
+				place("Chicago_" + sign_name, Transform3D(bb2, Vector3(mid.x, y0 + 2.3 * sy, mid.z) + z3 * 0.12))
+				sign_done = true
+			elif not is_front and style_name != "industrial" and m != escape_at and h_seed % 9 == 4:
+				# graffiti and posters on side and back walls, at street level
+				var dn: String = WALL_DECALS[(h_seed / 9) % WALL_DECALS.size()]
+				var lift := 0.3 if dn.begins_with("Graffiti") else 1.3
+				place("Chicago_" + dn, Transform3D(bb2, Vector3(mid.x, y0 + lift, mid.z) + z3 * (0.04 + 0.002 * (h_seed % 5))))
 			if m == escape_at:
 				_fire_escape(mid, x3, z3, y0, floors, sy)
 			m += span
