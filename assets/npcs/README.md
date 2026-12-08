@@ -1,14 +1,18 @@
 # NPC models
 
-Garrison's own characters, made in Tripo and exported as FBX (Mixamo rig, T-pose, no clips).
+Garrison's own characters, made in Tripo and exported as FBX (Mixamo rig, T-pose). Most exports
+carry Tripo's walk, wait, run and greet_02 animations.
 The source files live outside the repo in `Trapstar/models/npcs/<name>/` (FBX plus a `.fbm`
 folder of 4K textures).
 
 Each `<name>/<name>.scn` holds the skinned mesh (with LODs), a material using the downsized
 textures (albedo 2048, normal and roughness 1024), a `Rig` node scaled to a real height
-(women 1.68 m, men 1.78 m) and an AnimationPlayer with `walk`, `idle` and `run`. Those clips are
-the Kenney Animated Characters clips (CC0, `assets/kenney/characters/anims/`) retargeted onto the
-Mixamo skeleton. Models face +Z. `CrowdCharacter` puts them in the sidewalk crowd
+(women 1.68 m, men 1.78 m) and an AnimationPlayer with `walk`, `idle`, `run` and usually `greet`.
+When the export has its own clips they are used (wait becomes idle, greet_02 becomes greet), with
+the forward root motion taken out of walk and run and Tripo's one-frame bone flips smoothed out;
+the walking speed goes in the scene's `walk_speed` meta so feet don't slide. An export with no
+clips (currently `lfemale_denim`) gets the Kenney Animated Characters clips (CC0,
+`assets/kenney/characters/anims/`) retargeted onto its skeleton instead. Models face +Z. `CrowdCharacter` puts them in the sidewalk crowd
 (`SCANNED`, `SCANNED_SHARE`).
 
 ## Adding or updating a model

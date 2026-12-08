@@ -9,7 +9,8 @@ extends Node3D
 ##
 ## Also shows Garrison's own scanned-style NPCs (assets/npcs/<name>/<name>.scn, made from his
 ## Tripo exports by tools/npcs/build_tripo.gd). Those keep their painted textures (no recolor)
-## and carry baked "walk" / "idle" / "run" clips. SCANNED_SHARE of people use them.
+## and carry "walk" / "idle" / "run" clips (Tripo's own, or retargeted Kenney ones), most also
+## "greet". SCANNED_SHARE of people use them.
 
 const DIR := "res://assets/quaternius/characters/"
 const SHADER := preload("res://assets/quaternius/characters/crowd.gdshader")
@@ -24,11 +25,16 @@ const MODELS := [
 ]
 ## Garrison's NPC models (folder and scene name under NPC_DIR).
 const NPC_DIR := "res://assets/npcs/"
-const SCANNED := ["afemale_hoodie", "bmale_jumper", "bmale_puffer", "lfemale_denim", "wmale_jacket"]
+const SCANNED := [
+	"afemale_hoodie", "amale_sweater", "bfemale_granny", "bfemale_jacket", "bfemale_tracksuit",
+	"bmale_jumper", "bmale_puffer", "hmale_mustache", "imale_polo", "lfemale_denim",
+	"wfemale_jacket", "wmale_jacket",
+]
 const SCANNED_SHARE := 0.5
 ## m/s at which each kind's walk clip plays at speed 1 (feet don't slide).
 const WALK_SPEED_QUATERNIUS := 1.3
-const WALK_SPEED_SCANNED := 1.05
+## Fallback; each scene stores its own walk speed in its "walk_speed" meta.
+const WALK_SPEED_SCANNED := 1.1
 ## Material name -> slot code in the shader.
 const SLOTS := {"Skin": 1, "Shirt": 2, "Pants": 3, "Hair": 4}
 const ANIMS := {&"walk": &"Walk", &"idle": &"Idle", &"run": &"Run"}
@@ -150,9 +156,11 @@ func _load_scanned(n: String) -> void:
 	var keep := _drop_model()
 	_scanned = true
 	_recolor = false
-	walk_anim_speed = WALK_SPEED_SCANNED
 	var ps: PackedScene = load(NPC_DIR + n + "/" + n + ".scn")
 	_model = ps.instantiate()
+	walk_anim_speed = _model.get_meta(&"walk_speed", WALK_SPEED_SCANNED)
+	if walk_anim_speed <= 0.1:
+		walk_anim_speed = WALK_SPEED_SCANNED
 	_model.name = n
 	# The models face +Z; Godot's forward is -Z.
 	_model.rotation.y = PI
