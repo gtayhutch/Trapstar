@@ -18,7 +18,7 @@ the extra models (with any textures they reference) into the matching folder.
 | `furniture-kit/` | Furniture Kit | Store shelves and coolers, hideout sofa, table, TV, boxes |
 | `survival-kit/` | Survival Kit | Crates and barrel in the hideout |
 | `food-kit/` | Food Kit | Goods on the store shelves and counter |
-| `characters/` | Animated Characters (Protagonists, Survivors) | Customers and the store clerk (`scripts/world/street_character.gd`). The `-dark` skins are recoloured copies. |
+| `characters/` | Animated Characters (Protagonists, Survivors) | Customers and the store clerk (`scripts/world/street_character.gd`). `anims/` walk, idle and run are also retargeted onto the NPC models in `assets/npcs/`. The `-dark` skins are recoloured copies. |
 | `audio/` | Impact Sounds, Interface Sounds | Footsteps, buy/sell/error/done sounds (`scripts/audio/sfx.gd`) |
 | `ui/` | Crosshair Pack, Input Prompts | HUD crosshair and the E key prompt |
 

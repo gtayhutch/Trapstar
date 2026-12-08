@@ -6,6 +6,10 @@ extends Node3D
 ## with a shared shader, so a person is one draw call. Skin tone, shirt, pants and hair
 ## colors are per-instance shader parameters, which gives a lot of variety from 13 models.
 ## Plays the pack's own "Walk", "Idle" and "Run" clips (asked for as walk / idle / run).
+##
+## Also shows Garrison's own scanned-style NPCs (assets/npcs/<name>/<name>.scn, made from his
+## Tripo exports by tools/npcs/build_tripo.gd). Those keep their painted textures (no recolor)
+## and carry baked "walk" / "idle" / "run" clips. SCANNED_SHARE of people use them.
 
 const DIR := "res://assets/quaternius/characters/"
 const SHADER := preload("res://assets/quaternius/characters/crowd.gdshader")
@@ -18,6 +22,13 @@ const MODELS := [
 	["Worker_Male", false], ["Worker_Female", false], ["OldClassy_Male", false],
 	["OldClassy_Female", false],
 ]
+## Garrison's NPC models (folder and scene name under NPC_DIR).
+const NPC_DIR := "res://assets/npcs/"
+const SCANNED := ["afemale_hoodie", "bmale_jumper", "bmale_puffer", "lfemale_denim", "wmale_jacket"]
+const SCANNED_SHARE := 0.5
+## m/s at which each kind's walk clip plays at speed 1 (feet don't slide).
+const WALK_SPEED_QUATERNIUS := 1.3
+const WALK_SPEED_SCANNED := 1.05
 ## Material name -> slot code in the shader.
 const SLOTS := {"Skin": 1, "Shirt": 2, "Pants": 3, "Hair": 4}
 const ANIMS := {&"walk": &"Walk", &"idle": &"Idle", &"run": &"Run"}
@@ -57,6 +68,9 @@ var _mesh: MeshInstance3D
 var _player: AnimationPlayer
 var _current: StringName
 var _recolor := true
+var _scanned := false
+## m/s at which the current model's walk clip plays at speed 1.
+var walk_anim_speed := WALK_SPEED_QUATERNIUS
 
 
 func _ready() -> void:
@@ -65,6 +79,8 @@ func _ready() -> void:
 	if model_name == "":
 		var m: Array = MODELS.pick_random()
 		_load(m[0], m[1])
+	elif model_name in SCANNED:
+		_load_scanned(model_name)
 	else:
 		_load(model_name, true)
 	if start_animation != &"":
@@ -73,6 +89,11 @@ func _ready() -> void:
 
 ## Swaps to a random model and outfit (pooled pedestrians call this when they reappear).
 func randomize_look(rng: RandomNumberGenerator) -> void:
+	if not SCANNED.is_empty() and rng.randf() < SCANNED_SHARE:
+		var n: String = SCANNED[rng.randi() % SCANNED.size()]
+		if _model == null or _model.name != n:
+			_load_scanned(n)
+		return
 	var m: Array = MODELS[rng.randi() % MODELS.size()]
 	if _model == null or _model.name != m[0]:
 		_load(m[0], m[1])
@@ -90,7 +111,7 @@ func animation_player() -> AnimationPlayer:
 
 ## Plays "walk", "idle" or "run". Unknown names are ignored.
 func play(anim: StringName) -> void:
-	var clip: StringName = ANIMS.get(anim, &"")
+	var clip: StringName = anim if _scanned else ANIMS.get(anim, &"")
 	if _player == null or clip == &"" or clip == _current or not _player.has_animation(clip):
 		return
 	_current = clip
@@ -98,15 +119,10 @@ func play(anim: StringName) -> void:
 
 
 func _load(file: String, recolor: bool) -> void:
-	var keep_mode := AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
-	var speed := 1.0
-	if _player:
-		keep_mode = _player.callback_mode_process
-		speed = _player.speed_scale
-	if _model:
-		_model.free()
+	var keep := _drop_model()
+	_scanned = false
+	walk_anim_speed = WALK_SPEED_QUATERNIUS
 	_recolor = recolor
-	_current = &""
 	var ps: PackedScene = load(DIR + file + ".glb")
 	_model = ps.instantiate()
 	_model.name = file
@@ -124,8 +140,40 @@ func _load(file: String, recolor: bool) -> void:
 	for clip: StringName in ANIMS.values():
 		if _player.has_animation(clip):
 			_player.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
-	_player.callback_mode_process = keep_mode
-	_player.speed_scale = speed
+	_player.callback_mode_process = keep[0]
+	_player.speed_scale = keep[1]
+
+
+## One of Garrison's models: already scaled to height, textured and animated in its scene.
+func _load_scanned(n: String) -> void:
+	var keep := _drop_model()
+	_scanned = true
+	_recolor = false
+	walk_anim_speed = WALK_SPEED_SCANNED
+	var ps: PackedScene = load(NPC_DIR + n + "/" + n + ".scn")
+	_model = ps.instantiate()
+	_model.name = n
+	# The models face +Z; Godot's forward is -Z.
+	_model.rotation.y = PI
+	add_child(_model)
+	_mesh = _model.find_children("*", "MeshInstance3D", true, false)[0]
+	_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	_player = _model.get_node("AnimationPlayer")
+	_player.callback_mode_process = keep[0]
+	_player.speed_scale = keep[1]
+
+
+## Frees the current model; returns its player's [process mode, speed] to carry over.
+func _drop_model() -> Array:
+	var keep := [AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE, 1.0]
+	if _player:
+		keep = [_player.callback_mode_process, _player.speed_scale]
+	if _model:
+		_model.free()
+	_model = null
+	_player = null
+	_current = &""
+	return keep
 
 
 ## One surface with the part colors and slot codes in the vertex colors.

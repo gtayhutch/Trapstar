@@ -38,6 +38,18 @@ func _initialize() -> void:
 	check(bad_y == 0, "everyone on the ground (%d off)" % bad_y)
 	for i in 120:
 		await process_frame
+	# Garrison's NPC models are in the mix and play their walk clip
+	var scanned := 0
+	var scanned_anim := 0
+	for p in ps._active:
+		var look = p.get_node("Look")
+		if look._scanned:
+			scanned += 1
+			var ap: AnimationPlayer = look.animation_player()
+			if ap.is_playing() and (ap.current_animation == "walk" or ap.current_animation == "idle"):
+				scanned_anim += 1
+	check(scanned > 0, "Garrison's NPC models in the crowd (%d)" % scanned)
+	check(scanned_anim == scanned, "his models animate (%d of %d)" % [scanned_anim, scanned])
 	var moved := 0
 	for p in ps._active:
 		if start.has(p) and p.position.distance_to(start[p]) > 0.3:
