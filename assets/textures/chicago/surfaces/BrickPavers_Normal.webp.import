@@ -3,7 +3,7 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c3uvnvoj5grd7"
-path.s3tc="res://.godot/imported/BrickPavers_Normal.webp-0cd26d3250f4f32bfb91b6aba8c859d8.s3tc.ctex"
+path.bptc="res://.godot/imported/BrickPavers_Normal.webp-0cd26d3250f4f32bfb91b6aba8c859d8.bptc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
@@ -12,12 +12,12 @@ metadata={
 [deps]
 
 source_file="res://assets/textures/chicago/surfaces/BrickPavers_Normal.webp"
-dest_files=["res://.godot/imported/BrickPavers_Normal.webp-0cd26d3250f4f32bfb91b6aba8c859d8.s3tc.ctex"]
+dest_files=["res://.godot/imported/BrickPavers_Normal.webp-0cd26d3250f4f32bfb91b6aba8c859d8.bptc.ctex"]
 
 [params]
 
 compress/mode=2
-compress/high_quality=false
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

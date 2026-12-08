@@ -3,7 +3,7 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cnnresmqyoyvt"
-path.s3tc="res://.godot/imported/Plaster_ORM.webp-fcb9b6d8446a2a9379dc00d3fe1b9b77.s3tc.ctex"
+path.bptc="res://.godot/imported/Plaster_ORM.webp-fcb9b6d8446a2a9379dc00d3fe1b9b77.bptc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
@@ -12,12 +12,12 @@ metadata={
 [deps]
 
 source_file="res://assets/textures/chicago/surfaces/Plaster_ORM.webp"
-dest_files=["res://.godot/imported/Plaster_ORM.webp-fcb9b6d8446a2a9379dc00d3fe1b9b77.s3tc.ctex"]
+dest_files=["res://.godot/imported/Plaster_ORM.webp-fcb9b6d8446a2a9379dc00d3fe1b9b77.bptc.ctex"]
 
 [params]
 
 compress/mode=2
-compress/high_quality=false
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

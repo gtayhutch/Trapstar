@@ -20,3 +20,4 @@ shader_parameter/wear_color = Color(0.32172796, 0.32172796, 0.32172796, 1)
 shader_parameter/use_wear_color = true
 shader_parameter/use_detail_normal = true
 shader_parameter/detail_normal_intensity = 1.0
+shader_parameter/uv_scale = Vector2(1.56, 1.56)

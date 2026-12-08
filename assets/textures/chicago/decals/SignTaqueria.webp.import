@@ -3,7 +3,7 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://gt6weg06vsf6"
-path.s3tc="res://.godot/imported/SignTaqueria.webp-b5e18e8b5820607b03b3644a182ee4d9.s3tc.ctex"
+path.bptc="res://.godot/imported/SignTaqueria.webp-b5e18e8b5820607b03b3644a182ee4d9.bptc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
@@ -12,12 +12,12 @@ metadata={
 [deps]
 
 source_file="res://assets/textures/chicago/decals/SignTaqueria.webp"
-dest_files=["res://.godot/imported/SignTaqueria.webp-b5e18e8b5820607b03b3644a182ee4d9.s3tc.ctex"]
+dest_files=["res://.godot/imported/SignTaqueria.webp-b5e18e8b5820607b03b3644a182ee4d9.bptc.ctex"]
 
 [params]
 
 compress/mode=2
-compress/high_quality=false
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
