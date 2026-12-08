@@ -13,8 +13,8 @@ const BAR_COLORS := {
 const NAMES := {&"health": "Health", &"food": "Food", &"water": "Water", &"sleep": "Sleep"}
 const WARNINGS := {
 	&"health": ["You're hurt. Eat, drink and rest to heal, or grab painkillers.", "You're badly hurt. Get food, water and rest before you black out."],
-	&"food": ["You're getting hungry. The food mart on 47th has snacks.", "You're starving. You can't run and your health is dropping once it's empty."],
-	&"water": ["You're thirsty. Grab a drink from the food mart on 47th.", "You're parched. You can't run and your health is dropping once it's empty."],
+	&"food": ["You're getting hungry. The food mart on 47th has snacks.", "You're starving and can't run. Once food hits zero you start losing health."],
+	&"water": ["You're thirsty. Grab a drink from the food mart on 47th.", "You're parched and can't run. Once water hits zero you start losing health."],
 	&"sleep": ["You're getting tired. Head home and sleep.", "You're exhausted and can't run. Get to bed before you collapse."],
 }
 const VIGNETTE := preload("res://ui/game_ui/needs_vignette.gdshader")
@@ -26,6 +26,8 @@ var _vignette_mat: ShaderMaterial
 var _fade: ColorRect
 var _fade_label: Label
 var _busy := false
+var _warn: Label
+var _warn_tween: Tween
 
 
 func _ready() -> void:
@@ -43,6 +45,15 @@ func _ready() -> void:
 
 	bars = NeedsBars.new()
 	add_child(bars)
+	bars.resized.connect(_place_warning)
+
+	# Needs warnings sit just above the bars, so they don't pile onto the HUD toasts.
+	_warn = UiKit.wrapped("", 19, UiKit.TEXT, 460)
+	_warn.add_theme_color_override("font_outline_color", Color.BLACK)
+	_warn.add_theme_constant_override("outline_size", 6)
+	_warn.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	_warn.modulate.a = 0.0
+	add_child(_warn)
 
 	_fade = ColorRect.new()
 	_fade.color = Color.BLACK
@@ -78,10 +89,34 @@ func _refresh_effects() -> void:
 func _on_warning(stat: StringName, level: int) -> void:
 	if Needs.sleeping or _busy or not is_visible_in_tree():
 		return
-	SliceUtil.toast(get_tree(), WARNINGS[stat][clampi(level - 1, 0, 1)])
+	show_warning(WARNINGS[stat][clampi(level - 1, 0, 1)], level >= 2)
 	if level >= 2:
 		Sfx.play_ui(self, Sfx.ERROR, -10.0)
 	bars.flash(stat)
+
+
+## Shows a line above the bars for a few seconds.
+## Recent warnings stack, up to three lines.
+func show_warning(text: String, urgent := false) -> void:
+	var lines: PackedStringArray = _warn.text.split("\n", false) if _warn.modulate.a > 0.3 else PackedStringArray()
+	if not text in lines:
+		lines.append(text)
+	_warn.text = "\n".join(lines.slice(maxi(lines.size() - 3, 0)))
+	_warn.add_theme_color_override("font_color", UiKit.BAD.lightened(0.2) if urgent else UiKit.TEXT)
+	_place_warning()
+	if _warn_tween:
+		_warn_tween.kill()
+	_warn.modulate.a = 1.0
+	_warn_tween = create_tween()
+	_warn_tween.tween_interval(6.0)
+	_warn_tween.tween_property(_warn, "modulate:a", 0.0, 0.6)
+
+
+func _place_warning() -> void:
+	_warn.size = Vector2(460, 0)
+	_warn.reset_size()
+	var h := _warn.get_combined_minimum_size().y
+	_warn.position = Vector2(bars.position.x + 2, bars.position.y - h - 8)
 
 
 # --- Sleeping and passing out ---

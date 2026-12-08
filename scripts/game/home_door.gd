@@ -97,7 +97,7 @@ func _build() -> void:
 	wood.albedo_color = Color(0.32, 0.17, 0.1)
 	wood.roughness = 0.7
 	var frame_mat := StandardMaterial3D.new()
-	frame_mat.albedo_color = Color(0.85, 0.83, 0.78)
+	frame_mat.albedo_color = Color(0.66, 0.64, 0.55)
 	var stone := StandardMaterial3D.new()
 	stone.albedo_color = Color(0.55, 0.53, 0.5)
 	stone.roughness = 0.95
