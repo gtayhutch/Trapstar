@@ -101,14 +101,106 @@ func _change(path: String, gameplay: bool) -> void:
 	if err != OK:
 		push_error("SceneRouter: can't open %s (%s)" % [path, error_string(err)])
 	await get_tree().scene_changed
-	GameClock.paused = not gameplay
 	if not gameplay:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	Settings.apply_to_scene()
+	if gameplay:
+		await _warm_up()
+	GameClock.paused = not gameplay
 	scene_changed.emit(path)
+	if gameplay and OS.is_debug_build() and not _headless():
+		StartupHitchLog.attach(get_tree())
 	await _fade_to(0.0)
 	_fade_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_busy = false
+
+
+## Warm-up behind the loading screen. The world is already rendering under the
+## black fade, so anything drawn now gets its shaders compiled now instead of in
+## the first seconds of play: the first facade fill, the crowd filling in, and a
+## look all the way round from the spawn point. Then it waits until the GPU
+## stops compiling new pipelines (or warmup_max_sec runs out) and SDFGI and eye
+## adaptation have had a moment to settle.
+## Longest the warm-up may hold the loading screen, in seconds.
+@export var warmup_max_sec := 12.0
+const WARMUP_HEADINGS := 8
+const WARMUP_FRAMES_PER_HEADING := 3
+## Frames in a row with no new pipeline before the warm-up counts as done.
+const WARMUP_QUIET_FRAMES := 30
+## Seconds the last warm-up took, plus the pipelines it compiled (for the hitch log and tests).
+var last_warmup := {"sec": 0.0, "pipelines": 0, "timed_out": false}
+
+
+func _warm_up() -> void:
+	var tree := get_tree()
+	var t0 := Time.get_ticks_msec()
+	var p0 := pipeline_compilations()
+	var player := tree.get_first_node_in_group("player")
+	var player_mode := Node.PROCESS_MODE_INHERIT
+	if player:
+		# No falling, walking or looking around while the screen is black.
+		player_mode = player.process_mode
+		player.process_mode = Node.PROCESS_MODE_DISABLED
+	# Facade streamer and crowd do their first fill on these frames.
+	for i in 3:
+		await _next_drawn_frame()
+	var cam := get_viewport().get_camera_3d()
+	if cam and not _headless():
+		var saved := cam.global_transform
+		for i in WARMUP_HEADINGS:
+			var yaw := saved.basis.get_euler().y + TAU * i / WARMUP_HEADINGS
+			cam.global_transform = Transform3D(Basis.from_euler(Vector3(-0.12, yaw, 0.0)), saved.origin)
+			for f in WARMUP_FRAMES_PER_HEADING:
+				await _next_drawn_frame()
+		cam.global_transform = saved
+	var quiet := 0
+	var last := pipeline_compilations()
+	var timed_out := false
+	while quiet < WARMUP_QUIET_FRAMES:
+		if Time.get_ticks_msec() - t0 > warmup_max_sec * 1000.0:
+			timed_out = true
+			break
+		await _next_drawn_frame()
+		var n := pipeline_compilations()
+		quiet = quiet + 1 if n == last and not _crowd_filling() else 0
+		last = n
+	if is_instance_valid(player):
+		player.process_mode = player_mode
+	last_warmup = {"sec": (Time.get_ticks_msec() - t0) / 1000.0,
+		"pipelines": pipeline_compilations() - p0, "timed_out": timed_out}
+	if OS.is_debug_build():
+		print("SceneRouter: warm-up %.1f s, %d pipelines compiled%s" % [last_warmup.sec,
+			last_warmup.pipelines, " (hit the time cap)" if timed_out else ""])
+
+
+## Every GPU pipeline compiled so far (all kinds). Goes up when something new is drawn.
+static func pipeline_compilations() -> int:
+	var total := 0
+	for info in [RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_CANVAS,
+			RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_MESH,
+			RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SURFACE,
+			RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW,
+			RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SPECIALIZATION]:
+		total += RenderingServer.get_rendering_info(info)
+	return total
+
+
+func _crowd_filling() -> bool:
+	var map := get_tree().get_first_node_in_group(&"map_builder")
+	if map == null or map.get("pedestrian_system") == null:
+		return false
+	return map.pedestrian_system.is_filling()
+
+
+func _next_drawn_frame() -> void:
+	if _headless():
+		await get_tree().process_frame
+	else:
+		await RenderingServer.frame_post_draw
+
+
+static func _headless() -> bool:
+	return DisplayServer.get_name() == "headless"
 
 
 func _fade_to(alpha: float) -> void:

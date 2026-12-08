@@ -204,6 +204,11 @@ func target_count() -> int:
 	return roundi(max_count * share)
 
 
+## True until the crowd has filled up for the first time after loading.
+func is_filling() -> bool:
+	return _first_fill
+
+
 func _process(delta: float) -> void:
 	if map == null:
 		return
