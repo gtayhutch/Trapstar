@@ -79,6 +79,9 @@ static func plant(parent: Node3D, trees: Array, collide: bool) -> int:
 		mmi.visibility_range_end = VISIBLE_RANGE
 		mmi.visibility_range_end_margin = 40.0
 		mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		# Layer 2 only: leafy crowns let rain and snow through, so they stay out of
+		# the weather cover map (WeatherFX skips layer 2).
+		mmi.layers = 2
 		parent.add_child(mmi)
 	return count
 
@@ -91,6 +94,7 @@ static func _material() -> ShaderMaterial:
 	if _mat == null:
 		var sh := Shader.new()
 		sh.code = """shader_type spatial;
+#include "res://assets/shaders/weather.gdshaderinc"
 varying vec3 tint;
 void vertex() {
 	tint = COLOR.a > 0.5 ? COLOR.rgb * (INSTANCE_CUSTOM.rgb / vec3(0.27, 0.35, 0.16)) : COLOR.rgb;
@@ -99,6 +103,7 @@ void fragment() {
 	ALBEDO = pow(tint, vec3(2.2));
 	ROUGHNESS = 0.9;
 	SPECULAR = 0.2;
+	WEATHER_FRAGMENT_NO_NORMAL(0.7, 0.0, 1.0)
 }
 """
 		_mat = ShaderMaterial.new()

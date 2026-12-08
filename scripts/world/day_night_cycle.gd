@@ -75,7 +75,9 @@ func _exit_tree() -> void:
 
 func _process(delta: float) -> void:
 	_anim_time += delta
-	_cloud_offset += config.cloud_speed * delta
+	var weather := get_node_or_null("/root/Weather")
+	var storm: float = weather.storm if weather else 0.0
+	_cloud_offset += config.cloud_speed * delta * (1.0 + 2.5 * storm)
 	_sky_timer -= delta
 	_refresh(_sky_timer <= 0.0)
 
@@ -138,14 +140,18 @@ func _refresh(full: bool) -> void:
 	var moon_lit := 0.5 * (1.0 - cos(phase * TAU))
 	sun_height = sun_dir.y
 	var t := clampf(inverse_lerp(SUN_T_MIN, SUN_T_MAX, sun_height), 0.0, 1.0)
+	# Weather (the Weather autoload): clouds dim the sun and moon and grey the sky.
+	var weather := get_node_or_null("/root/Weather")
+	var oc: float = weather.overcast if weather else 0.0
+	var falling: float = maxf(weather.rain, weather.snowfall) if weather else 0.0
 
-	var sun_e := config.sun_energy_max * smoothstep(-0.03, 0.22, sun_height)
+	var sun_e := config.sun_energy_max * smoothstep(-0.03, 0.22, sun_height) * (1.0 - 0.82 * oc)
 	if sun:
 		_aim(sun, sun_dir)
 		sun.light_color = _sample(config.sun_light, t, Color(1, 0.95, 0.88))
 		sun.light_energy = sun_e
 		sun.visible = sun_e > 0.001
-	var moon_e := config.moon_energy_max * moon_lit * smoothstep(-0.02, 0.2, moon_dir.y) * (1.0 - smoothstep(-0.1, 0.05, sun_height))
+	var moon_e := config.moon_energy_max * moon_lit * smoothstep(-0.02, 0.2, moon_dir.y) * (1.0 - smoothstep(-0.1, 0.05, sun_height)) * (1.0 - 0.9 * oc)
 	if moon:
 		_aim(moon, moon_dir)
 		moon.light_energy = moon_e
@@ -173,25 +179,35 @@ func _refresh(full: bool) -> void:
 	var env := world_environment.environment if world_environment else null
 	if env:
 		var amb_e := lerpf(config.ambient_energy_night, config.ambient_energy_day, t)
-		env.ambient_light_color = _sample(config.ambient, t, Color(0.6, 0.62, 0.66))
+		# Overcast daylight is flat and grey: a little more ambient makes up for the sun.
+		amb_e *= 1.0 + 0.35 * oc * t
+		var amb := _sample(config.ambient, t, Color(0.6, 0.62, 0.66))
+		env.ambient_light_color = amb.lerp(_grey(amb, 1.0), oc * 0.6)
 		env.ambient_light_energy = amb_e
-		env.fog_light_color = _sample(config.fog, t, Color(0.62, 0.64, 0.66))
-		env.fog_density = lerpf(config.fog_density_night, config.fog_density_day, t)
+		var fog := _sample(config.fog, t, Color(0.62, 0.64, 0.66))
+		env.fog_light_color = fog.lerp(_grey(fog, 0.9), oc * 0.7)
+		var snowing: float = weather.snowfall if weather else 0.0
+		env.fog_density = lerpf(config.fog_density_night, config.fog_density_day, t) \
+			+ oc * 0.0008 + falling * 0.0022 + snowing * 0.0035
 	if _sky_mat:
 		var top := _sample(config.sky_top, t, Color(0.37, 0.51, 0.71))
 		var horizon := _sample(config.sky_horizon, t, Color(0.7, 0.73, 0.75))
+		top = top.lerp(_grey(horizon, 0.78), oc * 0.85)
+		horizon = horizon.lerp(_grey(horizon, 0.92), oc * 0.75)
 		_sky_mat.set_shader_parameter("top_color", top)
 		_sky_mat.set_shader_parameter("horizon_color", horizon)
 		_sky_mat.set_shader_parameter("ground_color", horizon.darkened(0.75))
 		_sky_mat.set_shader_parameter("sun_dir", sun_dir)
 		_sky_mat.set_shader_parameter("sun_color", _sample(config.sun_light, t, Color.WHITE))
 		_sky_mat.set_shader_parameter("moon_dir", moon_dir)
-		_sky_mat.set_shader_parameter("moon_visibility", lerpf(0.35, 1.0, 1.0 - smoothstep(0.0, 0.3, sun_height)))
-		_sky_mat.set_shader_parameter("star_intensity", config.star_intensity_max * (1.0 - smoothstep(-0.2, -0.02, sun_height)))
+		_sky_mat.set_shader_parameter("moon_visibility", lerpf(0.35, 1.0, 1.0 - smoothstep(0.0, 0.3, sun_height)) * (1.0 - oc))
+		_sky_mat.set_shader_parameter("star_intensity", config.star_intensity_max * (1.0 - smoothstep(-0.2, -0.02, sun_height)) * (1.0 - oc))
 		_sky_mat.set_shader_parameter("star_rotation", hour / 24.0 * TAU)
-		_sky_mat.set_shader_parameter("cloud_lit_color", _sample(config.cloud_lit, t, Color.WHITE))
-		_sky_mat.set_shader_parameter("cloud_shade_color", _sample(config.cloud_shade, t, Color.GRAY))
-		_sky_mat.set_shader_parameter("cloud_coverage", config.cloud_coverage)
+		var cloud_lit := _sample(config.cloud_lit, t, Color.WHITE)
+		var cloud_shade := _sample(config.cloud_shade, t, Color.GRAY)
+		_sky_mat.set_shader_parameter("cloud_lit_color", cloud_lit.lerp(_grey(cloud_lit, 0.72), oc * 0.8))
+		_sky_mat.set_shader_parameter("cloud_shade_color", cloud_shade.lerp(_grey(cloud_shade, 0.62), oc * 0.8))
+		_sky_mat.set_shader_parameter("cloud_coverage", lerpf(config.cloud_coverage, 0.98, oc))
 		_sky_mat.set_shader_parameter("cloud_offset", _cloud_offset)
 		_sky_mat.set_shader_parameter("anim_time", _anim_time)
 
@@ -277,6 +293,12 @@ static func _aim(light: DirectionalLight3D, toward: Vector3) -> void:
 	var fwd := -toward
 	var up := Vector3.UP if absf(fwd.y) < 0.99 else Vector3.FORWARD
 	light.global_basis = Basis.looking_at(fwd, up)
+
+
+## The colour's brightness as a neutral, slightly cool grey, scaled by `k`.
+static func _grey(c: Color, k: float) -> Color:
+	var l := c.get_luminance() * k
+	return Color(l * 0.97, l * 0.99, l * 1.03, c.a)
 
 
 static func _sample(g: Gradient, t: float, fallback: Color) -> Color:

@@ -28,6 +28,7 @@ GameClock="*res://systems/game_clock.gd"
 Economy="*res://systems/economy.gd"
 Inventory="*res://systems/inventory.gd"
 Needs="*res://systems/needs.gd"
+Weather="*res://systems/weather.gd"
 PlayerProfile="*res://systems/player_profile.gd"
 SceneRouter="*res://systems/scene_router.gd"
 Phone="*res://systems/phone.gd"
@@ -122,3 +123,42 @@ map={
 renderer/rendering_method="forward_plus"
 textures/canvas_textures/default_texture_filter=0
 textures/default_filters/anisotropic_filtering_level=4
+
+[shader_globals]
+
+weather_wet={
+"type": "float",
+"value": 0.0
+}
+weather_puddles={
+"type": "float",
+"value": 0.0
+}
+weather_snow={
+"type": "float",
+"value": 0.0
+}
+weather_rain={
+"type": "float",
+"value": 0.0
+}
+weather_detail={
+"type": "float",
+"value": 1.0
+}
+weather_cover_map={
+"type": "sampler2D",
+"value": ""
+}
+weather_cover_rect={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+weather_cover_range={
+"type": "vec4",
+"value": Vector4(-20, 120, 0, 0)
+}
+weather_light={
+"type": "color",
+"value": Color(0.7, 0.72, 0.75, 1)
+}

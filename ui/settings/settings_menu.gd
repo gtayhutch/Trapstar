@@ -222,6 +222,8 @@ func _build_graphics_rows() -> void:
 		Callable(), "How far the world is drawn and how far out buildings get full detail. A big cost at street level.")
 	_add_option(g, "Level of detail", ["Low", "Medium", "High", "Ultra"], [0, 1, 2, 3], "graphics", "detail",
 		Callable(), "How soon distant models switch to simpler versions.")
+	_add_option(g, "Weather effects", ["Low", "Medium", "High", "Ultra"], [0, 1, 2, 3], "graphics", "weather",
+		Callable(), "How much rain and snow falls on screen, rain splashes and puddle ripples, and how sharp the dry patches under roofs and awnings are.")
 
 
 func _add_header(parent: Control, text: String) -> void:

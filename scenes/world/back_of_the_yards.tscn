@@ -1,5 +1,6 @@
 [gd_scene format=3]
 
+[ext_resource type="Script" path="res://scripts/world/weather_fx.gd" id="5_weather"]
 [ext_resource type="Script" path="res://scripts/world/map_builder.gd" id="1_map"]
 [ext_resource type="PackedScene" path="res://scenes/slice/player.tscn" id="2_player"]
 [ext_resource type="Script" path="res://scripts/world/day_night_cycle.gd" id="3_daynight"]
@@ -42,6 +43,9 @@ directional_shadow_max_distance = 250.0
 script = ExtResource("3_daynight")
 world_environment = NodePath("../WorldEnvironment")
 sun = NodePath("../Sun")
+
+[node name="WeatherFX" type="Node3D" parent="."]
+script = ExtResource("5_weather")
 
 [node name="Map" type="Node3D" parent="."]
 script = ExtResource("1_map")

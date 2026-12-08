@@ -118,6 +118,8 @@ func _load(file: String, recolor: bool) -> void:
 	_mesh.mesh = _merged(file, _mesh.mesh)
 	_mesh.material_override = null
 	_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	# Layer 2 only: people don't count as cover in the weather cover map (WeatherFX).
+	_mesh.layers = 2
 	_player = _model.find_child("AnimationPlayer", true, false)
 	for clip: StringName in ANIMS.values():
 		if _player.has_animation(clip):

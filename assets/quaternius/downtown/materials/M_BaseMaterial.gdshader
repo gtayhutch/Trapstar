@@ -10,6 +10,11 @@ uniform bool use_wear_color = true;
 uniform bool use_detail_normal = true;
 uniform vec2 uv_scale = vec2(1.0, 1.0);
 uniform float detail_normal_intensity : hint_range(0.0, 1.0) = 1.0;
+// Weather layer (assets/shaders/weather.gdshaderinc).
+uniform float weather_porous : hint_range(0.0, 1.0) = 1.0;
+uniform float weather_puddles_ok : hint_range(0.0, 1.0) = 0.0;
+uniform float weather_snow_ok : hint_range(0.0, 1.0) = 1.0;
+#include "res://assets/shaders/weather.gdshaderinc"
 // Normal maps are imported as two-channel RGTC, so blue is rebuilt from red/green.
 vec3 unpack_normal(vec4 c) {
     vec2 xy = c.rg * 2.0 - 1.0;
@@ -39,4 +44,5 @@ void fragment() {
     } else {
         NORMAL_MAP = texture(base_normal, uv).rgb;  // the renderer rebuilds z itself
     }
+    WEATHER_FRAGMENT(weather_porous, weather_puddles_ok, weather_snow_ok)
 }

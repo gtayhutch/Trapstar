@@ -10,6 +10,10 @@ var _failures := 0
 func _initialize() -> void:
 	await process_frame
 	var clock = root.get_node("GameClock")
+	# Clear skies: overcast weather dims the sun (checked further down).
+	var weather = root.get_node("Weather")
+	weather.set_forced(0)
+	weather.settle()
 	var level: Node = load("res://scenes/world/back_of_the_yards.tscn").instantiate()
 	root.add_child(level)
 	current_scene = level
@@ -33,6 +37,15 @@ func _initialize() -> void:
 	await _frames(3)
 	check(sun.visible and sun.light_energy > 0.8, "sun lit at 1 PM")
 	check(dn.night_amount < 0.01, "no night at 1 PM")
+	weather.set_forced(3)
+	weather.settle()
+	await _frames(3)
+	dn._refresh(true)
+	check(sun.light_energy < 0.4, "storm clouds dim the sun (%.2f)" % sun.light_energy)
+	weather.set_forced(0)
+	weather.settle()
+	dn._refresh(true)
+	await _frames(3)
 	check(sun.shadow_enabled and not dn.moon.shadow_enabled, "sun casts the shadows by day")
 	var pool = level.get_node("Map/StreetLights")
 	check(pool.heads.size() > 300, "street lamps placed along the map (%d)" % pool.heads.size())
