@@ -18,6 +18,8 @@ uniform float percentage_variations : hint_range(0.0, 1.0) = 0.5;
 uniform float light_intensity : hint_range(0.0, 3.0) = 1.0;
 uniform float manual_curtain_type : hint_range(0.0, 3.0) = 0.0;
 uniform sampler2D curtain_texture : source_color, hint_default_black;
+// Trapstar: glow of lit windows at night, set by DayNightCycle. 0 in daylight.
+uniform float night_glow : hint_range(0.0, 4.0) = 0.0;
 
 
 
@@ -258,6 +260,8 @@ void fragment() {
 
 // Output:0
 	ALBEDO = n_out19p0;
+	// Trapstar: lit rooms glow at night; curtains let some of it through.
+	EMISSION = n_out34p0 * n_out29p0 * night_glow * (1.0 - n_out20p3 * 0.5);
 
 
 }

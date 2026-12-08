@@ -1,5 +1,7 @@
 [gd_scene format=3]
 
+[ext_resource type="Script" path="res://scripts/world/day_night_cycle.gd" id="90_daynight"]
+[ext_resource type="Script" path="res://scripts/world/street_lamp_light.gd" id="91_lamplight"]
 [ext_resource type="Script" path="res://scripts/slice/slice_level.gd" id="1_ribb7"]
 [ext_resource type="Material" path="res://assets/materials/ground_dirt.tres" id="2_1n8mk"]
 [ext_resource type="Script" path="res://scripts/slice/shop.gd" id="2_3c6on"]
@@ -333,6 +335,11 @@ environment = SubResource("Environment_xflto")
 [node name="Sun" type="DirectionalLight3D" parent="." unique_id=265354976]
 transform = Transform3D(0.81915206, 0.43938506, -0.36868784, 0, 0.64278764, 0.76604444, 0.57357645, -0.62750685, 0.5265408, 0, 0, 0)
 shadow_enabled = true
+
+[node name="DayNight" type="Node" parent="." node_paths=PackedStringArray("world_environment", "sun")]
+script = ExtResource("90_daynight")
+world_environment = NodePath("../WorldEnvironment")
+sun = NodePath("../Sun")
 
 [node name="World" type="Node3D" parent="." unique_id=548240941]
 
@@ -1061,6 +1068,11 @@ transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 0, -
 [node name="Model" parent="LampPost/LightSquare" unique_id=286083449 instance=ExtResource("38_gg8hd")]
 transform = Transform3D(8, 0, 0, 0, 8, 0, 0, 0, 8, 0, 0, 0)
 
+[node name="Light" type="SpotLight3D" parent="LampPost"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.7, 1.5)
+script = ExtResource("91_lamplight")
+switch_offset = 0.0
+
 [node name="CornerSign" type="Label3D" parent="." unique_id=309924578]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 4.4, 8)
 pixel_size = 0.006
@@ -1086,6 +1098,11 @@ transform = Transform3D(8, 0, 0, 0, 8, 0, 0, 0, 8, 0, 0, 0)
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.4, -0.75000006)
 shape = SubResource("BoxShape3D_bngac")
 
+[node name="Light" type="SpotLight3D" parent="StreetProps/LampWest"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4.8, -1.5)
+script = ExtResource("91_lamplight")
+switch_offset = 0.08
+
 [node name="LampEast" type="StaticBody3D" parent="StreetProps" unique_id=741830567]
 transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 18, 0.1, 8.6)
 
@@ -1095,6 +1112,11 @@ transform = Transform3D(8, 0, 0, 0, 8, 0, 0, 0, 8, 0, 0, 0)
 [node name="Collision" type="CollisionShape3D" parent="StreetProps/LampEast" unique_id=524709605]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.4, -0.75000006)
 shape = SubResource("BoxShape3D_blem7")
+
+[node name="Light" type="SpotLight3D" parent="StreetProps/LampEast"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4.8, -1.5)
+script = ExtResource("91_lamplight")
+switch_offset = 0.15
 
 [node name="StreetSign" type="Node3D" parent="StreetProps" unique_id=277843620]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4, 0.1, 8.7)
