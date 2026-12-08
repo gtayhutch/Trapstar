@@ -16,6 +16,7 @@ const APPS := [
 	["deals", "Deals", Color(0.9, 0.58, 0.18), preload("res://ui/phone/apps/deals_app.gd")],
 	["bank", "Bank", Color(0.16, 0.5, 0.36), preload("res://ui/phone/apps/bank_app.gd")],
 	["map", "Map", Color(0.25, 0.5, 0.85), preload("res://ui/phone/apps/map_app.gd")],
+	["transit", "Transit", Color(0.71, 0.33, 0.16), preload("res://ui/phone/apps/transit_app.gd")],
 	["settings", "Settings", Color(0.36, 0.36, 0.4), preload("res://ui/phone/apps/settings_app.gd")],
 ]
 

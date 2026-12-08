@@ -1,0 +1,566 @@
+class_name MetroLine
+extends Node3D
+## The elevated metro: steel structure over the 49th St freight corridor and up
+## Rosine, stations with a ramp and fare gate at street level, and trains that run
+## on a fixed timetable (MetroTimetable). Built from data/metro/metro.json after
+## the MapBuilder sibling, so columns stand on the ground and skip the streets.
+##
+## Riding: the cars are StaticBody3D moved every physics step, before the player
+## moves, and anyone standing inside a car is moved along with it.
+
+const FARE := 2
+## Seconds a paid fare keeps opening gates (free transfers).
+const TRANSFER_WINDOW := 240.0
+const COLUMN_STEP := 15.0
+const CHUNK := 150.0
+const RAMP_WIDTH := 2.6
+
+const RUST := Color(0.4, 0.2, 0.13)
+const RUST_DARK := Color(0.28, 0.15, 0.11)
+const STEEL_DARK := Color(0.2, 0.2, 0.21)
+const RAIL := Color(0.42, 0.4, 0.38)
+const TIE := Color(0.22, 0.18, 0.15)
+const CONCRETE := Color(0.56, 0.55, 0.52)
+const EDGE := Color(0.86, 0.72, 0.2)
+const CANOPY := Color(0.27, 0.28, 0.3)
+const BRICK := Color(0.45, 0.23, 0.16)
+
+signal fare_paid
+
+@export var build_trains := true
+@export var build_collision := true
+
+var data: MetroData
+## Real seconds the line has been running; drives every train.
+var service_time := 0.0
+## line id -> MetroTimetable
+var timetables := {}
+## [{line, track, offset, cars: Array[MetroCar], last_stop}]
+var trains: Array[Dictionary] = []
+var gates: Array[Dictionary] = []
+var _fare_until := -1.0
+var _map: MapBuilder
+var _mat: StandardMaterial3D
+var _glow: StandardMaterial3D
+var _lights: Array[OmniLight3D] = []
+var _crossings := {}
+var _rider_car: MetroCar
+
+
+func _ready() -> void:
+	add_to_group(&"metro_line")
+	add_to_group(&"night_lights")
+	process_physics_priority = -20
+	data = MetroData.shared()
+	_map = MapSite.find_map(get_tree()) if is_inside_tree() else null
+	_mat = MetroMesh.vertex_material(0.85, 0.15)
+	_glow = MetroMesh.glow_material(Color(1.0, 0.92, 0.75), 0.0)
+	for l in data.lines.values():
+		timetables[l.id] = MetroTimetable.new(l, data)
+		_find_crossings(l)
+		_build_structure(l)
+	for st in data.stations:
+		_build_station(st)
+	if build_trains:
+		for l in data.lines.values():
+			_build_trains(l)
+	_update_trains(0.0)
+
+
+func ground(x: float, z: float) -> float:
+	return _map.ground_height(x, z) if _map else 0.0
+
+
+static func find(tree: SceneTree) -> MetroLine:
+	return tree.get_first_node_in_group(&"metro_line") as MetroLine if tree else null
+
+
+# ---------------------------------------------------------------- fares
+
+func fare_valid() -> bool:
+	return service_time < _fare_until
+
+
+func fare_seconds_left() -> float:
+	return maxf(0.0, _fare_until - service_time)
+
+
+func pay_fare() -> bool:
+	if fare_valid():
+		return true
+	if not Economy.spend_cash(FARE, "fare"):
+		return false
+	_fare_until = service_time + TRANSFER_WINDOW
+	fare_paid.emit()
+	return true
+
+
+# ---------------------------------------------------------------- per frame
+
+func _physics_process(delta: float) -> void:
+	service_time += delta
+	_update_trains(delta)
+	_update_gates()
+
+
+func _update_trains(_delta: float) -> void:
+	var player := get_tree().get_first_node_in_group("player") as Node3D if is_inside_tree() else null
+	var rider: MetroCar = null
+	for tr in trains:
+		var l: MetroData.Line = data.line(tr.line)
+		var tt: MetroTimetable = timetables[tr.line]
+		var state := tt.state_at(service_time + float(tr.offset))
+		var cars: Array = tr.cars
+		var n := cars.size()
+		var track: float = l.tracks[tr.track]
+		var dest := data.station(String(state.toward)).name.to_upper()
+		for k in n:
+			var car: MetroCar = cars[k]
+			var s: float = float(state.s) + (k - (n - 1) * 0.5) * (data.car_length + data.car_gap)
+			var p := l.offset_point(s, track)
+			var xf := MetroMesh.frame(Vector3(p.x, data.platform_y(), p.y), l.tangent_at(s))
+			if player and car.has_meta("placed") and car.contains(player.global_position):
+				rider = car
+				var local := car.global_transform.affine_inverse() * player.global_position
+				player.global_position = xf * local
+				var turn := xf.basis.get_euler().y - car.global_basis.get_euler().y
+				if absf(turn) < 0.5:
+					player.rotate_y(turn)
+			car.global_transform = xf
+			car.set_meta("placed", true)
+			car.doors = float(state.doors)
+			car.set_destination("%s  %s" % [l.name.to_upper(), dest])
+		var stop := String(state.stop) if not state.moving and float(state.doors) > 0.0 else ""
+		if stop != tr.last_stop:
+			tr.last_stop = stop
+			if stop != "" and rider and rider in cars:
+				_announce(l, stop, String(state.toward))
+	_rider_car = rider
+
+
+func _announce(l: MetroData.Line, stop: String, toward: String) -> void:
+	var st := data.station(stop)
+	var text := "%s." % st.name
+	if stop == toward:
+		text += " End of the line."
+	if stop == "rosine":
+		text += " Transfer here for the Packers Shuttle."
+	elif stop == "rosine_spur":
+		text += " Transfer here for the %s." % data.line("rust").name
+	SliceUtil.toast(get_tree(), text)
+
+
+## True while the player is riding a car.
+func player_riding() -> bool:
+	return _rider_car != null
+
+
+func _update_gates() -> void:
+	var player := get_tree().get_first_node_in_group("player") as Node3D
+	if player == null:
+		return
+	var p := player.global_position
+	var paid := fare_valid()
+	for g in gates:
+		var gate: FareGate = g.gate
+		var local: Vector3 = gate.global_transform.affine_inverse() * p
+		var near := absf(local.x) < 4.0 and absf(local.z) < 2.6 and local.y > -1.5 and local.y < 3.5
+		gate.open = near and (paid or local.x > 0.15)
+
+
+# ---------------------------------------------------------------- trains
+
+func _build_trains(l: MetroData.Line) -> void:
+	var tt: MetroTimetable = timetables[l.id]
+	var count := l.tracks.size()
+	for ti in count:
+		var holder := Node3D.new()
+		holder.name = "Train_%s_%d" % [l.id, ti]
+		add_child(holder)
+		var cars: Array[MetroCar] = []
+		for k in l.cars:
+			var car := MetroCar.new()
+			car.name = "Car%d" % k
+			holder.add_child(car)
+			car.setup(data.car_length, data.car_width, l.door_side[ti], l.color, k == l.cars - 1, k == 0)
+			cars.append(car)
+		trains.append({"line": l.id, "track": ti, "offset": tt.offset_for(ti, count), "cars": cars, "last_stop": ""})
+
+
+## Next departures from a station: [{in, leaves, toward (station name), line (name)}], soonest first.
+func departures(station_id: String, horizon := 900.0) -> Array[Dictionary]:
+	var st := data.station(station_id)
+	var out: Array[Dictionary] = []
+	if st == null:
+		return out
+	var l := data.line(st.line_id)
+	var tt: MetroTimetable = timetables[st.line_id]
+	for tr in trains:
+		if tr.line != st.line_id:
+			continue
+		for d in tt.departures(station_id, service_time, float(tr.offset) * -1.0, horizon):
+			if String(d.toward) == station_id:
+				continue
+			d.toward = data.station(String(d.toward)).name
+			d.line = l.name
+			out.append(d)
+	if trains.is_empty():
+		# No trains built (editor, tests): read the timetable for the usual offsets.
+		for ti in l.tracks.size():
+			for d in tt.departures(station_id, service_time, -tt.offset_for(ti, l.tracks.size()), horizon):
+				if String(d.toward) == station_id:
+					continue
+				d.toward = data.station(String(d.toward)).name
+				d.line = l.name
+				out.append(d)
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a.in) < float(b.in))
+	return out
+
+
+# ---------------------------------------------------------------- structure
+
+## Where streets and alleys cross a line: [[s, half_width], ...], to keep columns off them.
+func _find_crossings(l: MetroData.Line) -> void:
+	var out: Array = []
+	if _map and not _map.data.is_empty():
+		for r in _map.data.roads:
+			var pts: PackedVector2Array = MapBuilder._pts(r.pts)
+			for i in pts.size() - 1:
+				var a := pts[i]
+				var b := pts[i + 1]
+				if a.distance_to(b) < 0.5:
+					continue
+				for j in l.path.size() - 1:
+					var hit: Variant = Geometry2D.segment_intersects_segment(a, b, l.path[j], l.path[j + 1])
+					if hit == null:
+						continue
+					var along := (l.path[j + 1] - l.path[j]).normalized()
+					var cross_angle := absf(along.dot((b - a).normalized()))
+					if cross_angle > 0.8:
+						continue  # running alongside, not across
+					var half := float(r.w) * 0.5 + (1.0 if r.c == "alley" else MapBuilder.SIDEWALK + 1.0)
+					out.append([l.project(hit), half / maxf(0.3, sqrt(1.0 - cross_angle * cross_angle))])
+	_crossings[l.id] = out
+
+
+func _on_street(l: MetroData.Line, s: float, margin := 0.0) -> bool:
+	for c in _crossings.get(l.id, []):
+		if absf(s - float(c[0])) < float(c[1]) + margin:
+			return true
+	return false
+
+
+## Stations on this line whose ramp passes through the deck at s.
+func _ramp_hole(l: MetroData.Line, s: float) -> MetroData.Station:
+	for st in data.stations_on(l.id):
+		if st.kind != "island":
+			continue
+		var a := minf(st.s_entrance, st.s_platform_start) - 1.0
+		var b := maxf(st.s_entrance, st.s_platform_start) + 0.5
+		if s > a and s < b:
+			return st
+	return null
+
+
+func _platform_at(l: MetroData.Line, s: float) -> MetroData.Station:
+	for st in data.stations_on(l.id):
+		var a := minf(st.s_platform_start, st.s_platform_start + st.platform_len * st.dir)
+		var b := maxf(st.s_platform_start, st.s_platform_start + st.platform_len * st.dir)
+		if s >= a and s <= b:
+			return st
+	return null
+
+
+class Chunk:
+	var vis := SurfaceTool.new()
+	var col := SurfaceTool.new()
+	var has_col := false
+
+	func _init() -> void:
+		vis.begin(Mesh.PRIMITIVE_TRIANGLES)
+		col.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+	func add(xf: Transform3D, size: Vector3, c: Color, solid := false) -> void:
+		MetroMesh.box(vis, xf, size, c)
+		if solid:
+			MetroMesh.box(col, xf, size, c)
+			has_col = true
+
+	func solid_only(xf: Transform3D, size: Vector3) -> void:
+		MetroMesh.box(col, xf, size, Color.WHITE)
+		has_col = true
+
+
+func _commit(name_: String, ch: Chunk) -> void:
+	var mesh := ch.vis.commit()
+	if mesh.get_surface_count() == 0:
+		return
+	mesh.surface_set_material(0, _mat)
+	var mi := MeshInstance3D.new()
+	mi.name = name_
+	mi.mesh = mesh
+	add_child(mi)
+	if ch.has_col and build_collision:
+		var body := StaticBody3D.new()
+		body.name = "Body"
+		var cs := CollisionShape3D.new()
+		var shape := ConcavePolygonShape3D.new()
+		shape.set_faces(ch.col.commit().get_faces())
+		cs.shape = shape
+		body.add_child(cs)
+		mi.add_child(body)
+
+
+func _frame(l: MetroData.Line, s: float, lateral: float, y: float) -> Transform3D:
+	var p := l.offset_point(s, lateral)
+	return MetroMesh.frame(Vector3(p.x, y, p.y), l.tangent_at(s))
+
+
+func _build_structure(l: MetroData.Line) -> void:
+	var ry := data.rail_y
+	var deck_top := ry - 0.25
+	var deck_w := l.deck.y - l.deck.x
+	var deck_mid := (l.deck.x + l.deck.y) * 0.5
+	var chunks := {}
+	var step := 6.0
+	var s := 0.0
+	while s < l.length - 0.01:
+		var seg := minf(step, l.length - s)
+		var sm := s + seg * 0.5
+		var key := int(sm / CHUNK)
+		if not chunks.has(key):
+			chunks[key] = Chunk.new()
+		var ch: Chunk = chunks[key]
+		var hole := _ramp_hole(l, sm)
+		# Deck slab (split around a station's ramp opening) and its edge girders.
+		if hole:
+			var hw := RAMP_WIDTH * 0.5 + 0.1
+			var left := (l.deck.x + -hw) * 0.5
+			var right := (hw + l.deck.y) * 0.5
+			ch.add(_frame(l, sm, left, deck_top - 0.15), Vector3(seg + 0.02, 0.3, -hw - l.deck.x), CONCRETE.darkened(0.25), true)
+			ch.add(_frame(l, sm, right, deck_top - 0.15), Vector3(seg + 0.02, 0.3, l.deck.y - hw), CONCRETE.darkened(0.25), true)
+		else:
+			ch.add(_frame(l, sm, deck_mid, deck_top - 0.15), Vector3(seg + 0.02, 0.3, deck_w), CONCRETE.darkened(0.25), true)
+		for e in [l.deck.x, l.deck.y]:
+			ch.add(_frame(l, sm, e, deck_top - 0.6), Vector3(seg + 0.02, 1.2, 0.25), RUST)
+		for t in l.tracks:
+			for g in [-1.0, 1.0]:
+				ch.add(_frame(l, sm, t + g * 0.9, deck_top - 0.85), Vector3(seg + 0.02, 0.9, 0.2), RUST_DARK)
+			for r in [-0.72, 0.72]:
+				ch.add(_frame(l, sm, t + r, ry - 0.08), Vector3(seg + 0.02, 0.14, 0.09), RAIL)
+			var k := 0.0
+			while k < seg:
+				ch.add(_frame(l, s + k + 0.3, t, deck_top + 0.06), Vector3(0.28, 0.12, 2.5), TIE)
+				k += 1.2
+		# Edge railings (open along a side platform).
+		var plat := _platform_at(l, sm)
+		for e in [l.deck.x, l.deck.y]:
+			var side_open := plat != null and plat.kind == "side" and signf(e - (l.tracks[0])) == signf(plat.lateral.x - l.tracks[0])
+			if side_open and absf(e - l.tracks[0]) < 2.0:
+				continue
+			var inward := 0.15 if e < deck_mid else -0.15
+			ch.add(_frame(l, sm, e + inward, deck_top + 1.05), Vector3(seg + 0.02, 0.07, 0.07), STEEL_DARK)
+			ch.add(_frame(l, sm, e + inward, deck_top + 0.45), Vector3(seg + 0.02, 0.05, 0.05), STEEL_DARK)
+			ch.solid_only(_frame(l, sm, e + inward, deck_top + 0.6), Vector3(seg + 0.02, 1.2, 0.1))
+			ch.add(_frame(l, s, e + inward, deck_top + 0.55), Vector3(0.07, 1.1, 0.07), STEEL_DARK)
+		s += seg
+	# End barriers where the structure runs off the map.
+	for se in [0.5, l.length - 0.5]:
+		var ch: Chunk = chunks.get(int(se / CHUNK), chunks.values()[0])
+		ch.add(_frame(l, se, deck_mid, deck_top + 0.75), Vector3(0.4, 1.5, deck_w), Color(0.75, 0.6, 0.2), true)
+	# Columns and cross beams.
+	var cs := COLUMN_STEP * 0.5
+	while cs < l.length:
+		if not _on_street(l, cs, 0.8):
+			var key := int(cs / CHUNK)
+			var ch: Chunk = chunks.get(key, chunks.values()[0])
+			var in_hole := _ramp_hole(l, cs) != null
+			for e in [l.deck.x + 0.35, l.deck.y - 0.35]:
+				var p := l.offset_point(cs, e)
+				var gy := ground(p.x, p.y) - 0.3
+				var top := deck_top - 1.2
+				var h := maxf(0.5, top - gy)
+				ch.add(_frame(l, cs, e, gy + h * 0.5), Vector3(0.55, h, 0.55), RUST, true)
+				ch.add(_frame(l, cs, e, gy + 0.25), Vector3(0.9, 0.5, 0.9), CONCRETE.darkened(0.1), true)
+			if not in_hole:
+				ch.add(_frame(l, cs, deck_mid, deck_top - 1.5), Vector3(0.5, 0.6, deck_w + 0.5), RUST)
+				# X bracing between the pair
+				var bh := deck_top - 1.8 - ground(l.offset_point(cs, deck_mid).x, l.offset_point(cs, deck_mid).y)
+				if bh > 3.0 and deck_w > 5.0:
+					var ang := atan2(bh - 1.0, deck_w - 0.7)
+					for sgn in [-1.0, 1.0]:
+						var xf := _frame(l, cs, deck_mid, deck_top - 1.8 - bh * 0.5 + 0.5)
+						xf.basis = xf.basis * Basis(Vector3.RIGHT, sgn * ang)
+						ch.add(xf, Vector3(0.12, 0.12, sqrt(pow(deck_w - 0.7, 2) + pow(bh - 1.0, 2))), RUST_DARK)
+		cs += COLUMN_STEP
+	for key in chunks:
+		_commit("Structure_%s_%d" % [l.id, key], chunks[key])
+
+
+# ---------------------------------------------------------------- stations
+
+func _build_station(st: MetroData.Station) -> void:
+	var l := data.line(st.line_id)
+	var ch := Chunk.new()
+	var py := data.platform_y()
+	var deck_top := data.rail_y - 0.25
+	var s0 := minf(st.s_platform_start, st.s_platform_start + st.platform_len * st.dir)
+	var s1 := maxf(st.s_platform_start, st.s_platform_start + st.platform_len * st.dir)
+	var smid := (s0 + s1) * 0.5
+	var lat_mid := (st.lateral.x + st.lateral.y) * 0.5
+	var lat_w := st.lateral.y - st.lateral.x
+	var plen := s1 - s0
+	# Platform slab, edge strips, far-end railing.
+	var base := deck_top - 0.3 if st.kind == "island" else py - 0.5
+	ch.add(_frame(l, smid, lat_mid, (base + py) * 0.5), Vector3(plen, py - base, lat_w), CONCRETE, true)
+	var track_edges: Array[float] = []
+	if st.kind == "island":
+		track_edges = [st.lateral.x + 0.25, st.lateral.y - 0.25]
+	else:
+		track_edges = [st.lateral.y - 0.25 if l.door_side[0] < 0 else st.lateral.x + 0.25]
+	for e in track_edges:
+		ch.add(_frame(l, smid, e, py + 0.005), Vector3(plen, 0.012, 0.5), EDGE)
+	var far := st.s_platform_start + st.platform_len * st.dir
+	ch.add(_frame(l, far - st.dir * 0.1, lat_mid, py + 0.55), Vector3(0.1, 1.1, lat_w), STEEL_DARK, true)
+	if st.kind == "side":
+		var outer := st.lateral.x if l.door_side[0] < 0 else st.lateral.y
+		var inward := 0.08 if outer < lat_mid else -0.08
+		ch.add(_frame(l, smid, outer + inward, py + 1.05), Vector3(plen, 0.07, 0.07), STEEL_DARK)
+		ch.solid_only(_frame(l, smid, outer + inward, py + 0.6), Vector3(plen, 1.2, 0.1))
+		var k := s0
+		while k <= s1:
+			ch.add(_frame(l, k, outer + inward, py + 0.55), Vector3(0.07, 1.1, 0.07), STEEL_DARK)
+			k += 3.0
+		# supports under a side platform
+		k = s0 + 3.0
+		while k < s1:
+			var p := l.offset_point(k, lat_mid)
+			var gy := ground(p.x, p.y)
+			ch.add(_frame(l, k, lat_mid, (gy + py - 0.5) * 0.5), Vector3(0.4, py - 0.5 - gy, 0.4), RUST, true)
+			k += 12.0
+	# Canopy over the middle of the platform.
+	var can_len := minf(plen - 8.0, 40.0)
+	var can_y := py + 3.1
+	ch.add(_frame(l, smid, lat_mid, can_y), Vector3(can_len, 0.18, lat_w + 0.6), CANOPY)
+	ch.add(_frame(l, smid, lat_mid, can_y + 0.2), Vector3(can_len - 0.4, 0.2, lat_w - 0.2), CANOPY.darkened(0.2))
+	for side in [-1.0, 1.0]:
+		ch.add(_frame(l, smid, lat_mid + side * (lat_w * 0.5 + 0.3), can_y - 0.25), Vector3(can_len, 0.45, 0.06), l.color)
+	var post := smid - can_len * 0.5 + 2.0
+	while post <= smid + can_len * 0.5 - 1.9:
+		ch.add(_frame(l, post, lat_mid, py + 1.55), Vector3(0.22, 3.1, 0.22), STEEL_DARK, true)
+		# bench between posts
+		post += 8.0
+	ch.add(_frame(l, smid + 4.0, lat_mid, py + 0.25), Vector3(2.4, 0.5, 0.6), Color(0.35, 0.22, 0.15), true)
+	ch.add(_frame(l, smid - 12.0, lat_mid, py + 0.25), Vector3(2.4, 0.5, 0.6), Color(0.35, 0.22, 0.15), true)
+	# Glowing strips under the canopy.
+	var glow := SurfaceTool.new()
+	glow.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for side in [-0.3, 0.3]:
+		MetroMesh.box(glow, _frame(l, smid, lat_mid + side * lat_w, can_y - 0.12), Vector3(can_len - 2.0, 0.05, 0.2), Color.WHITE)
+	# Ramp from the street up to the platform's near end.
+	var lat_r := 0.0 if st.kind == "island" else lat_mid
+	var e2 := l.offset_point(st.s_entrance, lat_r)
+	var gy := ground(e2.x, e2.y)
+	var a := Vector3(e2.x, gy, e2.y)
+	var t2 := l.offset_point(st.s_platform_start, lat_r)
+	var b := Vector3(t2.x, py, t2.y)
+	var run := a.distance_to(b)
+	var along := (b - a).normalized()
+	var flat := Vector3(along.x, 0, along.z).normalized()
+	var lat_v := flat.cross(Vector3.UP).normalized()
+	var ramp_basis := Basis(along, lat_v.cross(along).normalized(), lat_v)
+	var mid := (a + b) * 0.5 - ramp_basis.y * 0.15
+	ch.add(Transform3D(ramp_basis, mid), Vector3(run + 0.6, 0.3, RAMP_WIDTH), CONCRETE.darkened(0.1), true)
+	var steps := int(ceilf((py - gy) / 0.19))
+	var flat_run := Vector2(b.x - a.x, b.z - a.z).length()
+	for k in steps:
+		var f := (k + 0.5) / float(steps)
+		var y := gy + (py - gy) * (k + 1) / float(steps)
+		var at := a.lerp(b, f)
+		ch.add(Transform3D(Basis(flat, Vector3.UP, lat_v), Vector3(at.x, y - 0.1, at.z)), Vector3(flat_run / steps + 0.02, 0.2, RAMP_WIDTH - 0.1), CONCRETE.lightened(0.08) if k % 2 == 0 else CONCRETE)
+	for side in [-1.0, 1.0]:
+		var off: Vector3 = lat_v * side * (RAMP_WIDTH * 0.5 + 0.08)
+		ch.add(Transform3D(ramp_basis, mid + off + ramp_basis.y * 0.85), Vector3(run + 0.6, 1.7, 0.16), BRICK, true)
+		ch.add(Transform3D(ramp_basis, mid + off + ramp_basis.y * 1.72), Vector3(run + 0.6, 0.08, 0.26), CONCRETE)
+	# Street-level entrance house with the line's colors and the station name.
+	var dir_v := flat * -1.0  # toward the street
+	var front := a + dir_v * 2.2
+	var hb := Basis(flat, Vector3.UP, lat_v)
+	var house_len := 6.5
+	var hc := a + flat * (house_len * 0.5 - 2.2)
+	for side in [-1.0, 1.0]:
+		ch.add(Transform3D(hb, hc + lat_v * side * 2.15 + Vector3.UP * 2.1), Vector3(house_len, 4.2, 0.3), BRICK, true)
+	ch.add(Transform3D(hb, hc + Vector3.UP * 4.35), Vector3(house_len + 0.4, 0.3, 4.9), CANOPY, true)
+	ch.add(Transform3D(hb, front + Vector3.UP * 3.75), Vector3(0.3, 0.9, 4.6), l.color, true)
+	ch.add(Transform3D(hb, front + Vector3.UP * 0.02), Vector3(1.0, 0.04, 4.0), CONCRETE.darkened(0.2))
+	for side in [-1.0, 1.0]:
+		MetroMesh.box(glow, Transform3D(hb, front + lat_v * side * 1.6 + Vector3.UP * 3.2 + flat * 0.3), Vector3(0.1, 0.1, 0.6), Color.WHITE)
+	_commit("Station_%s" % st.id, ch)
+	var gm := glow.commit()
+	if gm.get_surface_count() > 0:
+		gm.surface_set_material(0, _glow)
+		var gmi := MeshInstance3D.new()
+		gmi.name = "Station_%s_Lights" % st.id
+		gmi.mesh = gm
+		gmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(gmi)
+	# Signs.
+	var face := Basis.looking_at(-dir_v, Vector3.UP)
+	_sign(st.name.to_upper(), Transform3D(face, front + Vector3.UP * 3.82 + dir_v * 0.17), 64, Color.WHITE)
+	_sign(l.name, Transform3D(face, front + Vector3.UP * 3.48 + dir_v * 0.17), 30, Color(1, 0.9, 0.8))
+	for side in [-1.0, 1.0]:
+		var sp := l.offset_point(smid, lat_mid + side * (lat_w * 0.5 + 0.34))
+		var tn := l.tangent_at(smid)
+		var out: Vector3 = Vector3(-tn.y, 0, tn.x) * side
+		var yaw := atan2(out.x, out.z)
+		_sign(st.name.to_upper(), Transform3D(Basis(Vector3.UP, yaw), Vector3(sp.x, can_y - 0.25, sp.y) + out * 0.02), 56, Color.WHITE)
+		_sign(st.name.to_upper(), Transform3D(Basis(Vector3.UP, yaw + PI), Vector3(sp.x, can_y - 0.25, sp.y) - out * 0.02), 56, Color.WHITE)
+	# Fare gate just inside the entrance.
+	var gate := FareGate.new()
+	gate.name = "Gate_%s" % st.id
+	gate.line = self
+	gate.station_name = st.name
+	add_child(gate)
+	gate.global_transform = Transform3D(hb, a + flat * 0.6)
+	gate.setup(4.0, l.color)
+	gates.append({"gate": gate, "station": st.id})
+	# Lights for the night.
+	for f in [-0.35, 0.0, 0.35]:
+		var lp := l.offset_point(smid + f * can_len, lat_mid)
+		_light(Vector3(lp.x, can_y - 0.4, lp.y), 13.0)
+	_light(front + Vector3.UP * 3.0 + dir_v * 0.8, 9.0)
+
+
+func _sign(text: String, xf: Transform3D, size: int, col: Color) -> void:
+	var lb := Label3D.new()
+	lb.text = text
+	lb.font_size = size
+	lb.pixel_size = 0.006
+	lb.outline_size = 6
+	lb.outline_modulate = Color(0, 0, 0, 0.6)
+	lb.modulate = col
+	lb.double_sided = false
+	lb.transform = xf
+	add_child(lb)
+
+
+func _light(at: Vector3, rng: float) -> void:
+	var o := OmniLight3D.new()
+	o.light_color = Color(1.0, 0.88, 0.7)
+	o.light_energy = 1.6
+	o.omni_range = rng
+	o.shadow_enabled = false
+	o.distance_fade_enabled = true
+	o.distance_fade_begin = 120.0
+	o.distance_fade_length = 30.0
+	o.visible = false
+	add_child(o)
+	o.global_position = at
+	_lights.append(o)
+
+
+func set_night_amount(amount: float) -> void:
+	var on := amount > 0.45
+	for o in _lights:
+		o.visible = on
+	_glow.emission_energy_multiplier = 2.2 * smoothstep(0.2, 0.6, amount) + 0.15

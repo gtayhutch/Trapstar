@@ -75,6 +75,13 @@ func _draw() -> void:
 			draw_circle(c + Vector2(0, -0.1) * s, s * 0.2, w)
 			draw_colored_polygon(PackedVector2Array([c + Vector2(-0.17, -0.0) * s, c + Vector2(0.17, -0.0) * s, c + Vector2(0, 0.32) * s]), w)
 			draw_circle(c + Vector2(0, -0.1) * s, s * 0.08, col)
+		"transit":
+			draw_style_box(UiKit.box(w, 10), Rect2(c + Vector2(-0.24, -0.3) * s, Vector2(0.48, 0.5) * s))
+			draw_style_box(UiKit.box(col, 4), Rect2(c + Vector2(-0.17, -0.22) * s, Vector2(0.34, 0.17) * s))
+			draw_circle(c + Vector2(-0.12, 0.08) * s, s * 0.045, col)
+			draw_circle(c + Vector2(0.12, 0.08) * s, s * 0.045, col)
+			draw_line(c + Vector2(-0.14, 0.22) * s, c + Vector2(-0.26, 0.34) * s, w, s * 0.05)
+			draw_line(c + Vector2(0.14, 0.22) * s, c + Vector2(0.26, 0.34) * s, w, s * 0.05)
 		"settings":
 			for k in 8:
 				var a := TAU * k / 8.0
