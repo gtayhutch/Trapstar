@@ -498,7 +498,7 @@ func _build_signs() -> void:
 		var rot_y := -atan2(dir.y, dir.x)
 		var plate := MeshInstance3D.new()
 		var box := BoxMesh.new()
-		box.size = Vector3(nm.length() * 0.105 + 0.2, 0.26, 0.02)
+		box.size = Vector3(MapNames.street(nm).length() * 0.105 + 0.2, 0.26, 0.02)
 		box.material = _sign_material()
 		plate.mesh = box
 		plate.position = Vector3(at.x, y + 2.85, at.y)
@@ -506,7 +506,7 @@ func _build_signs() -> void:
 		signs.add_child(plate)
 		for face in [0.0, PI]:
 			var label := Label3D.new()
-			label.text = nm
+			label.text = MapNames.street(nm)
 			label.font_size = 48
 			label.pixel_size = 0.004
 			label.outline_size = 0

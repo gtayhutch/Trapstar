@@ -28,6 +28,7 @@ const REBINDABLE := {
 	&"interact": "Interact",
 	&"inventory": "Inventory",
 	&"phone": "Phone",
+	&"map": "Map",
 }
 
 const DEFAULTS := {
