@@ -5,6 +5,8 @@ extends Button
 
 var glyph := ""
 var tint := Color.GRAY
+## assets/ui/phone/app_<glyph> when present (corners already rounded).
+var art: Texture2D
 var badge := 0:
 	set(value):
 		badge = value
@@ -16,6 +18,8 @@ const TILE := 84.0
 func _init(app_glyph: String, app_name: String, color: Color) -> void:
 	glyph = app_glyph
 	tint = color
+	art = UiIcons.tex("phone/app_" + app_glyph)
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	text = ""
 	flat = true
 	focus_mode = Control.FOCUS_NONE
@@ -38,6 +42,10 @@ func _draw() -> void:
 	var o := Vector2((size.x - TILE) * 0.5, 2)
 	var r := Rect2(o, Vector2(TILE, TILE))
 	var col := tint.lightened(0.12) if is_hovered() else tint
+	if art:
+		draw_texture_rect(art, r, false, Color(1.12, 1.12, 1.12) if is_hovered() else Color.WHITE)
+		_draw_badge(o)
+		return
 	draw_style_box(UiKit.box(col, 20), r)
 	var c := r.get_center()
 	var s := TILE
@@ -73,6 +81,10 @@ func _draw() -> void:
 				draw_line(c, c + Vector2(cos(a), sin(a)) * s * 0.3, w, s * 0.12)
 			draw_circle(c, s * 0.22, w)
 			draw_circle(c, s * 0.09, col)
+	_draw_badge(o)
+
+
+func _draw_badge(o: Vector2) -> void:
 	if badge > 0:
 		var bc := o + Vector2(TILE - 4, 4)
 		draw_circle(bc, 15, Color(0.9, 0.22, 0.2))

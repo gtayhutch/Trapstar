@@ -30,18 +30,19 @@ func _init(slot_index := 0, slot_size := 88.0) -> void:
 	index = slot_index
 	custom_minimum_size = Vector2(slot_size, slot_size)
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	var holder := Control.new()
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(holder)
 	_icon = ItemIcon.new()
 	_icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_icon.offset_left = 8
-	_icon.offset_top = 8
-	_icon.offset_right = -8
-	_icon.offset_bottom = -8
+	_icon.offset_left = 12
+	_icon.offset_top = 12
+	_icon.offset_right = -12
+	_icon.offset_bottom = -12
 	holder.add_child(_icon)
 	_key = UiKit.label(str(slot_index + 1), 15, UiKit.DIM)
-	_key.position = Vector2(2, -4)
+	_key.position = Vector2(9, 3)
 	holder.add_child(_key)
 	_qty = UiKit.label("", 20, Color.WHITE, true)
 	_qty.add_theme_color_override("font_outline_color", Color.BLACK)
@@ -50,8 +51,8 @@ func _init(slot_index := 0, slot_size := 88.0) -> void:
 	_qty.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_qty.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_qty.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_qty.offset_right = -2
-	_qty.offset_bottom = 2
+	_qty.offset_right = -8
+	_qty.offset_bottom = -2
 	holder.add_child(_qty)
 	_restyle()
 	mouse_entered.connect(func() -> void: hovered.emit(index))
@@ -75,8 +76,11 @@ func item_id() -> StringName:
 
 
 func _restyle() -> void:
-	var border := UiKit.AMBER if selected else (Color(1, 1, 1, 0.35) if highlighted else SLOT_BORDER)
-	var sb := UiKit.box(SLOT_COLOR, 6, 3 if selected else 2, border)
+	var art := "inventory/slot_selected" if selected else ("inventory/slot_hover" if highlighted else "inventory/slot")
+	var sb := UiIcons.stretched(art)
+	if sb == null:
+		var border := UiKit.AMBER if selected else (Color(1, 1, 1, 0.35) if highlighted else SLOT_BORDER)
+		sb = UiKit.box(SLOT_COLOR, 6, 3 if selected else 2, border)
 	add_theme_stylebox_override("panel", sb)
 
 

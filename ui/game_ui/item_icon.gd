@@ -1,6 +1,6 @@
 class_name ItemIcon
 extends Control
-## Draws an item's icon. Uses ItemData.icon when the item has one, otherwise a
+## Draws an item's icon. Uses ItemData.icon, then assets/ui/items/<id>.webp, otherwise a
 ## simple drawn placeholder picked by item id or category, so every item has
 ## something readable until real icon art (128x128 PNG) is added.
 
@@ -33,6 +33,7 @@ var item_id: StringName = &"":
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 
 
 static func color_for(id: StringName) -> Color:
@@ -44,8 +45,10 @@ func _draw() -> void:
 	if item_id == &"":
 		return
 	var item := ItemDB.get_item(item_id)
-	if item and item.icon:
-		draw_texture_rect(item.icon, Rect2(Vector2.ZERO, size), false)
+	var tex: Texture2D = item.icon if item and item.icon else UiIcons.item(item_id)
+	if tex:
+		var side := minf(size.x, size.y)
+		draw_texture_rect(tex, Rect2((size - Vector2(side, side)) * 0.5, Vector2(side, side)), false)
 		return
 	var glyph: String = GLYPHS.get(item_id, CATEGORY_GLYPHS.get(item.category if item else ItemData.Category.MISC, "box"))
 	var c := color_for(item_id)
