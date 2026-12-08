@@ -19,7 +19,7 @@ func _initialize() -> void:
 	var cfg = needs.config
 
 	check(needs.health == cfg.start_health and needs.food == cfg.start_food, "starts at config values")
-	for id in [&"water_bottle", &"soda", &"chips", &"burrito", &"energy_drink", &"painkillers"]:
+	for id in [&"water_bottle", &"soda_can", &"coffee", &"chips", &"sandwich", &"hot_food", &"energy_drink", &"bandage"]:
 		check(items.has_item(id) and items.get_item(id).is_consumable(), "%s is a consumable" % id)
 	check(not items.get_item(&"packaging_bag").is_consumable(), "baggies aren't food")
 

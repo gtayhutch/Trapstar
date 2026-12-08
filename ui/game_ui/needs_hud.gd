@@ -12,7 +12,7 @@ const BAR_COLORS := {
 }
 const NAMES := {&"health": "Health", &"food": "Food", &"water": "Water", &"sleep": "Sleep"}
 const WARNINGS := {
-	&"health": ["You're hurt. Eat, drink and rest to heal, or grab painkillers.", "You're badly hurt. Get food, water and rest before you black out."],
+	&"health": ["You're hurt. Eat, drink and rest to heal, or grab a first aid kit.", "You're badly hurt. Get food, water and rest before you black out."],
 	&"food": ["You're getting hungry. The food mart on 47th has snacks.", "You're starving and can't run. Once food hits zero you start losing health."],
 	&"water": ["You're thirsty. Grab a drink from the food mart on 47th.", "You're parched and can't run. Once water hits zero you start losing health."],
 	&"sleep": ["You're getting tired. Head home and sleep.", "You're exhausted and can't run. Get to bed before you collapse."],
@@ -188,17 +188,31 @@ func _unlock_player(p: Node) -> void:
 class NeedsBars:
 	extends Control
 
-	const ROW_H := 30.0
+	const ROW_H := 32.0
+	## Need icons from assets/ui/hud (white silhouettes, tinted here). Missing
+	## files fall back to the drawn icons below.
+	const ICONS := {
+		&"health": UiIcons.NEED_HEALTH,
+		&"food": UiIcons.NEED_FOOD,
+		&"water": UiIcons.NEED_HYDRATION,
+		&"sleep": UiIcons.NEED_SLEEP,
+	}
+	## The bar frame art is 64 px tall with ~14 px corners; draw it at this scale.
+	const FRAME_SCALE := 0.4
+	const FRAME_PAD := 4.0
 	const BAR_W := 190.0
-	const BAR_H := 12.0
+	const BAR_H := 14.0
 	const PAD := 14.0
 	const WIDTH := 300.0
 
 	var _flash := {}  # stat -> seconds left
 	var _hint := ""
+	var _frame: StyleBox
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		_frame = UiIcons.frame(UiIcons.BAR_FRAME, 14)
 		set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
 		_layout()
 		Needs.changed.connect(queue_redraw)
@@ -259,7 +273,11 @@ class NeedsBars:
 			elif _flash.has(stat):
 				pulse = 0.5 + 0.5 * sin(t * 10.0)
 			icon_c = icon_c.lerp(Color.WHITE, pulse * 0.6)
-			_draw_icon(stat, Vector2(PAD + 11, y + ROW_H * 0.5), 11.0, icon_c)
+			var icon := UiIcons.tex(ICONS[stat])
+			if icon:
+				draw_texture_rect(icon, Rect2(PAD, y + ROW_H * 0.5 - 12, 24, 24), false, icon_c)
+			else:
+				_draw_icon(stat, Vector2(PAD + 11, y + ROW_H * 0.5), 11.0, icon_c)
 			var bx := PAD + 32
 			var by := y + (ROW_H - BAR_H) * 0.5
 			draw_style_box(UiKit.box(Color(1, 1, 1, 0.1), 4), Rect2(bx, by, BAR_W, BAR_H))
@@ -268,7 +286,12 @@ class NeedsBars:
 				draw_style_box(UiKit.box(fill, 4), Rect2(bx, by, maxf(BAR_W * v / Needs.MAX, 6.0), BAR_H))
 			# Low line
 			var lx := bx + BAR_W * Needs.config.low / Needs.MAX
-			draw_line(Vector2(lx, by - 2), Vector2(lx, by + BAR_H + 2), Color(1, 1, 1, 0.25), 1.5)
+			draw_line(Vector2(lx, by), Vector2(lx, by + BAR_H), Color(1, 1, 1, 0.3), 1.5)
+			if _frame:
+				var r := Rect2(bx, by, BAR_W, BAR_H).grow(FRAME_PAD)
+				draw_set_transform(r.position, 0.0, Vector2.ONE * FRAME_SCALE)
+				draw_style_box(_frame, Rect2(Vector2.ZERO, r.size / FRAME_SCALE))
+				draw_set_transform(Vector2.ZERO)
 			var num := str(roundi(v))
 			draw_string(font, Vector2(bx + BAR_W + 10, y + ROW_H * 0.5 + 7), num, HORIZONTAL_ALIGNMENT_RIGHT, 44, 19,
 				UiKit.TEXT if not Needs.is_low(stat) else UiKit.BAD)
