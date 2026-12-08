@@ -19,11 +19,13 @@ const GLYPHS := {
 	&"packaging_bag": "bag",
 	&"packaged_herb": "bag_full",
 	&"water_bottle": "bottle",
-	&"soda": "can",
+	&"soda_can": "can",
 	&"energy_drink": "energy",
 	&"chips": "chips",
-	&"burrito": "burrito",
-	&"painkillers": "pills",
+	&"hot_food": "burrito",
+	&"sandwich": "burrito",
+	&"coffee": "can",
+	&"bandage": "pills",
 }
 const CATEGORY_GLYPHS := {
 	ItemData.Category.INGREDIENT: "leaf",

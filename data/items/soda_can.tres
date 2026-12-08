@@ -4,11 +4,13 @@
 
 [resource]
 script = ExtResource("1")
-id = &"painkillers"
-display_name = "Painkillers"
-description = "Over the counter. Dulls the hurt while you heal."
+id = &"soda_can"
+display_name = "Soda"
+description = "Sugar and fizz. A little water, a little pick-me-up."
 category = 4
 max_stack = 10
-base_price = 8
-restores_health = 20
-use_verb = "Take"
+base_price = 2
+restores_food = 5
+restores_water = 20
+restores_sleep = 5
+use_verb = "Drink"

@@ -4,13 +4,11 @@
 
 [resource]
 script = ExtResource("1")
-id = &"soda"
-display_name = "Soda"
-description = "Sugar and fizz. A little water, a little pick-me-up."
+id = &"bandage"
+display_name = "First Aid Kit"
+description = "Bandages, gauze and tape. Patches you up while you heal."
 category = 4
 max_stack = 10
-base_price = 2
-restores_food = 5
-restores_water = 20
-restores_sleep = 5
-use_verb = "Drink"
+base_price = 8
+restores_health = 20
+use_verb = "Use"

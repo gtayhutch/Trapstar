@@ -4,11 +4,12 @@
 
 [resource]
 script = ExtResource("1")
-id = &"burrito"
-display_name = "Microwave Burrito"
-description = "Heavy, hot and cheap. A real meal, more or less."
+id = &"sandwich"
+display_name = "Deli Sandwich"
+description = "Wrapped deli sandwich. Fills you up without slowing you down."
 category = 4
 max_stack = 5
-base_price = 5
-restores_food = 40
+base_price = 4
+restores_food = 30
+restores_water = -2
 use_verb = "Eat"

@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ItemData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://data/item_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"coffee"
+display_name = "Coffee"
+description = "Gas station coffee. Bitter, hot, wakes you up a little."
+category = 4
+max_stack = 5
+base_price = 2
+restores_water = 5
+restores_sleep = 15
+use_verb = "Drink"
