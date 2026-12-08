@@ -1,12 +1,14 @@
 class_name MapIcons
 extends RefCounted
 ## Map pin icons. Each is a colored disc with a small white glyph drawn in code.
-## Art from the UI art list replaces the drawn glyph when it's in ui/map/icons/
-## (white silhouettes on transparent, tinted here): lm_home, lm_plug, lm_store,
-## lm_hideout, lm_corner, objective, customer, plus player_arrow, north and
-## minimap_ring for the arrow and minimap frame. Any of .png/.webp works.
+## Map art from the UI art list (assets/ui/map/, white silhouettes on
+## transparent) replaces the drawn glyph when it's there: lm_home, lm_plug,
+## lm_store, lm_hideout, lm_corner, objective, customer, plus player_arrow,
+## north and minimap_ring for the arrow and minimap frame. Same files as
+## UiIcons.tex("map/<name>"). Canvas items drawing these should use
+## TEXTURE_FILTER_LINEAR_WITH_MIPMAPS (the project default is nearest).
 
-const ICON_DIR := "res://ui/map/icons/"
+const ICON_DIR := "res://assets/ui/map/"
 const COLORS := {
 	"home": Color(0.3, 0.58, 0.9),
 	"plug": Color(0.35, 0.7, 0.36),
@@ -30,11 +32,11 @@ static func color_of(id: String) -> Color:
 	return COLORS.get(id, Color(0.6, 0.6, 0.65))
 
 
-## Art for a file name in ui/map/icons/, or null when there is none yet.
+## Art for a file name in assets/ui/map/, or null when there is none yet.
 static func texture(file: String) -> Texture2D:
 	if not _textures.has(file):
 		_textures[file] = null
-		for ext in [".png", ".webp"]:
+		for ext in [".webp", ".png"]:
 			if ResourceLoader.exists(ICON_DIR + file + ext):
 				_textures[file] = load(ICON_DIR + file + ext)
 				break

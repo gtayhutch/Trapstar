@@ -42,6 +42,7 @@ func _ready() -> void:
 	_overlay.name = "Overlay"
 	_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_overlay.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_overlay.draw.connect(_draw_overlay)
 	add_child(_overlay)
 	resized.connect(_apply)

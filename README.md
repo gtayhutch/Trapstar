@@ -48,7 +48,7 @@ and accepted phone deals at their meet spot. Code is in `ui/map/`.
 Street, landmark and neighborhood names come from `data/map/map_labels.json`. The left
 side is the street id in the map data, the right side is the name players see on the map,
 minimap and street signs, so renaming a street is a one-line edit there. Map art from the UI art
-list goes in `ui/map/icons/` (white silhouettes: `lm_home`, `lm_plug`, `lm_store`, `lm_hideout`,
+list in `assets/ui/map/` (white silhouettes: `lm_home`, `lm_plug`, `lm_store`, `lm_hideout`,
 `lm_corner`, `objective`, `customer`, `player_arrow`, `north`, `minimap_ring`) and replaces
 the drawn glyphs; until then they're drawn in code. Test: `godot --headless --path . -s res://tests/test_city_map.gd`.
 
