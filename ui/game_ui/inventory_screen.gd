@@ -17,6 +17,7 @@ var _name: Label
 var _category: Label
 var _desc: Label
 var _stats: Label
+var _use: Button
 var _split: Button
 var _hold: Button
 
@@ -81,6 +82,9 @@ func _ready() -> void:
 	var actions := UiKit.vbox(8)
 	actions.size_flags_vertical = Control.SIZE_SHRINK_END
 	drow.add_child(actions)
+	_use = UiKit.flat_button("Use", UiKit.AMBER.darkened(0.35))
+	_use.pressed.connect(_do_use)
+	actions.add_child(_use)
 	_hold = UiKit.flat_button("Hold", Color(0.25, 0.25, 0.27))
 	_hold.pressed.connect(func() -> void: if _focus >= 0: Inventory.selected = _focus)
 	actions.add_child(_hold)
@@ -143,6 +147,7 @@ func _refresh_details() -> void:
 	_icon.item_id = item.id if item else &""
 	_hold.disabled = _focus < 0 or _focus == Inventory.selected
 	_split.disabled = slot.is_empty() or int(slot.qty) < 2
+	_use.visible = item != null and item.is_consumable()
 	if item == null:
 		_name.text = "Empty slot" if _focus >= 0 else "Nothing picked"
 		_category.text = ""
@@ -154,6 +159,14 @@ func _refresh_details() -> void:
 	_desc.text = item.description
 	_stats.text = "Carrying %d of %d per stack     Worth about %s each, %s total" % [
 		slot.qty, item.max_stack, UiKit.money(item.base_price), UiKit.money(item.base_price * int(slot.qty))]
+	if item.is_consumable():
+		_use.text = item.use_verb
+		var parts: PackedStringArray = []
+		for stat in Needs.STATS:
+			var n := item.restore_amount(stat)
+			if n != 0:
+				parts.append("%s%d %s" % ["+" if n > 0 else "", n, NeedsHud.NAMES[stat]])
+		_stats.text += "\n" + "   ".join(parts)
 
 
 func _on_hover(index: int) -> void:
@@ -169,6 +182,14 @@ func _on_click(index: int, button: MouseButton) -> void:
 		_do_split(index)
 	elif button == MOUSE_BUTTON_LEFT:
 		Sfx.play_ui(self, Sfx.CLICK, -14.0)
+	refresh()
+
+
+func _do_use() -> void:
+	var slots := Inventory.get_slots()
+	if _focus < 0 or _focus >= slots.size() or slots[_focus].is_empty():
+		return
+	GameUI.use_item(slots[_focus].id)
 	refresh()
 
 
