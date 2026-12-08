@@ -30,6 +30,11 @@ var _first := true
 
 func setup(p_map: MapBuilder) -> void:
 	map = p_map
+	# Follows the View distance setting.
+	add_to_group(&"view_distance")
+	var settings := get_node_or_null("/root/Settings")
+	if settings:
+		radius = settings.facade_radius()
 	_cells.clear()
 	for i in map.data.buildings.size():
 		var b: Dictionary = map.data.buildings[i]
@@ -102,6 +107,12 @@ func _process(delta: float) -> void:
 		if _queue.is_empty():
 			break
 		_build_cell(_queue.pop_front())
+
+
+## Called by Settings when the view distance changes. Cells come and go on the next check.
+func set_view_distance(facade_radius: float) -> void:
+	radius = facade_radius
+	_timer = 0.0
 
 
 ## Builds every cell in range right away (used at load so the player never sees bare blocks).

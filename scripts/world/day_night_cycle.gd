@@ -151,10 +151,14 @@ func _refresh(full: bool) -> void:
 		moon.light_energy = moon_e
 		moon.visible = moon_e > 0.002
 	# One shadowed directional light at a time keeps the shadow cost flat.
+	# Shadows stay off when the player turned them off in Settings.
 	if sun and moon:
+		var settings := get_node_or_null("/root/Settings")
+		var allowed: bool = settings == null or settings.shadows_enabled()
 		var sun_casts := sun_e >= moon_e
-		sun.shadow_enabled = sun_casts
-		moon.shadow_enabled = not sun_casts
+		sun.shadow_enabled = sun_casts and allowed
+		moon.shadow_enabled = not sun_casts and allowed
+		moon.directional_shadow_max_distance = sun.directional_shadow_max_distance
 
 	var night := 1.0 - smoothstep(config.lights_on_height - 0.06, config.lights_on_height + 0.04, sun_height)
 	night_amount = night
