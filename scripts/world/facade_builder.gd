@@ -172,6 +172,10 @@ static func _piece(piece_name: String) -> Array:
 	if _pieces.has(piece_name):
 		return _pieces[piece_name]
 	var out := []
+	if piece_name == "Proc_GarageDoor":
+		out.append([_garage_door_mesh(), Transform3D.IDENTITY])
+		_pieces[piece_name] = out
+		return out
 	if piece_name.begins_with("Chicago_"):
 		out.append([_decal_mesh(piece_name.trim_prefix("Chicago_")), Transform3D.IDENTITY])
 		_pieces[piece_name] = out
@@ -185,6 +189,40 @@ static func _piece(piece_name: String) -> Array:
 		root.free()
 	_pieces[piece_name] = out
 	return out
+
+
+## Plain sectional garage door, 2.6 m x 2.2 m, origin at the bottom centre, used until a
+## GarageDoor decal is drawn. Instances are tinted per garage through the colour.
+static func _garage_door_mesh() -> Mesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var w := 1.3
+	for i in 4:
+		# four panels with a slight step between them so the sections read
+		var y0 := 0.02 + i * 0.55
+		var y1 := y0 + 0.53
+		var z := 0.04 + 0.012 * (i % 2)
+		var col := Color(0.86, 0.85, 0.82) if i % 2 == 0 else Color(0.8, 0.79, 0.76)
+		for v in [Vector3(-w, y0, z), Vector3(w, y1, z), Vector3(w, y0, z), Vector3(-w, y0, z), Vector3(-w, y1, z), Vector3(w, y1, z)]:  # clockwise = front
+			st.set_color(col)
+			st.set_normal(Vector3.BACK)
+			st.add_vertex(v)
+	# dark frame around the opening
+	var fr := Color(0.18, 0.17, 0.16)
+	for r in [[-w - 0.12, -w, 0.0, 2.3], [w, w + 0.12, 0.0, 2.3], [-w - 0.12, w + 0.12, 2.2, 2.32]]:
+		for v in [Vector3(r[0], r[2], 0.05), Vector3(r[1], r[3], 0.05), Vector3(r[1], r[2], 0.05),
+				Vector3(r[0], r[2], 0.05), Vector3(r[0], r[3], 0.05), Vector3(r[1], r[3], 0.05)]:
+			st.set_color(fr)
+			st.set_normal(Vector3.BACK)
+			st.add_vertex(v)
+	var mesh := st.commit()
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	m.vertex_color_is_srgb = true
+	m.roughness = 0.55
+	m.metallic = 0.2
+	mesh.surface_set_material(0, m)
+	return mesh
 
 
 static func _decal_mesh(decal: String) -> Mesh:
@@ -287,8 +325,9 @@ func dress(poly: PackedVector2Array, ccw: bool, y0: float, wall_h: float, style_
 		var is_front: bool = fronts[k]
 		var sign_done := false
 		var door_at := count / 2 if is_front and not door_done else -1
-		if garage and decal_exists("GarageDoor") and count >= 2:
-			door_at = -1 # the garage door decal takes the front instead
+		if garage and is_front:
+			door_at = -1 # the garage door takes the front instead of a man door
+			door_done = true
 		if door_at >= 0:
 			door_done = true
 		var bay_at := -1
@@ -353,11 +392,13 @@ func dress(poly: PackedVector2Array, ccw: bool, y0: float, wall_h: float, style_
 				var sign_name: String = signs[(seed_i + k) % signs.size()]
 				place("Chicago_" + sign_name, Transform3D(bb2, Vector3(mid.x, y0 + 2.3 * sy, mid.z) + z3 * 0.12))
 				sign_done = true
-			elif garage and is_front and m != door_at and decal_exists("GarageDoor") and m % 2 == 0 and m + 1 < count:
-				# garage door across two modules, facing the alley
-				var gx := Basis(x3, Vector3.UP, z3)
-				var gpos := Vector3(start.x, 0, start.y) + x3 * (m + 1) * mw * sx
-				place("Chicago_GarageDoor", Transform3D(gx, Vector3(gpos.x, y0, gpos.z) + z3 * 0.06))
+			elif garage and is_front and m == 0:
+				# garage doors facing the alley: one per ~3.2 m of front, centred
+				var nd := clampi(int(length / 3.2), 1, 3)
+				var dname := "Chicago_GarageDoor" if decal_exists("GarageDoor") else "Proc_GarageDoor"
+				for di in nd:
+					var gpos := Vector3(start.x, 0, start.y) + x3 * length * (di + 0.5) / nd
+					place(dname, Transform3D(Basis(x3, Vector3.UP, z3), Vector3(gpos.x, y0, gpos.z) + z3 * 0.02))
 			elif not is_front and style_name != "industrial" and m != escape_at and h_seed % 9 == 4:
 				# graffiti and posters on side and back walls, at street level
 				var dn: String = WALL_DECALS[(h_seed / 9) % WALL_DECALS.size()]

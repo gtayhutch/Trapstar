@@ -25,4 +25,9 @@ if __name__ == "__main__":
         run(os.path.join(HERE, "fetch_overture.py"), AREA, RAW)
     if refetch or not os.path.exists(os.path.join(RAW, "lidar.npz")):
         run(os.path.join(HERE, "fetch_lidar.py"), AREA, os.path.join(RAW, "lidar.npz"))
+    if refetch or not os.path.exists(os.path.join(RAW, "chicago_buildings.json")):
+        try:
+            run(os.path.join(HERE, "fetch_chicago.py"), AREA, RAW)
+        except subprocess.CalledProcessError:
+            print("City of Chicago data not reachable; building without it", flush=True)
     run(os.path.join(HERE, "build_map.py"), AREA, NAMES, RAW, OUT)

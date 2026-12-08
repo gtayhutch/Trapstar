@@ -327,7 +327,7 @@ def pick_biz(lst):
 # ------------------------------------------------------------------ trees
 
 def trees(grid, building_polys, industrial_polys=(), min_h=4.0):
-    """Tree tops from the canopy height model: local maxima at least ~4 m apart.
+    """Tree tops from the canopy height model: local maxima at least ~5 m apart.
 
     The lidar also calls pipe racks, parked trailers and plant equipment "vegetation", so a
     crown has to be round (no narrow side) and, on industrial land, tall and wide."""
@@ -335,7 +335,7 @@ def trees(grid, building_polys, industrial_polys=(), min_h=4.0):
     ind = grid.rasterize(list(industrial_polys))
     chm = np.where(blocked, 0.0, grid.veg)
     chm = ndi.gaussian_filter(chm, 1.0)
-    peaks = (chm == ndi.maximum_filter(chm, size=7)) & (chm >= min_h)
+    peaks = (chm == ndi.maximum_filter(chm, size=9)) & (chm >= min_h)
     ii, jj = np.nonzero(peaks)
     out = []
     for i, j in zip(ii, jj):

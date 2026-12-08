@@ -10,8 +10,8 @@ extends RefCounted
 const VARIANTS := 4
 const CHUNK := 200.0
 const VISIBLE_RANGE := 420.0
-const LEAF_COLORS := [Color(0.24, 0.34, 0.15), Color(0.29, 0.38, 0.17), Color(0.2, 0.3, 0.16),
-		Color(0.33, 0.37, 0.18), Color(0.27, 0.31, 0.14)]
+const LEAF_COLORS := [Color(0.2, 0.28, 0.13), Color(0.24, 0.31, 0.14), Color(0.17, 0.25, 0.13),
+		Color(0.27, 0.3, 0.15), Color(0.22, 0.26, 0.12)]
 
 static var _meshes: Array[Mesh] = []
 
@@ -33,7 +33,10 @@ static func plant(parent: Node3D, trees: Array, collide: bool) -> int:
 		var seed_i := absi(hash(Vector2i(roundi(x * 10.0), roundi(z * 10.0))))
 		var v := seed_i % VARIANTS
 		# unit mesh is 1 m tall with a crown 1 m in radius
-		var basis := Basis(Vector3.UP, float(seed_i % 628) * 0.01).scaled(Vector3(r, h, r))
+		# lidar crowns read narrow (only the canopy above half height counts); street trees here
+		# are wide maples, elms and locusts, so keep the crown at least ~a third of the height
+		var cr := clampf(maxf(r * 1.15, h * 0.34), 2.0, 8.0)
+		var basis := Basis(Vector3.UP, float(seed_i % 628) * 0.01).scaled(Vector3(cr, h, cr))
 		var xf := Transform3D(basis, Vector3(x, g - 0.1, z))
 		var col: Color = LEAF_COLORS[(seed_i / 7) % LEAF_COLORS.size()]
 		col = col.lightened(float((seed_i / 13) % 10) * 0.012)
@@ -111,9 +114,9 @@ static func _make_mesh(variant: int) -> Mesh:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	# trunk: 6-sided tapered prism, bark colour (not tinted by the instance colour, see shader)
 	var bark := Color(0.23, 0.18, 0.14, 0.0)
-	var tr0 := 0.045
-	var tr1 := 0.025
-	var top := 0.42 + 0.06 * variant
+	var tr0 := 0.065
+	var tr1 := 0.035
+	var top := 0.38 + 0.05 * variant
 	for k in 6:
 		var a0 := TAU * k / 6.0
 		var a1 := TAU * (k + 1) / 6.0
@@ -125,12 +128,12 @@ static func _make_mesh(variant: int) -> Mesh:
 		_tri(st, p0, q0, p1, n, bark)
 		_tri(st, p1, q0, q1, n, bark)
 	# crown: a big blob plus a few smaller ones around it
-	var blobs := [[Vector3(0, 0.66, 0), 0.62]]
+	var blobs := [[Vector3(0, 0.68, 0), 0.6]]
 	var extra := 3 + variant % 2
 	for k in extra:
 		var ang := TAU * k / extra + rng.randf_range(-0.4, 0.4)
 		var rad := rng.randf_range(0.42, 0.55)
-		blobs.append([Vector3(cos(ang) * 0.5, rng.randf_range(0.5, 0.72), sin(ang) * 0.5), rad])
+		blobs.append([Vector3(cos(ang) * 0.55, rng.randf_range(0.55, 0.72), sin(ang) * 0.55), rad])
 	blobs.append([Vector3(rng.randf_range(-0.1, 0.1), 0.86, rng.randf_range(-0.1, 0.1)), 0.4])
 	for bl in blobs:
 		_blob(st, bl[0], bl[1], rng)
@@ -151,7 +154,7 @@ static func _blob(st: SurfaceTool, c: Vector3, r: float, rng: RandomNumberGenera
 	var pts := []
 	for p in v:
 		var q: Vector3 = p.normalized() * r * rng.randf_range(0.85, 1.12)
-		q.y *= 0.78
+		q.y *= 0.55
 		pts.append(c + q)
 	for tri in f:
 		var a: Vector3 = pts[tri[0]]

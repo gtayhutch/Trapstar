@@ -22,6 +22,9 @@ World origin (0, 0, 0) is the center of 47th St and Ashland Ave. Units are meter
 | Streets, rail lines | Overture Maps Foundation release `2026-11-18.0`, transportation theme (derived from OpenStreetMap) | ODbL 1.0 | Street, alley and rail centerlines, street names |
 | Building footprints | Overture Maps `2026-11-18.0`, buildings theme (OpenStreetMap, Microsoft ML Buildings, USGS lidar) | ODbL 1.0 | Footprint outlines, fallback heights |
 | Land use | Overture Maps `2026-11-18.0`, base theme (OpenStreetMap) | ODbL 1.0 | Parks, fields, vacant and industrial lots |
+| Places | Overture Maps `2026-11-18.0`, places theme | CDLA Permissive 2.0 | Business type per storefront (names not used) |
+| City building footprints | City of Chicago Data Portal, Building Footprints (`syp8-uezg`) | City of Chicago open data terms (free use) | Missing buildings, year built, stories, units, condition, demolished lots |
+| Business licenses | City of Chicago Data Portal, Business Licenses, Current Active (`uupf-x98q`) | City of Chicago open data terms (free use) | Business type per storefront (names not kept) |
 
 ### Attribution required
 
@@ -29,6 +32,7 @@ The game's credits screen and any store page must include:
 
 > Map data © OpenStreetMap contributors, available under the Open Database License (ODbL), via Overture Maps Foundation.
 > Elevation and building heights derived from USGS 3D Elevation Program lidar.
+> Building and business data from the City of Chicago Data Portal. Places data from Overture Maps Foundation.
 
 ### ODbL notes
 
@@ -41,9 +45,8 @@ The game's credits screen and any store page must include:
 
 - Google Photorealistic 3D Tiles: their terms do not allow use in games.
 - Raw lidar meshes: everything is rebuilt as simple low poly shapes.
-- City of Chicago building footprints (stories, year built): a good later addition for
-  better floor counts and building ages. The portal could not be reached from the build
-  machine on 2026-12-07.
+- Newer lidar: as of December 2026 the USGS 2017 Cook County survey is still the newest
+  public lidar over this area (the 2024 and 2025 Illinois projects are downstate).
 
 ## Rebuilding
 
@@ -73,6 +76,34 @@ This downloads into `tools/map_pipeline/raw/` (git ignored) and writes
 4. `scripts/world/map_builder.gd` turns the JSON into merged meshes per 200 m chunk with
    static collision, at load time (about 0.6 s) and in the editor.
 
+## Second-source check (December 2026)
+
+The Overture footprints were checked against the City of Chicago footprints and the 2017
+lidar (`tools/map_pipeline/enrich.py`, numbers in `tools/map_pipeline/last_report.json`):
+
+- Overture and the lidar agree on about 90% of built area. Most of the rest is a 1 m
+  registration offset at building edges.
+- 61 city outlines were missing from Overture and still have a lidar roof: they are added.
+- 379 city outlines (mostly 1998 aerials) have no lidar roof in 2017. Those houses were
+  demolished; they become vacant lots (`areas` with `c: "vacant"`). This matches satellite
+  imagery: the gaps south of 47th are real vacant lots, side yards and gardens, and the
+  strip along 49th St is the overgrown old rail embankment.
+- Roofs in the lidar with no outline in either source are mostly parked trucks, buses and
+  trailers (dropped: under 5 m) plus real tanks, silos and plant structures in the old
+  stockyards (added as `k: "tank"` and `k: "structure"`).
+- Trees: tops of the lidar canopy, at least ~5 m apart (`trees` in the JSON: x, z, ground,
+  height, crown radius). On industrial land the lidar also calls pipe racks and trailers
+  vegetation, so crowns there must be tall, wide and domed.
+
+Extra per-building fields: `y` year built, `u` units, `c` condition (S sound, m minor
+repair, M major repair, U uninhabitable), `v` vacant, `biz` business type, `src` (chicago
+or lidar when not from Overture). Small low buildings on an alley and set back from the
+street are `k: "garage"`.
+
+`fetch_chicago.py` downloads the city data. The portal, OSM and the satellite tile servers
+are blocked from the cloud build machines, so on 2026-12-08 the city data was fetched
+through a desktop browser into `raw/`.
+
 ## Guesses to revisit
 
 - Area bounds and the fictional names ("Back of the Pens", Ashford Ave, and so on).
@@ -92,8 +123,13 @@ dressing:
   whole number fits. Windows line up in columns.
 - The edge facing the nearest street gets the door. Buildings fronting 47th, Ashland or
   another arterial get storefronts and awnings.
-- Styles: red brick, worn brick, cream brick, greystone (flat roofs only), store and
-  industrial, picked per building from its position. Red brick and greystone fronts can get a
+- Styles: red brick, worn brick, cream brick, greystone (flat roofs only), store,
+  industrial and alley garage. The city's year built picks the era look (worn cottages from
+  the stockyards boom, brick two-flats and greystones, cream brick after 1955); vacant or
+  failing buildings get the worn look; businesses get a storefront and a sign for their
+  type even on side streets (`FacadeBuilder.BIZ_SIGNS`, signs not drawn yet are skipped).
+  Garages put garage doors on the side facing the alley. Flat roofs get rooftop units and
+  the odd water tank, cottages get chimneys. Red brick and greystone fronts can get a
   bay window; some flat-roofed buildings of 3+ floors get a fire escape on a side wall.
 - Pieces are drawn as one MultiMesh per piece per cell. Only fire escapes, bays and awnings
   cast shadows; the plain massing behind the walls casts the building shadow.
