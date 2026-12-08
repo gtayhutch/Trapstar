@@ -17,28 +17,28 @@ size = Vector3(1.8000001, 1.6486943, 1.453797)
 [sub_resource type="BoxShape3D" id="BoxShape3D_xhgly"]
 size = Vector3(1.4, 0.21000001, 1.4)
 
-[node name="PlugSpot" type="Node3D" unique_id=1320330308]
+[node name="PlugSpot" type="Node3D" unique_id=1646596633]
 script = ExtResource("1_2crrb")
 
-[node name="Dre" type="Node3D" parent="." unique_id=711864727]
-transform = Transform3D(0.49999997, 0, 0.86602545, 0, 1, 0, -0.86602545, 0, 0.49999997, 0, 0, 0)
+[node name="Dre" type="Node3D" parent="." unique_id=1788621177]
+transform = Transform3D(-0.50000006, 0, -0.8660254, 0, 1, 0, 0.8660254, 0, -0.50000006, 0, 0, 0)
 script = ExtResource("2_8bf1b")
 shop_name = "Dre"
 verb = "Buy from"
 stock = Array[StringName]([&"dried_herb"])
 
-[node name="Body" type="Node3D" parent="Dre" unique_id=539684912]
+[node name="Body" type="Node3D" parent="Dre" unique_id=259600935]
 script = ExtResource("3_qlvsd")
 model_name = "Casual3_Male"
 start_animation = &"idle"
 
-[node name="Hit" type="StaticBody3D" parent="Dre" unique_id=213726052]
+[node name="Hit" type="StaticBody3D" parent="Dre" unique_id=97826197]
 
-[node name="Collision" type="CollisionShape3D" parent="Dre/Hit" unique_id=172695694]
+[node name="Collision" type="CollisionShape3D" parent="Dre/Hit" unique_id=1767741919]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
 shape = SubResource("CapsuleShape3D_3o8vn")
 
-[node name="Tag" type="Label3D" parent="Dre" unique_id=91548784]
+[node name="Tag" type="Label3D" parent="Dre" unique_id=972294281]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.2, 0)
 pixel_size = 0.004
 billboard = 1
@@ -46,33 +46,33 @@ text = "DRE"
 font_size = 40
 outline_size = 10
 
-[node name="Dumpster" type="StaticBody3D" parent="." unique_id=1352427037]
+[node name="Dumpster" type="StaticBody3D" parent="." unique_id=281684815]
 transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, -1.2, 0, 3.6)
 
 [node name="Model" type="Node3D" parent="Dumpster" unique_id=750471173 instance=ExtResource("4_o25qi")]
 transform = Transform3D(3, 0, 0, 0, 3, 0, 0, 0, 3, 0, 0, 0)
 
-[node name="Collision" type="CollisionShape3D" parent="Dumpster" unique_id=399480249]
+[node name="Collision" type="CollisionShape3D" parent="Dumpster" unique_id=685026979]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.069615185, 0.82434714, -0.057283223)
 shape = SubResource("BoxShape3D_4p33p")
 
-[node name="Pallet" type="StaticBody3D" parent="." unique_id=194145100]
+[node name="Pallet" type="StaticBody3D" parent="." unique_id=847723926]
 transform = Transform3D(0.9781476, 0, 0.2079117, 0, 1, 0, -0.2079117, 0, 0.9781476, 0.4, 0, -2.2)
 
 [node name="Model" type="Node3D" parent="Pallet" unique_id=1723240349 instance=ExtResource("5_twdd1")]
 transform = Transform3D(1.4, 0, 0, 0, 1.4, 0, 0, 0, 1.4, 0, 0, 0)
 
-[node name="Collision" type="CollisionShape3D" parent="Pallet" unique_id=975522908]
+[node name="Collision" type="CollisionShape3D" parent="Pallet" unique_id=1668227535]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.105000004, 0)
 shape = SubResource("BoxShape3D_xhgly")
 
-[node name="PalletTop" type="Node3D" parent="." unique_id=1988829855]
+[node name="PalletTop" type="Node3D" parent="." unique_id=1706938069]
 transform = Transform3D(0.8660254, 0, 0.5, 0, 1, 0, -0.5, 0, 0.8660254, 0.6, 0.21, -2)
 
 [node name="Model" type="Node3D" parent="PalletTop" unique_id=1646287031 instance=ExtResource("6_g51hh")]
 transform = Transform3D(1.4, 0, 0, 0, 1.4, 0, 0, 0, 1.4, 0, 0, 0)
 
-[node name="BackDoorLight" type="OmniLight3D" parent="." unique_id=2137605582]
+[node name="BackDoorLight" type="OmniLight3D" parent="." unique_id=311142609]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.6, 3.2, 0.5)
 light_color = Color(1, 0.78, 0.5, 1)
 light_energy = 1.6

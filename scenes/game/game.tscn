@@ -10,84 +10,84 @@
 [ext_resource type="Script" path="res://scripts/game/tutorial_route.gd" id="8_3xj4h"]
 [ext_resource type="Script" path="res://scripts/slice/hud.gd" id="9_5v6r0"]
 
-[node name="Game" type="Node3D" unique_id=545071529]
+[node name="Game" type="Node3D" unique_id=645222249]
 script = ExtResource("1_2a8rs")
 
-[node name="World" parent="." unique_id=528291878 instance=ExtResource("2_4j704")]
+[node name="World" parent="." unique_id=1391764479 instance=ExtResource("2_4j704")]
 
-[node name="Sites" type="Node3D" parent="." unique_id=415242276]
+[node name="Sites" type="Node3D" parent="." unique_id=323884029]
 
-[node name="Home" parent="Sites" unique_id=1228674490 instance=ExtResource("3_kp23o")]
+[node name="Home" parent="Sites" unique_id=1196993235 instance=ExtResource("3_kp23o")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -194.5, 0, 120)
 
-[node name="PlugSpot" parent="Sites" unique_id=1320330308 instance=ExtResource("4_5jirj")]
+[node name="PlugSpot" parent="Sites" unique_id=1646596633 instance=ExtResource("4_5jirj")]
 transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, -153, 0, -110)
 
-[node name="CornerStore" parent="Sites" unique_id=1313878343 instance=ExtResource("5_vaxfo")]
+[node name="CornerStore" parent="Sites" unique_id=152523491 instance=ExtResource("5_vaxfo")]
 transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 65.35, 0, 12)
 
-[node name="Hideout" parent="Sites" unique_id=500587468 instance=ExtResource("6_ftsea")]
+[node name="Hideout" parent="Sites" unique_id=1562453175 instance=ExtResource("6_ftsea")]
 transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, 162.5, 0, 297)
 
-[node name="Corner" parent="Sites" unique_id=1120951479 instance=ExtResource("7_otnwt")]
+[node name="Corner" parent="Sites" unique_id=710016628 instance=ExtResource("7_otnwt")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 219.7, 0, 588)
 
-[node name="TutorialRoutes" type="Node3D" parent="." unique_id=532072920]
+[node name="TutorialRoutes" type="Node3D" parent="." unique_id=57979014]
 
-[node name="ToPlug" type="Node3D" parent="TutorialRoutes" unique_id=883445216]
+[node name="ToPlug" type="Node3D" parent="TutorialRoutes" unique_id=809596698]
 script = ExtResource("8_3xj4h")
 leg = &"plug"
 
-[node name="Turn1" type="Marker3D" parent="TutorialRoutes/ToPlug" unique_id=331961975]
+[node name="Turn1" type="Marker3D" parent="TutorialRoutes/ToPlug" unique_id=885335669]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -195, 0, 8)
 
-[node name="Turn2" type="Marker3D" parent="TutorialRoutes/ToPlug" unique_id=1426285729]
+[node name="Turn2" type="Marker3D" parent="TutorialRoutes/ToPlug" unique_id=985508480]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -197.5, 0, -43.5)
 
-[node name="Turn3" type="Marker3D" parent="TutorialRoutes/ToPlug" unique_id=1476811722]
+[node name="Turn3" type="Marker3D" parent="TutorialRoutes/ToPlug" unique_id=725102946]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -155.5, 0, -43)
 
-[node name="ToStore" type="Node3D" parent="TutorialRoutes" unique_id=1757325168]
+[node name="ToStore" type="Node3D" parent="TutorialRoutes" unique_id=740425581]
 script = ExtResource("8_3xj4h")
 leg = &"store"
 
-[node name="Turn1" type="Marker3D" parent="TutorialRoutes/ToStore" unique_id=1491373589]
+[node name="Turn1" type="Marker3D" parent="TutorialRoutes/ToStore" unique_id=558939697]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -155.5, 0, -43)
 
-[node name="Turn2" type="Marker3D" parent="TutorialRoutes/ToStore" unique_id=694571670]
+[node name="Turn2" type="Marker3D" parent="TutorialRoutes/ToStore" unique_id=737622496]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -104, 0, -45)
 
-[node name="Turn3" type="Marker3D" parent="TutorialRoutes/ToStore" unique_id=1539318450]
+[node name="Turn3" type="Marker3D" parent="TutorialRoutes/ToStore" unique_id=1486604728]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -99, 0, -9)
 
-[node name="Turn4" type="Marker3D" parent="TutorialRoutes/ToStore" unique_id=2025446639]
+[node name="Turn4" type="Marker3D" parent="TutorialRoutes/ToStore" unique_id=1848956138]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 65.4, 0, -8.5)
 
-[node name="ToHideout" type="Node3D" parent="TutorialRoutes" unique_id=901861214]
+[node name="ToHideout" type="Node3D" parent="TutorialRoutes" unique_id=1791086270]
 script = ExtResource("8_3xj4h")
 leg = &"hideout"
 
-[node name="Turn1" type="Marker3D" parent="TutorialRoutes/ToHideout" unique_id=1423775453]
+[node name="Turn1" type="Marker3D" parent="TutorialRoutes/ToHideout" unique_id=1454317109]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 53, 0, 8)
 
-[node name="Turn2" type="Marker3D" parent="TutorialRoutes/ToHideout" unique_id=132502946]
+[node name="Turn2" type="Marker3D" parent="TutorialRoutes/ToHideout" unique_id=395187946]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 54, 0, 48.5)
 
-[node name="Turn3" type="Marker3D" parent="TutorialRoutes/ToHideout" unique_id=1785893881]
+[node name="Turn3" type="Marker3D" parent="TutorialRoutes/ToHideout" unique_id=1832679928]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 154.5, 0, 46.5)
 
-[node name="Turn4" type="Marker3D" parent="TutorialRoutes/ToHideout" unique_id=1900219311]
+[node name="Turn4" type="Marker3D" parent="TutorialRoutes/ToHideout" unique_id=731712245]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 156.6, 0, 290)
 
-[node name="ToCorner" type="Node3D" parent="TutorialRoutes" unique_id=1739366105]
+[node name="ToCorner" type="Node3D" parent="TutorialRoutes" unique_id=1802532264]
 script = ExtResource("8_3xj4h")
 leg = &"corner"
 
-[node name="Turn1" type="Marker3D" parent="TutorialRoutes/ToCorner" unique_id=1424202866]
+[node name="Turn1" type="Marker3D" parent="TutorialRoutes/ToCorner" unique_id=1157342074]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 158.3, 0, 398)
 
-[node name="Turn2" type="Marker3D" parent="TutorialRoutes/ToCorner" unique_id=1104888950]
+[node name="Turn2" type="Marker3D" parent="TutorialRoutes/ToCorner" unique_id=1136552036]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 219, 0, 407)
 
-[node name="HUD" type="CanvasLayer" parent="." unique_id=1549118984]
+[node name="HUD" type="CanvasLayer" parent="." unique_id=1855835233]
 script = ExtResource("9_5v6r0")
