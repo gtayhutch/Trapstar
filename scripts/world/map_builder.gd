@@ -19,6 +19,8 @@ const SEGMENT_STEP := 6.0 ## Road ribbons are split this often so they follow th
 @export var street_kit := true
 ## People walking the sidewalks around the camera (PedestrianSystem). Off in the editor.
 @export var pedestrians := true
+## Street and yard trees from the lidar canopy (TreePlanter).
+@export var trees := true
 ## How far the plain massing walls are pulled in behind the facade walls, in meters.
 @export var facade_inset := 0.3
 ## Click in the inspector to regenerate after changing the JSON.
@@ -74,6 +76,11 @@ func build() -> void:
 	_build_terrain()
 	_build_flat_layers()
 	_build_buildings()
+	if trees and data.has("trees"):
+		var holder := Node3D.new()
+		holder.name = "Trees"
+		add_child(holder)
+		TreePlanter.plant(holder, data.trees.v, build_collision and not Engine.is_editor_hint())
 	if street_signs:
 		_build_signs()
 	if _use_facades():
@@ -114,6 +121,28 @@ func _apply_clear_zones() -> void:
 		if not hit:
 			kept.append(b)
 	data.buildings = kept
+	if data.has("trees"):
+		# no trees growing through a site either
+		var tv: Array = data.trees.v
+		var keep_t := []
+		for i in range(0, tv.size(), 5):
+			var p := Vector2(tv[i], tv[i + 1])
+			var inside := false
+			for zone in zones:
+				if Geometry2D.is_point_in_polygon(p, zone) or _dist_to_poly(p, zone) < 2.0:
+					inside = true
+					break
+			if not inside:
+				keep_t.append_array(tv.slice(i, i + 5))
+		data.trees.v = keep_t
+
+
+static func _dist_to_poly(p: Vector2, poly: PackedVector2Array) -> float:
+	var best := INF
+	for k in poly.size():
+		var q := Geometry2D.get_closest_point_to_segment(p, poly[k], poly[(k + 1) % poly.size()])
+		best = minf(best, q.distance_to(p))
+	return best
 
 
 func _use_facades() -> bool:
@@ -321,8 +350,17 @@ const ROOF_FLAT := Color(0.22, 0.22, 0.23)
 const ROOF_SHINGLE := [Color(0.18, 0.18, 0.2), Color(0.26, 0.2, 0.17), Color(0.3, 0.3, 0.3), Color(0.2, 0.24, 0.26)]
 
 
+const TANK := [Color(0.78, 0.78, 0.75), Color(0.7, 0.71, 0.7), Color(0.62, 0.6, 0.55), Color(0.82, 0.8, 0.74)]
+
+
 func _wall_color(b: Dictionary, seed_i: int) -> Color:
 	var k: String = b.k
+	if k == "tank":
+		return TANK[seed_i % TANK.size()]
+	if k == "stack":
+		return BRICK[0]
+	if k == "structure":
+		return INDUSTRIAL[seed_i % INDUSTRIAL.size()]
 	if k == "industrial" or k == "warehouse" or k == "garage":
 		return INDUSTRIAL[seed_i % INDUSTRIAL.size()]
 	if b.has("roof") and seed_i % 3 == 0:

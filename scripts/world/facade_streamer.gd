@@ -190,14 +190,49 @@ func _roof_material() -> StandardMaterial3D:
 
 # ---------------------------------------------------------------- per building
 
+## Businesses that get a storefront wherever they are (corner stores on side streets too).
+const RETAIL := ["bar", "liquor", "taqueria", "bakery", "grocery", "carniceria", "currency", "pawn",
+		"phones", "barber", "salon", "laundromat", "clothing", "hardware", "pharmacy", "clinic", "dollar",
+		"office", "community"]
+
+
 func _style(b: Dictionary, area: float, storefront: bool, seed_i: int) -> String:
 	var k: String = b.k
-	if k in ["industrial", "warehouse", "garage"] or (area > 4000.0 and not storefront):
+	var biz: String = b.get("biz", "")
+	var year := int(b.get("y", 0))
+	var roll := (seed_i / 7) % 20
+	if k == "garage":
+		return "garage" if roll < 13 else "garage_block"
+	if biz in ["factory", "wholesale", "storage", "auto", "tires", "gas"]:
 		return "industrial"
+	if k in ["industrial", "warehouse", "structure"] or (area > 4000.0 and not storefront):
+		return "industrial"
+	if biz == "church":
+		return "greystone" if year < 1950 or roll < 10 else "cream"
+	if biz == "school":
+		return "cream" if year >= 1950 else ("brick" if roll < 14 else "greystone")
+	if b.get("v", 0) == 1 or b.get("c", "") == "U":
+		return "worn" # vacant or uninhabitable
 	if storefront:
 		return "store"
 	var gable: bool = b.get("roof", "flat") == "gable"
-	var roll := (seed_i / 7) % 20
+	if b.get("c", "") == "M" and roll < 12:
+		return "worn" # needs major repair
+	if year > 0:
+		# the city's year-built record decides the look of the era
+		if year >= 1990:
+			return "cream" if roll < 9 else "brick"
+		if year >= 1955:
+			return "cream" if roll < 13 else ("brick" if roll < 18 else "worn")
+		if year >= 1925:
+			return "brick" if roll < 13 else "worn"
+		if year >= 1895:
+			# two-flats and greystones
+			if gable:
+				return "brick" if roll < 12 else "worn"
+			return "brick" if roll < 9 else ("greystone" if roll < 15 else "worn")
+		# workers' cottages from the stockyards boom
+		return "worn" if roll < 10 else ("brick" if roll < 18 else "cream")
 	if gable:
 		# cottages: mostly red brick, some worn and cream
 		return "brick" if roll < 10 else ("worn" if roll < 17 else "cream")
@@ -211,6 +246,10 @@ func _style(b: Dictionary, area: float, storefront: bool, seed_i: int) -> String
 
 
 func _dress(fb: FacadeBuilder, b: Dictionary, roofs: SurfaceTool) -> void:
+	var k_: String = b.k
+	if k_ == "tank" or k_ == "stack":
+		_tank_top(roofs, b)
+		return
 	var poly := MapBuilder._pts(b.pts)
 	var c := _center(b.pts)
 	var seed_i := absi(hash(Vector2i(roundi(c.x), roundi(c.y))))
@@ -219,6 +258,7 @@ func _dress(fb: FacadeBuilder, b: Dictionary, roofs: SurfaceTool) -> void:
 	area = absf(area)
 	var n := poly.size()
 	var fronts := []
+	var dists := []
 	var best := -1
 	var best_d := INF
 	var arterial := false
@@ -228,6 +268,7 @@ func _dress(fb: FacadeBuilder, b: Dictionary, roofs: SurfaceTool) -> void:
 		var d := e - a
 		var out := (Vector2(d.y, -d.x) if ccw else Vector2(-d.y, d.x)).normalized()
 		var hit := _nearest_road((a + e) * 0.5 + out * 2.0, out)
+		dists.append(hit[0])
 		fronts.append(hit[0] < 14.0 and d.length() > 3.0)
 		if hit[0] < best_d and d.length() > 3.0:
 			best_d = hit[0]
@@ -235,17 +276,54 @@ func _dress(fb: FacadeBuilder, b: Dictionary, roofs: SurfaceTool) -> void:
 			arterial = hit[1] in ["secondary", "tertiary"]
 	if best >= 0:
 		fronts[best] = true
-	var storefront := arterial and best_d < 12.0
+	var biz: String = b.get("biz", "")
+	var storefront := (arterial and best_d < 12.0) or (biz in RETAIL and best_d < 14.0)
+	var signs := FacadeBuilder.signs_for(biz) if biz != "" else []
+	if k_ == "garage" and best >= 0:
+		# a garage opens onto the alley: the long side facing away from the street
+		var bn := _edge_out(poly, best, ccw)
+		var pick := -1
+		var score := 0.2
+		for k in n:
+			var e2 := poly[(k + 1) % n] - poly[k]
+			var sc := -_edge_out(poly, k, ccw).dot(bn) * e2.length()
+			if sc > score:
+				score = sc
+				pick = k
+		for k in n:
+			fronts[k] = k == pick
+		storefront = false
+		signs = []
 	var gable: bool = b.get("roof", "flat") == "gable"
 	var y0: float = float(b.b)
 	var wall_h: float = maxf(float(b.eave) if gable else float(b.h), 2.6)
 	var style := _style(b, area, storefront, seed_i)
-	var fire_escape := not gable and style != "industrial" and seed_i % 3 == 0
-	fb.dress(poly, ccw, y0, wall_h, style, fronts, storefront, seed_i, fire_escape)
+	if style == "store" and not storefront:
+		storefront = true
+	var fire_escape := not gable and style != "industrial" and not k_ == "garage" and seed_i % 3 == 0
+	var boarded: bool = b.get("v", 0) == 1 or b.get("c", "") == "U"
+	fb.dress(poly, ccw, y0, wall_h, style, fronts, storefront, seed_i, fire_escape, signs, boarded)
 	if gable:
 		_gable_roof(roofs, b, poly, wall_h, seed_i)
+		if seed_i % 3 != 0 and poly.size() == 4:
+			# brick chimney poking through the ridge near one gable end
+			var m0 := (poly[3] + poly[0]) * 0.5
+			var m1 := (poly[1] + poly[2]) * 0.5
+			var at := m0.lerp(m1, 0.22 if seed_i % 2 == 0 else 0.78)
+			var ye := y0 + wall_h
+			var yr := maxf(y0 + float(b.h), ye + 1.0)
+			var e := poly[1] - poly[0]
+			_box(roofs, Vector3(at.x, ye, at.y), Vector3(0.55, yr - ye + 0.9, 0.55), -atan2(e.y, e.x),
+					Color(0.4, 0.23, 0.17))
 	else:
 		_flat_roof(roofs, b, poly, wall_h)
+		if k_ != "garage":
+			_roof_clutter(roofs, b, poly, wall_h, seed_i, area, style)
+
+
+static func _edge_out(poly: PackedVector2Array, k: int, ccw: bool) -> Vector2:
+	var d := poly[(k + 1) % poly.size()] - poly[k]
+	return (Vector2(d.y, -d.x) if ccw else Vector2(-d.y, d.x)).normalized()
 
 
 func _nearest_road(p: Vector2, out: Vector2) -> Array:
@@ -307,3 +385,67 @@ func _gable_roof(st: SurfaceTool, b: Dictionary, r: PackedVector2Array, wall_h: 
 		if nrm.y < 0.0:
 			nrm = -nrm
 		MapBuilder._quad(st, ea, ec, ridge_c, ridge_a, nrm, roof)
+
+
+## Boxes on a vertex-coloured surface: rooftop units, chimneys, tank rims.
+static func _box(st: SurfaceTool, c: Vector3, size: Vector3, ang: float, col: Color) -> void:
+	var bx := Basis(Vector3.UP, ang)
+	var hx := bx.x * size.x * 0.5
+	var hz := bx.z * size.z * 0.5
+	var y1 := Vector3.UP * size.y
+	var p := [c - hx - hz, c + hx - hz, c + hx + hz, c - hx + hz]
+	for k in 4:
+		var a: Vector3 = p[k]
+		var e: Vector3 = p[(k + 1) % 4]
+		var nrm := ((a + e) * 0.5 - c).normalized()
+		MapBuilder._quad(st, a, e, e + y1, a + y1, nrm, col.darkened(0.12))
+	MapBuilder._quad(st, p[0] + y1, p[1] + y1, p[2] + y1, p[3] + y1, Vector3.UP, col)
+
+
+## Air handlers, vents and the odd water tank on commercial and apartment roofs.
+func _roof_clutter(st: SurfaceTool, b: Dictionary, poly: PackedVector2Array, wall_h: float, seed_i: int,
+		area: float, style: String) -> void:
+	if area < 110.0:
+		return
+	var residential := style in ["brick", "worn", "cream", "greystone"] and not b.has("biz")
+	var y := float(b.b) + wall_h + 0.25
+	var c := Vector2.ZERO
+	for p in poly:
+		c += p
+	c /= poly.size()
+	# main axis of the roof, so units line up with the building
+	var e := poly[1] - poly[0]
+	var ang := -atan2(e.y, e.x)
+	var units := 1 + seed_i % 2 if residential else clampi(int(area / 250.0), 1, 6)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_i
+	for i in units:
+		var off := Vector2(rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * sqrt(area) * 0.25
+		var at := c + off
+		if not Geometry2D.is_point_in_polygon(at, poly):
+			continue
+		if residential:
+			# brick chimney stack or a small vent box
+			if i == 0:
+				_box(st, Vector3(at.x, y - 0.3, at.y), Vector3(0.7, 1.6, 0.7), ang, Color(0.42, 0.24, 0.18))
+			else:
+				_box(st, Vector3(at.x, y, at.y), Vector3(0.6, 0.5, 0.6), ang, Color(0.55, 0.55, 0.53))
+		else:
+			var big := rng.randf() < 0.5
+			var sz := Vector3(2.2, 1.3, 1.5) if big else Vector3(1.1, 0.9, 1.1)
+			_box(st, Vector3(at.x, y, at.y), sz, ang, Color(0.62, 0.62, 0.6) if rng.randf() < 0.7 else Color(0.5, 0.5, 0.47))
+	if not residential and area > 600.0 and seed_i % 5 == 0:
+		# a rooftop water tank on stilts, Chicago style
+		var at2 := c + Vector2(sqrt(area) * 0.2, 0).rotated(float(seed_i % 6))
+		if Geometry2D.is_point_in_polygon(at2, poly):
+			for lx in [-0.8, 0.8]:
+				for lz in [-0.8, 0.8]:
+					_box(st, Vector3(at2.x + lx, y, at2.y + lz), Vector3(0.2, 2.2, 0.2), 0.0, Color(0.25, 0.22, 0.2))
+			_box(st, Vector3(at2.x, y + 2.2, at2.y), Vector3(2.6, 2.6, 2.6), 0.4, Color(0.42, 0.33, 0.25))
+
+
+## A rim and walkway on top of a storage tank or silo.
+func _tank_top(st: SurfaceTool, b: Dictionary) -> void:
+	var c := _center(b.pts)
+	var y := float(b.b) + float(b.h)
+	_box(st, Vector3(c.x, y - 0.05, c.y), Vector3(1.4, 0.9, 1.4), 0.0, Color(0.58, 0.58, 0.56))
