@@ -16,6 +16,7 @@ var open := false:
 				_arms.visible = not value
 var _shape: CollisionShape3D
 var _arms: Node3D
+var _beep: AudioStreamPlayer3D
 
 
 func setup(width: float, color: Color) -> void:
@@ -25,17 +26,32 @@ func setup(width: float, color: Color) -> void:
 	_shape.shape = b
 	_shape.position = Vector3(0, 0.75, 0)
 	add_child(_shape)
+	var n := maxi(2, int(width / 0.9))
+	var turnstile := MetroMaterials.model("turnstile")
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var n := maxi(2, int(width / 0.9))
 	for k in n + 1:
 		var z := -width * 0.5 + width * k / float(n)
-		MetroMesh.abox(st, Vector3(0, 0.5, z), Vector3(0.5, 1.0, 0.18), Color(0.55, 0.56, 0.58))
-		MetroMesh.abox(st, Vector3(0, 1.02, z), Vector3(0.52, 0.05, 0.2), color)
-	var mi := MeshInstance3D.new()
-	mi.mesh = st.commit()
-	mi.material_override = MetroMesh.vertex_material(0.5, 0.4)
-	add_child(mi)
+		if turnstile:
+			# card reader faces the street side (-x)
+			var t: Node3D = turnstile.instantiate()
+			t.position = Vector3(0, 0, z)
+			t.rotation.y = -PI * 0.5
+			add_child(t)
+		else:
+			MetroMesh.abox(st, Vector3(0, 0.5, z), Vector3(0.5, 1.0, 0.18), Color(0.55, 0.56, 0.58))
+			MetroMesh.abox(st, Vector3(0, 1.02, z), Vector3(0.52, 0.05, 0.2), color)
+	if turnstile == null:
+		var mi := MeshInstance3D.new()
+		mi.mesh = st.commit()
+		mi.material_override = MetroMesh.vertex_material(0.5, 0.4)
+		add_child(mi)
+	_beep = AudioStreamPlayer3D.new()
+	_beep.stream = MetroMaterials.sound("gate_beep")
+	_beep.bus = "SFX"
+	_beep.unit_size = 4.0
+	_beep.position = Vector3(0, 1.0, 0)
+	add_child(_beep)
 	_arms = Node3D.new()
 	_arms.position = Vector3(0, 0.85, 0)
 	add_child(_arms)
@@ -65,7 +81,10 @@ func interact(_player: Node) -> void:
 	if line == null or line.fare_valid():
 		return
 	if line.pay_fare():
-		Sfx.play_ui(self, Sfx.BUY, -10.0)
+		if _beep and _beep.stream:
+			_beep.play()
+		else:
+			Sfx.play_ui(self, Sfx.BUY, -10.0)
 		SliceUtil.toast(get_tree(), "Fare paid. Transfers free for a while.")
 	else:
 		Sfx.play_ui(self, Sfx.ERROR, -10.0)

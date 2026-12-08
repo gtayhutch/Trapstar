@@ -9,6 +9,10 @@ const HEIGHT := 2.45
 const DOOR_X := [-3.6, 3.6]
 const DOOR_W := 1.3
 const DOOR_H := 2.0
+## The cab model (train_cab_front.glb) sits past each driving end of the car.
+const CAB_DEPTH := 2.0
+## Cab model's wheel bottoms are at its origin; the car's are 1 m under the floor.
+const CAB_Y := -1.0
 
 const STEEL := Color(0.62, 0.64, 0.66)
 const STEEL_DARK := Color(0.4, 0.41, 0.43)
@@ -50,10 +54,11 @@ func setup(car_length: float, car_width: float, side: int, line_color: Color, ca
 	add_child(mi)
 	_build_collision()
 	_build_doors()
-	if cab_front:
-		_add_sign(1)
-	if cab_back:
-		_add_sign(-1)
+	for e in [1, -1]:
+		if cab_front if e > 0 else cab_back:
+			_add_cab(e)
+			_add_sign(e)
+	_add_decals()
 	doors = 0.0
 
 
@@ -86,23 +91,21 @@ func _body_mesh(cab_front: bool, cab_back: bool) -> ArrayMesh:
 	var W := width
 	var hl := L * 0.5
 	var hw := W * 0.5
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var gst := SurfaceTool.new()
-	gst.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var p := MetroMesh.Parts.new()
+	p.overrides = {"glass": _glass_mat, "light": _light_mat}
 	# Underframe, trucks and floor.
-	MetroMesh.abox(st, Vector3(0, -0.15, 0), Vector3(L, 0.3, W), STEEL_DARK)
-	MetroMesh.abox(st, Vector3(0, -0.45, 0), Vector3(L - 1.6, 0.3, W - 0.3), UNDER)
+	p.abox("fluted", Vector3(0, -0.15, 0), Vector3(L, 0.3, W), Color(0.62, 0.62, 0.64))
+	p.abox("plain", Vector3(0, -0.45, 0), Vector3(L - 1.6, 0.3, W - 0.3), UNDER)
 	for x in [-hl + 2.2, hl - 2.2]:
-		MetroMesh.abox(st, Vector3(x, -0.6, 0), Vector3(2.4, 0.4, W - 0.5), UNDER)
+		p.abox("plain", Vector3(x, -0.6, 0), Vector3(2.4, 0.4, W - 0.5), UNDER)
 		for z in [-0.72, 0.72]:
-			MetroMesh.abox(st, Vector3(x - 0.75, -0.66, z), Vector3(0.68, 0.68, 0.12), Color(0.08, 0.08, 0.08))
-			MetroMesh.abox(st, Vector3(x + 0.75, -0.66, z), Vector3(0.68, 0.68, 0.12), Color(0.08, 0.08, 0.08))
-	MetroMesh.abox(st, Vector3(0, 0.005, 0), Vector3(L - 0.2, 0.01, W - 0.2), FLOOR)
+			p.abox("plain", Vector3(x - 0.75, -0.66, z), Vector3(0.68, 0.68, 0.12), Color(0.08, 0.08, 0.08))
+			p.abox("plain", Vector3(x + 0.75, -0.66, z), Vector3(0.68, 0.68, 0.12), Color(0.08, 0.08, 0.08))
+	p.abox("train_floor", Vector3(0, 0.005, 0), Vector3(L - 0.2, 0.01, W - 0.2), Color.WHITE)
 	# Roof.
-	MetroMesh.abox(st, Vector3(0, HEIGHT + 0.07, 0), Vector3(L, 0.14, W), STEEL)
-	MetroMesh.abox(st, Vector3(0, HEIGHT + 0.2, 0), Vector3(L - 0.3, 0.14, W - 0.7), STEEL)
-	MetroMesh.abox(st, Vector3(0, HEIGHT - 0.02, 0), Vector3(L - 0.6, 0.04, W - 0.3), Color(0.82, 0.82, 0.8))
+	p.abox("fluted", Vector3(0, HEIGHT + 0.07, 0), Vector3(L, 0.14, W), Color.WHITE)
+	p.abox("fluted", Vector3(0, HEIGHT + 0.2, 0), Vector3(L - 0.3, 0.14, W - 0.7), Color.WHITE)
+	p.abox("ceiling", Vector3(0, HEIGHT - 0.02, 0), Vector3(L - 0.6, 0.04, W - 0.3), Color.WHITE)
 	# Side walls: steel below, a dark window band, steel above, a stripe in the line color.
 	for side in [-1, 1]:
 		var z: float = side * (hw - 0.04)
@@ -115,69 +118,106 @@ func _body_mesh(cab_front: bool, cab_back: bool) -> ArrayMesh:
 				x0 = dx + DOOR_W * 0.5
 			spans.append([x0, hl])
 			for dx in DOOR_X:
-				MetroMesh.abox(st, Vector3(dx, (DOOR_H + HEIGHT) * 0.5, z), Vector3(DOOR_W, HEIGHT - DOOR_H, 0.08), STEEL)
-				MetroMesh.abox(st, Vector3(dx, -0.01, z - side * 0.1), Vector3(DOOR_W, 0.02, 0.2), Color(0.85, 0.7, 0.2))
+				p.abox("fluted", Vector3(dx, (DOOR_H + HEIGHT) * 0.5, z), Vector3(DOOR_W, HEIGHT - DOOR_H, 0.08), Color.WHITE)
+				p.abox("plain", Vector3(dx, -0.01, z - side * 0.1), Vector3(DOOR_W, 0.02, 0.2), Color(0.85, 0.7, 0.2))
 		for sp in spans:
 			var a: float = sp[0]
 			var b: float = sp[1]
 			var cx := (a + b) * 0.5
 			var w := b - a
-			MetroMesh.abox(st, Vector3(cx, 0.48, z), Vector3(w, 0.96, 0.08), STEEL)
-			MetroMesh.abox(gst, Vector3(cx, 1.4, z), Vector3(w, 0.88, 0.02), GLASS)
-			MetroMesh.abox(st, Vector3(cx, 2.15, z), Vector3(w, 0.6, 0.08), STEEL)
-			MetroMesh.abox(st, Vector3(cx, 0.8, z + side * 0.045), Vector3(w, 0.14, 0.01), stripe)
+			p.abox("fluted", Vector3(cx, 0.48, z), Vector3(w, 0.96, 0.08), Color.WHITE)
+			p.abox("glass", Vector3(cx, 1.4, z), Vector3(w, 0.88, 0.02), GLASS)
+			p.abox("fluted", Vector3(cx, 2.15, z), Vector3(w, 0.6, 0.08), Color.WHITE)
+			p.abox("plain", Vector3(cx, 0.8, z + side * 0.045), Vector3(w, 0.14, 0.01), stripe)
 			# window mullions
 			var n := int(w / 2.2)
 			for k in range(1, n + 1):
 				var mx := a + w * k / float(n + 1)
-				MetroMesh.abox(st, Vector3(mx, 1.4, z + side * 0.02), Vector3(0.08, 0.88, 0.04), STEEL)
+				p.abox("fluted", Vector3(mx, 1.4, z + side * 0.02), Vector3(0.08, 0.88, 0.04), Color.WHITE)
 		# bench seats along the wall, between the doors
 		for sp in [[-hl + 0.4, DOOR_X[0] - DOOR_W * 0.5 - 0.3], [DOOR_X[0] + DOOR_W * 0.5 + 0.3, DOOR_X[1] - DOOR_W * 0.5 - 0.3], [DOOR_X[1] + DOOR_W * 0.5 + 0.3, hl - 0.4]]:
 			var a2: float = sp[0]
 			var b2: float = sp[1]
-			MetroMesh.abox(st, Vector3((a2 + b2) * 0.5, 0.22, side * (hw - 0.32)), Vector3(b2 - a2, 0.44, 0.5), SEAT.darkened(0.2))
-			MetroMesh.abox(st, Vector3((a2 + b2) * 0.5, 0.46, side * (hw - 0.32)), Vector3(b2 - a2, 0.06, 0.5), SEAT)
-			MetroMesh.abox(st, Vector3((a2 + b2) * 0.5, 0.8, side * (hw - 0.1)), Vector3(b2 - a2, 0.6, 0.06), SEAT)
+			p.abox("seat", Vector3((a2 + b2) * 0.5, 0.22, side * (hw - 0.32)), Vector3(b2 - a2, 0.44, 0.5), Color(0.75, 0.75, 0.75))
+			p.abox("seat", Vector3((a2 + b2) * 0.5, 0.46, side * (hw - 0.32)), Vector3(b2 - a2, 0.06, 0.5), Color.WHITE)
+			p.abox("seat", Vector3((a2 + b2) * 0.5, 0.8, side * (hw - 0.1)), Vector3(b2 - a2, 0.6, 0.06), Color.WHITE)
 	# Poles by each door.
 	for dx in DOOR_X:
 		for off in [-1.0, 1.0]:
-			MetroMesh.abox(st, Vector3(dx + off, HEIGHT * 0.5, 0), Vector3(0.05, HEIGHT, 0.05), POLE)
-	MetroMesh.abox(st, Vector3(0, 1.95, -0.35), Vector3(L - 1.0, 0.04, 0.04), POLE)
-	MetroMesh.abox(st, Vector3(0, 1.95, 0.35), Vector3(L - 1.0, 0.04, 0.04), POLE)
+			p.abox("plain", Vector3(dx + off, HEIGHT * 0.5, 0), Vector3(0.05, HEIGHT, 0.05), POLE)
+	p.abox("plain", Vector3(0, 1.95, -0.35), Vector3(L - 1.0, 0.04, 0.04), POLE)
+	p.abox("plain", Vector3(0, 1.95, 0.35), Vector3(L - 1.0, 0.04, 0.04), POLE)
 	# End walls, with a windshield, headlights and marker lights on cab ends.
 	for e in [-1, 1]:
 		var x: float = e * (hl - 0.04)
 		var cab: bool = cab_front if e > 0 else cab_back
-		MetroMesh.abox(st, Vector3(x, 0.48, 0), Vector3(0.08, 0.96, W), STEEL)
-		MetroMesh.abox(st, Vector3(x, 2.15, 0), Vector3(0.08, 0.6, W), STEEL)
+		p.abox("fluted", Vector3(x, 0.48, 0), Vector3(0.08, 0.96, W), Color.WHITE)
+		p.abox("fluted", Vector3(x, 2.15, 0), Vector3(0.08, 0.6, W), Color.WHITE)
 		if cab:
-			MetroMesh.abox(gst, Vector3(x, 1.4, 0), Vector3(0.02, 0.88, W), GLASS)
+			p.abox("glass", Vector3(x, 1.4, 0), Vector3(0.02, 0.88, W), GLASS)
 		else:
-			MetroMesh.abox(st, Vector3(x, 1.4, -hw + 0.4), Vector3(0.08, 0.88, 0.8), STEEL)
-			MetroMesh.abox(st, Vector3(x, 1.4, hw - 0.4), Vector3(0.08, 0.88, 0.8), STEEL)
-			MetroMesh.abox(gst, Vector3(x, 1.4, 0), Vector3(0.02, 0.88, W - 1.6), GLASS)
+			p.abox("fluted", Vector3(x, 1.4, -hw + 0.4), Vector3(0.08, 0.88, 0.8), Color.WHITE)
+			p.abox("fluted", Vector3(x, 1.4, hw - 0.4), Vector3(0.08, 0.88, 0.8), Color.WHITE)
+			p.abox("glass", Vector3(x, 1.4, 0), Vector3(0.02, 0.88, W - 1.6), GLASS)
 		if cab:
-			MetroMesh.abox(st, Vector3(x + e * 0.03, 0.8, 0), Vector3(0.02, 0.14, W - 0.1), stripe)
-			MetroMesh.abox(st, Vector3(x - e * 0.6, 1.0, -hw + 0.5), Vector3(0.05, 2.0, 0.05), STEEL_DARK)
+			p.abox("plain", Vector3(x + e * 0.03, 0.8, 0), Vector3(0.02, 0.14, W - 0.1), stripe)
+			p.abox("fluted", Vector3(x - e * 0.6, 1.0, -hw + 0.5), Vector3(0.05, 2.0, 0.05), Color(0.62, 0.62, 0.64))
 		else:
 			# gangway bellows between cars
-			MetroMesh.abox(st, Vector3(x + e * 0.3, 1.1, 0), Vector3(0.55, 2.1, 1.2), UNDER)
-	var mesh := st.commit()
-	mesh.surface_set_material(0, _body_mat)
+			p.abox("plain", Vector3(x + e * 0.3, 1.1, 0), Vector3(0.55, 2.1, 1.2), UNDER)
 	# Emissive bits: ceiling light strip, headlights.
-	var lst := SurfaceTool.new()
-	lst.begin(Mesh.PRIMITIVE_TRIANGLES)
-	MetroMesh.abox(lst, Vector3(0, HEIGHT - 0.06, 0), Vector3(L - 1.5, 0.03, 0.25), Color.WHITE)
-	for e in [-1, 1]:
-		if (cab_front if e > 0 else cab_back):
-			for z in [-hw + 0.35, hw - 0.35]:
-				MetroMesh.abox(lst, Vector3(e * (hl + 0.01), 0.55, z), Vector3(0.04, 0.16, 0.3), Color.WHITE)
-	lst.commit(mesh)
-	mesh.surface_set_material(1, _light_mat)
-	gst.commit(mesh)
-	mesh.surface_set_material(2, _glass_mat)
+	p.abox("light", Vector3(0, HEIGHT - 0.06, 0), Vector3(L - 1.5, 0.03, 0.25))
+	var mesh := p.commit()
 	_mesh_cache[key] = mesh
 	return mesh
+
+
+func _add_cab(end: int) -> void:
+	var cab := MetroMaterials.model("train_cab_front")
+	if cab == null:
+		return
+	var n: Node3D = cab.instantiate()
+	n.name = "Cab_%s" % ("front" if end > 0 else "back")
+	n.position = Vector3(end * (length * 0.5 + CAB_DEPTH * 0.5), CAB_Y, 0)
+	n.rotation.y = PI * 0.5 * end
+	add_child(n)
+	for mi in n.find_children("Cab shell*", "MeshInstance3D", true, false):
+		(mi as MeshInstance3D).material_override = MetroMaterials.triplanar("fluted")
+	_shape(Vector3(end * (length * 0.5 + CAB_DEPTH * 0.5), 1.0, 0), Vector3(CAB_DEPTH, 3.4, width))
+
+
+## Ads above the windows and a route map over each end door, inside the car.
+func _add_decals() -> void:
+	var hl := length * 0.5
+	var hw := width * 0.5
+	var spans := [[-hl + 0.4, DOOR_X[0] - DOOR_W * 0.5 - 0.2], [DOOR_X[0] + DOOR_W * 0.5 + 0.2, DOOR_X[1] - DOOR_W * 0.5 - 0.2], [DOOR_X[1] + DOOR_W * 0.5 + 0.2, hl - 0.4]]
+	var k := get_instance_id() % 3
+	for side in [-1, 1]:
+		for sp in spans:
+			var cx: float = (sp[0] + sp[1]) * 0.5
+			var w: float = minf(sp[1] - sp[0] - 0.2, 2.8)
+			# facing into the car (-side along z)
+			var b := Basis(Vector3.UP, 0.0 if side < 0 else PI)
+			_decal("car_ad_%d" % (1 + k % 3), Transform3D(b, Vector3(cx, 2.1, side * (hw - 0.09))), w)
+			k += 1
+	for e in [-1, 1]:
+		var b := Basis(Vector3.UP, PI * 0.5 if e < 0 else -PI * 0.5)
+		_decal("route_map_strip", Transform3D(b, Vector3(e * (hl - 0.09), 2.15, 0)), 1.9)
+
+
+func _decal(name_: String, xf: Transform3D, w: float) -> void:
+	var tex := MetroMaterials.decal(name_)
+	if tex == null:
+		return
+	var sp := Sprite3D.new()
+	sp.texture = tex
+	sp.pixel_size = w / float(tex.get_width())
+	sp.shaded = true
+	sp.double_sided = false
+	sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	sp.transform = xf
+	add_child(sp)
 
 
 func _shape(center: Vector3, size: Vector3) -> CollisionShape3D:
@@ -253,12 +293,12 @@ func _apply_doors() -> void:
 
 func _add_sign(end: int) -> void:
 	var l := Label3D.new()
-	l.font_size = 40
+	l.font_size = 26
 	l.pixel_size = 0.006
 	l.outline_size = 0
 	l.modulate = Color(1.0, 0.72, 0.3)
 	l.double_sided = false
-	l.position = Vector3(end * (length * 0.5 + 0.05), 2.12, 0)
+	l.position = Vector3(end * (length * 0.5 + CAB_DEPTH + 0.07), 2.34, 0)
 	l.rotation.y = PI * 0.5 if end > 0 else -PI * 0.5
 	l.text = ""
 	add_child(l)

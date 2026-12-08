@@ -45,6 +45,8 @@ var _glow: StandardMaterial3D
 var _lights: Array[OmniLight3D] = []
 var _crossings := {}
 var _rider_car: MetroCar
+var _ride_player: AudioStreamPlayer
+var _ride_level := 0.0
 
 
 func _ready() -> void:
@@ -130,12 +132,82 @@ func _update_trains(_delta: float) -> void:
 			car.set_meta("placed", true)
 			car.doors = float(state.doors)
 			car.set_destination("%s  %s" % [l.name.to_upper(), dest])
+		_train_sounds(tr, state, _delta)
 		var stop := String(state.stop) if not state.moving and float(state.doors) > 0.0 else ""
 		if stop != tr.last_stop:
 			tr.last_stop = stop
 			if stop != "" and rider and rider in cars:
 				_announce(l, stop, String(state.toward))
 	_rider_car = rider
+	_update_ride_loop(rider)
+
+
+func _cue(tr: Dictionary, cue: String) -> void:
+	if tr.cue == cue:
+		return
+	tr.cue = cue
+	var parts := cue.split(":")
+	var p: AudioStreamPlayer3D = tr.fx.get(parts[0])
+	if p and p.stream and p.is_inside_tree():
+		p.play()
+
+
+## Picks the one-shot for where the train is in its timetable segment. Each cue
+## names its segment so it plays once per stop.
+func _train_sounds(tr: Dictionary, state: Dictionary, delta: float) -> void:
+	var s := float(state.s)
+	if not is_nan(float(tr.last_s)) and delta > 0.0:
+		tr.speed = lerpf(float(tr.speed), absf(s - float(tr.last_s)) / delta, 0.2)
+	tr.last_s = s
+	var rumble: AudioStreamPlayer3D = tr.rumble
+	if rumble.stream:
+		var k := clampf(float(tr.speed) / 18.0, 0.0, 1.0)
+		rumble.volume_db = linear_to_db(maxf(k, 0.0001)) - 2.0
+		rumble.pitch_scale = 0.8 + 0.25 * k
+		if k > 0.02 and not rumble.playing and rumble.is_inside_tree():
+			rumble.play()
+		elif k <= 0.02 and rumble.playing:
+			rumble.stop()
+	var stop := String(state.stop)
+	var left := float(state.seg_left)
+	if state.moving:
+		if float(state.seg_t) < 0.5:
+			_cue(tr, "train_depart:" + stop)
+		elif left < 9.0:
+			_cue(tr, "train_arrive:" + stop)
+	else:
+		if float(state.doors) > 0.0 and float(state.seg_t) < 2.5:
+			_cue(tr, "doors_open:" + stop)
+		elif left < 1.0 + 1.2 + 0.3 and left > 1.5:
+			_cue(tr, "doors_close:" + stop)
+		elif left < 1.0 + 1.2 + 1.6 and left > 2.5:
+			_cue(tr, "doors_chime:" + stop)
+
+
+## The inside-the-car loop plays while the player rides, louder with speed.
+func _update_ride_loop(rider: MetroCar) -> void:
+	if _ride_player == null:
+		_ride_player = AudioStreamPlayer.new()
+		_ride_player.name = "RideLoop"
+		_ride_player.stream = MetroMaterials.sound("train_ride_loop", true)
+		_ride_player.bus = "SFX"
+		add_child(_ride_player)
+	if _ride_player.stream == null:
+		return
+	var speed := 0.0
+	if rider:
+		for tr in trains:
+			if rider in tr.cars:
+				speed = float(tr.speed)
+	var target := clampf(0.25 + speed / 18.0, 0.0, 1.0) if rider else 0.0
+	_ride_level = move_toward(_ride_level, target, get_physics_process_delta_time() * 1.5)
+	if _ride_level > 0.01:
+		_ride_player.volume_db = linear_to_db(_ride_level) - 4.0
+		_ride_player.pitch_scale = 0.85 + 0.2 * clampf(speed / 18.0, 0.0, 1.0)
+		if not _ride_player.playing:
+			_ride_player.play()
+	elif _ride_player.playing:
+		_ride_player.stop()
 
 
 func _announce(l: MetroData.Line, stop: String, toward: String) -> void:
@@ -184,7 +256,35 @@ func _build_trains(l: MetroData.Line) -> void:
 			holder.add_child(car)
 			car.setup(data.car_length, data.car_width, l.door_side[ti], l.color, k == l.cars - 1, k == 0)
 			cars.append(car)
-		trains.append({"line": l.id, "track": ti, "offset": tt.offset_for(ti, count), "cars": cars, "last_stop": ""})
+		var tr := {"line": l.id, "track": ti, "offset": tt.offset_for(ti, count), "cars": cars, "last_stop": "", "last_s": NAN, "speed": 0.0, "cue": ""}
+		_add_train_audio(tr, cars[cars.size() / 2])
+		trains.append(tr)
+
+
+## Sounds ride on the middle car: a rumble loop that follows speed, and one-shot
+## players for arrive, depart and the doors.
+func _add_train_audio(tr: Dictionary, car: MetroCar) -> void:
+	var rumble := AudioStreamPlayer3D.new()
+	rumble.name = "Rumble"
+	rumble.stream = MetroMaterials.sound("train_pass_overhead", true)
+	rumble.bus = "SFX"
+	rumble.unit_size = 14.0
+	rumble.max_distance = 220.0
+	rumble.volume_db = -80.0
+	car.add_child(rumble)
+	tr.rumble = rumble
+	var fx := {}
+	for n in ["train_arrive", "train_depart", "doors_open", "doors_close", "doors_chime"]:
+		var p := AudioStreamPlayer3D.new()
+		p.name = n
+		p.stream = MetroMaterials.sound(n)
+		p.bus = "SFX"
+		p.unit_size = 10.0 if n.begins_with("train") else 5.0
+		p.max_distance = 160.0 if n.begins_with("train") else 50.0
+		p.position = Vector3(0, 1.2, 0)
+		car.add_child(p)
+		fx[n] = p
+	tr.fx = fx
 
 
 ## Next departures from a station: [{in, leaves, toward (station name), line (name)}], soonest first.
@@ -272,18 +372,17 @@ func _platform_at(l: MetroData.Line, s: float) -> MetroData.Station:
 
 
 class Chunk:
-	var vis := SurfaceTool.new()
+	var vis := MetroMesh.Parts.new()
 	var col := SurfaceTool.new()
 	var has_col := false
 
 	func _init() -> void:
-		vis.begin(Mesh.PRIMITIVE_TRIANGLES)
 		col.begin(Mesh.PRIMITIVE_TRIANGLES)
 
-	func add(xf: Transform3D, size: Vector3, c: Color, solid := false) -> void:
-		MetroMesh.box(vis, xf, size, c)
+	func add(key: String, xf: Transform3D, size: Vector3, solid := false, tint := Color.WHITE) -> void:
+		vis.add(key, xf, size, tint)
 		if solid:
-			MetroMesh.box(col, xf, size, c)
+			MetroMesh.box(col, xf, size, Color.WHITE)
 			has_col = true
 
 	func solid_only(xf: Transform3D, size: Vector3) -> void:
@@ -291,11 +390,10 @@ class Chunk:
 		has_col = true
 
 
-func _commit(name_: String, ch: Chunk) -> void:
+func _commit(name_: String, ch: Chunk) -> MeshInstance3D:
 	var mesh := ch.vis.commit()
 	if mesh.get_surface_count() == 0:
-		return
-	mesh.surface_set_material(0, _mat)
+		return null
 	var mi := MeshInstance3D.new()
 	mi.name = name_
 	mi.mesh = mesh
@@ -309,6 +407,7 @@ func _commit(name_: String, ch: Chunk) -> void:
 		cs.shape = shape
 		body.add_child(cs)
 		mi.add_child(body)
+	return mi
 
 
 func _frame(l: MetroData.Line, s: float, lateral: float, y: float) -> Transform3D:
@@ -335,23 +434,18 @@ func _build_structure(l: MetroData.Line) -> void:
 		# Deck slab (split around a station's ramp opening) and its edge girders.
 		if hole:
 			var hw := RAMP_WIDTH * 0.5 + 0.1
-			var left := (l.deck.x + -hw) * 0.5
-			var right := (hw + l.deck.y) * 0.5
-			ch.add(_frame(l, sm, left, deck_top - 0.15), Vector3(seg + 0.02, 0.3, -hw - l.deck.x), CONCRETE.darkened(0.25), true)
-			ch.add(_frame(l, sm, right, deck_top - 0.15), Vector3(seg + 0.02, 0.3, l.deck.y - hw), CONCRETE.darkened(0.25), true)
+			ch.add("deck", _frame(l, sm, (l.deck.x - hw) * 0.5, deck_top - 0.15), Vector3(seg + 0.02, 0.3, -hw - l.deck.x), true)
+			ch.add("deck", _frame(l, sm, (hw + l.deck.y) * 0.5, deck_top - 0.15), Vector3(seg + 0.02, 0.3, l.deck.y - hw), true)
 		else:
-			ch.add(_frame(l, sm, deck_mid, deck_top - 0.15), Vector3(seg + 0.02, 0.3, deck_w), CONCRETE.darkened(0.25), true)
+			ch.add("deck", _frame(l, sm, deck_mid, deck_top - 0.15), Vector3(seg + 0.02, 0.3, deck_w), true)
 		for e in [l.deck.x, l.deck.y]:
-			ch.add(_frame(l, sm, e, deck_top - 0.6), Vector3(seg + 0.02, 1.2, 0.25), RUST)
+			ch.add("girder", _frame(l, sm, e, deck_top - 0.6), Vector3(seg + 0.02, 1.2, 0.25))
 		for t in l.tracks:
 			for g in [-1.0, 1.0]:
-				ch.add(_frame(l, sm, t + g * 0.9, deck_top - 0.85), Vector3(seg + 0.02, 0.9, 0.2), RUST_DARK)
+				ch.add("girder", _frame(l, sm, t + g * 0.9, deck_top - 0.85), Vector3(seg + 0.02, 0.9, 0.2), false, Color(0.7, 0.7, 0.7))
+			ch.add("track_bed", _frame(l, sm, t, deck_top + 0.04), Vector3(seg + 0.02, 0.08, 2.7))
 			for r in [-0.72, 0.72]:
-				ch.add(_frame(l, sm, t + r, ry - 0.08), Vector3(seg + 0.02, 0.14, 0.09), RAIL)
-			var k := 0.0
-			while k < seg:
-				ch.add(_frame(l, s + k + 0.3, t, deck_top + 0.06), Vector3(0.28, 0.12, 2.5), TIE)
-				k += 1.2
+				ch.add("rail", _frame(l, sm, t + r, ry - 0.08), Vector3(seg + 0.02, 0.14, 0.09))
 		# Edge railings (open along a side platform).
 		var plat := _platform_at(l, sm)
 		for e in [l.deck.x, l.deck.y]:
@@ -359,42 +453,111 @@ func _build_structure(l: MetroData.Line) -> void:
 			if side_open and absf(e - l.tracks[0]) < 2.0:
 				continue
 			var inward := 0.15 if e < deck_mid else -0.15
-			ch.add(_frame(l, sm, e + inward, deck_top + 1.05), Vector3(seg + 0.02, 0.07, 0.07), STEEL_DARK)
-			ch.add(_frame(l, sm, e + inward, deck_top + 0.45), Vector3(seg + 0.02, 0.05, 0.05), STEEL_DARK)
+			ch.add("steel_dark", _frame(l, sm, e + inward, deck_top + 1.05), Vector3(seg + 0.02, 0.07, 0.07))
+			ch.add("steel_dark", _frame(l, sm, e + inward, deck_top + 0.45), Vector3(seg + 0.02, 0.05, 0.05))
 			ch.solid_only(_frame(l, sm, e + inward, deck_top + 0.6), Vector3(seg + 0.02, 1.2, 0.1))
-			ch.add(_frame(l, s, e + inward, deck_top + 0.55), Vector3(0.07, 1.1, 0.07), STEEL_DARK)
+			ch.add("steel_dark", _frame(l, s, e + inward, deck_top + 0.55), Vector3(0.07, 1.1, 0.07))
 		s += seg
 	# End barriers where the structure runs off the map.
 	for se in [0.5, l.length - 0.5]:
 		var ch: Chunk = chunks.get(int(se / CHUNK), chunks.values()[0])
-		ch.add(_frame(l, se, deck_mid, deck_top + 0.75), Vector3(0.4, 1.5, deck_w), Color(0.75, 0.6, 0.2), true)
+		ch.add("plain", _frame(l, se, deck_mid, deck_top + 0.75), Vector3(0.4, 1.5, deck_w), true, Color(0.75, 0.6, 0.2))
+		var end_dir := 1.0 if se < 1.0 else -1.0
+		_decal("sign_no_trespassing", _face_xf(l, se + end_dir * 0.25, deck_mid, deck_top + 0.9, end_dir), 0.8)
 	# Columns and cross beams.
 	var cs := COLUMN_STEP * 0.5
+	var n_col := 0
 	while cs < l.length:
 		if not _on_street(l, cs, 0.8):
-			var key := int(cs / CHUNK)
-			var ch: Chunk = chunks.get(key, chunks.values()[0])
+			n_col += 1
+			var ch: Chunk = chunks.get(int(cs / CHUNK), chunks.values()[0])
 			var in_hole := _ramp_hole(l, cs) != null
 			for e in [l.deck.x + 0.35, l.deck.y - 0.35]:
 				var p := l.offset_point(cs, e)
 				var gy := ground(p.x, p.y) - 0.3
 				var top := deck_top - 1.2
 				var h := maxf(0.5, top - gy)
-				ch.add(_frame(l, cs, e, gy + h * 0.5), Vector3(0.55, h, 0.55), RUST, true)
-				ch.add(_frame(l, cs, e, gy + 0.25), Vector3(0.9, 0.5, 0.9), CONCRETE.darkened(0.1), true)
+				ch.add("girder", _frame(l, cs, e, gy + h * 0.5), Vector3(0.55, h, 0.55), true)
+				ch.add("column_base", _frame(l, cs, e, gy + 0.35), Vector3(0.9, 0.7, 0.9), true)
+				_column_decals(l, cs, e, gy + 0.3, h, n_col, e > deck_mid)
 			if not in_hole:
-				ch.add(_frame(l, cs, deck_mid, deck_top - 1.5), Vector3(0.5, 0.6, deck_w + 0.5), RUST)
-				# X bracing between the pair
-				var bh := deck_top - 1.8 - ground(l.offset_point(cs, deck_mid).x, l.offset_point(cs, deck_mid).y)
+				ch.add("girder", _frame(l, cs, deck_mid, deck_top - 1.5), Vector3(0.5, 0.6, deck_w + 0.5))
+				var mp := l.offset_point(cs, deck_mid)
+				var bh := deck_top - 1.8 - ground(mp.x, mp.y)
 				if bh > 3.0 and deck_w > 5.0:
 					var ang := atan2(bh - 1.0, deck_w - 0.7)
 					for sgn in [-1.0, 1.0]:
 						var xf := _frame(l, cs, deck_mid, deck_top - 1.8 - bh * 0.5 + 0.5)
 						xf.basis = xf.basis * Basis(Vector3.RIGHT, sgn * ang)
-						ch.add(xf, Vector3(0.12, 0.12, sqrt(pow(deck_w - 0.7, 2) + pow(bh - 1.0, 2))), RUST_DARK)
+						ch.add("girder", xf, Vector3(0.12, 0.12, sqrt(pow(deck_w - 0.7, 2) + pow(bh - 1.0, 2))), false, Color(0.7, 0.7, 0.7))
 		cs += COLUMN_STEP
 	for key in chunks:
 		_commit("Structure_%s_%d" % [l.id, key], chunks[key])
+
+
+## Every so often a column gets a tag, a rust drip or a no-trespassing sign.
+func _column_decals(l: MetroData.Line, s: float, lateral: float, base_y: float, h: float, n: int, outer_pos: bool) -> void:
+	var out := 1.0 if outer_pos else -1.0
+	var face := _face_xf(l, s, lateral + out * 0.29, 0.0, 0.0, out)
+	match n % 9:
+		2:
+			face.origin.y = base_y + 1.6
+			_decal("graffiti_tag_%d" % (1 + (n / 9) % 3), face, 0.54)
+		5:
+			face.origin.y = base_y + 1.7
+			_decal("sign_no_trespassing", face, 0.45)
+		7:
+			face.origin.y = base_y + h - 1.0
+			_decal("grime_drip", face, 0.5)
+
+
+## Transform that faces a decal across the line (side = +1/-1 lateral), or along it
+## when along_dir is set (+1/-1 along s).
+func _face_xf(l: MetroData.Line, s: float, lateral: float, y: float, side: float, along_dir := 0.0) -> Transform3D:
+	var p := l.offset_point(s, lateral)
+	var t := l.tangent_at(s)
+	var out: Vector3
+	if along_dir != 0.0:
+		out = Vector3(t.x, 0, t.y) * along_dir
+	else:
+		out = Vector3(-t.y, 0, t.x) * side
+	if along_dir == 0.0 and side == 0.0:
+		out = Vector3(t.x, 0, t.y)
+	return Transform3D(Basis.looking_at(-out, Vector3.UP), Vector3(p.x, y, p.y) + out * 0.02)
+
+
+## A flat picture (decal texture) facing +Z of xf, `width` meters wide.
+func _decal(name_: String, xf: Transform3D, width: float, parent: Node = null) -> Sprite3D:
+	var tex := MetroMaterials.decal(name_)
+	if tex == null:
+		return null
+	var sp := Sprite3D.new()
+	sp.texture = tex
+	sp.pixel_size = width / float(tex.get_width())
+	sp.shaded = true
+	sp.double_sided = false
+	sp.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
+	sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	(parent if parent else self).add_child(sp)
+	if parent:
+		sp.transform = xf
+	else:
+		sp.global_transform = xf
+	return sp
+
+
+func _model(name_: String, xf: Transform3D, parent: Node = null) -> Node3D:
+	var ps := MetroMaterials.model(name_)
+	if ps == null:
+		return null
+	var n: Node3D = ps.instantiate()
+	(parent if parent else self).add_child(n)
+	if parent:
+		n.transform = xf
+	else:
+		n.global_transform = xf
+	return n
 
 
 # ---------------------------------------------------------------- stations
@@ -410,48 +573,60 @@ func _build_station(st: MetroData.Station) -> void:
 	var lat_mid := (st.lateral.x + st.lateral.y) * 0.5
 	var lat_w := st.lateral.y - st.lateral.x
 	var plen := s1 - s0
-	# Platform slab, edge strips, far-end railing.
+	var line_logo := "logo_rust_line" if l.id == "rust" else "logo_packers_shuttle"
+	# Platform slab, tactile edges, far-end railing.
 	var base := deck_top - 0.3 if st.kind == "island" else py - 0.5
-	ch.add(_frame(l, smid, lat_mid, (base + py) * 0.5), Vector3(plen, py - base, lat_w), CONCRETE, true)
+	ch.add("platform", _frame(l, smid, lat_mid, (base + py) * 0.5), Vector3(plen, py - base, lat_w), true)
 	var track_edges: Array[float] = []
 	if st.kind == "island":
-		track_edges = [st.lateral.x + 0.25, st.lateral.y - 0.25]
+		track_edges = [st.lateral.x + 0.3, st.lateral.y - 0.3]
 	else:
-		track_edges = [st.lateral.y - 0.25 if l.door_side[0] < 0 else st.lateral.x + 0.25]
+		track_edges = [st.lateral.y - 0.3 if l.door_side[0] < 0 else st.lateral.x + 0.3]
 	for e in track_edges:
-		ch.add(_frame(l, smid, e, py + 0.005), Vector3(plen, 0.012, 0.5), EDGE)
+		ch.add("edge", _frame(l, smid, e, py + 0.006), Vector3(plen, 0.012, 0.6))
 	var far := st.s_platform_start + st.platform_len * st.dir
-	ch.add(_frame(l, far - st.dir * 0.1, lat_mid, py + 0.55), Vector3(0.1, 1.1, lat_w), STEEL_DARK, true)
+	ch.add("steel_dark", _frame(l, far - st.dir * 0.1, lat_mid, py + 0.55), Vector3(0.1, 1.1, lat_w), true)
+	_decal("route_map_strip", _face_xf(l, far - st.dir * 0.17, lat_mid, py + 1.6, 0.0, -st.dir), minf(lat_w - 0.4, 2.6))
 	if st.kind == "side":
 		var outer := st.lateral.x if l.door_side[0] < 0 else st.lateral.y
 		var inward := 0.08 if outer < lat_mid else -0.08
-		ch.add(_frame(l, smid, outer + inward, py + 1.05), Vector3(plen, 0.07, 0.07), STEEL_DARK)
+		ch.add("steel_dark", _frame(l, smid, outer + inward, py + 1.05), Vector3(plen, 0.07, 0.07))
 		ch.solid_only(_frame(l, smid, outer + inward, py + 0.6), Vector3(plen, 1.2, 0.1))
 		var k := s0
 		while k <= s1:
-			ch.add(_frame(l, k, outer + inward, py + 0.55), Vector3(0.07, 1.1, 0.07), STEEL_DARK)
+			ch.add("steel_dark", _frame(l, k, outer + inward, py + 0.55), Vector3(0.07, 1.1, 0.07))
 			k += 3.0
-		# supports under a side platform
 		k = s0 + 3.0
 		while k < s1:
 			var p := l.offset_point(k, lat_mid)
 			var gy := ground(p.x, p.y)
-			ch.add(_frame(l, k, lat_mid, (gy + py - 0.5) * 0.5), Vector3(0.4, py - 0.5 - gy, 0.4), RUST, true)
+			ch.add("girder", _frame(l, k, lat_mid, (gy + py - 0.5) * 0.5), Vector3(0.4, py - 0.5 - gy, 0.4), true)
 			k += 12.0
-	# Canopy over the middle of the platform.
+	# Canopy over the middle of the platform, with hanging lamps.
 	var can_len := minf(plen - 8.0, 40.0)
 	var can_y := py + 3.1
-	ch.add(_frame(l, smid, lat_mid, can_y), Vector3(can_len, 0.18, lat_w + 0.6), CANOPY)
-	ch.add(_frame(l, smid, lat_mid, can_y + 0.2), Vector3(can_len - 0.4, 0.2, lat_w - 0.2), CANOPY.darkened(0.2))
+	ch.add("canopy", _frame(l, smid, lat_mid, can_y), Vector3(can_len, 0.18, lat_w + 0.6))
+	ch.add("steel_dark", _frame(l, smid, lat_mid, can_y + 0.2), Vector3(can_len - 0.4, 0.2, lat_w - 0.2))
 	for side in [-1.0, 1.0]:
-		ch.add(_frame(l, smid, lat_mid + side * (lat_w * 0.5 + 0.3), can_y - 0.25), Vector3(can_len, 0.45, 0.06), l.color)
+		ch.add("plain", _frame(l, smid, lat_mid + side * (lat_w * 0.5 + 0.3), can_y - 0.25), Vector3(can_len, 0.45, 0.06), false, l.color)
 	var post := smid - can_len * 0.5 + 2.0
 	while post <= smid + can_len * 0.5 - 1.9:
-		ch.add(_frame(l, post, lat_mid, py + 1.55), Vector3(0.22, 3.1, 0.22), STEEL_DARK, true)
-		# bench between posts
+		ch.add("steel_dark", _frame(l, post, lat_mid, py + 1.55), Vector3(0.22, 3.1, 0.22), true)
+		_model("platform_light", _frame(l, post + 4.0, lat_mid, can_y - 0.85))
 		post += 8.0
-	ch.add(_frame(l, smid + 4.0, lat_mid, py + 0.25), Vector3(2.4, 0.5, 0.6), Color(0.35, 0.22, 0.15), true)
-	ch.add(_frame(l, smid - 12.0, lat_mid, py + 0.25), Vector3(2.4, 0.5, 0.6), Color(0.35, 0.22, 0.15), true)
+	# Benches and trash cans.
+	for bs in [smid + 4.0, smid - 12.0]:
+		var bx := _frame(l, bs, lat_mid, py)
+		_model("platform_bench", bx)
+		ch.solid_only(_frame(l, bs, lat_mid, py + 0.45), Vector3(2.4, 0.9, 0.6))
+		_model("trash_can", _frame(l, bs + 2.0, lat_mid, py))
+		ch.solid_only(_frame(l, bs + 2.0, lat_mid, py + 0.45), Vector3(0.6, 0.9, 0.6))
+	# Posters on the canopy posts facing each other along the platform.
+	var ad := 0
+	for ps in [smid - 6.0, smid + 10.0]:
+		for side in [-1.0, 1.0]:
+			_decal("poster_ad_%d" % (1 + (ad + st.id.length()) % 4), _face_xf(l, ps, lat_mid + side * 0.12, py + 1.5, side), 0.8)
+			ad += 1
 	# Glowing strips under the canopy.
 	var glow := SurfaceTool.new()
 	glow.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -470,29 +645,46 @@ func _build_station(st: MetroData.Station) -> void:
 	var lat_v := flat.cross(Vector3.UP).normalized()
 	var ramp_basis := Basis(along, lat_v.cross(along).normalized(), lat_v)
 	var mid := (a + b) * 0.5 - ramp_basis.y * 0.15
-	ch.add(Transform3D(ramp_basis, mid), Vector3(run + 0.6, 0.3, RAMP_WIDTH), CONCRETE.darkened(0.1), true)
+	ch.add("platform", Transform3D(ramp_basis, mid), Vector3(run + 0.6, 0.3, RAMP_WIDTH), true)
 	var steps := int(ceilf((py - gy) / 0.19))
 	var flat_run := Vector2(b.x - a.x, b.z - a.z).length()
+	var step_basis := Basis(lat_v, Vector3.UP, -flat)
 	for k in steps:
 		var f := (k + 0.5) / float(steps)
 		var y := gy + (py - gy) * (k + 1) / float(steps)
 		var at := a.lerp(b, f)
-		ch.add(Transform3D(Basis(flat, Vector3.UP, lat_v), Vector3(at.x, y - 0.1, at.z)), Vector3(flat_run / steps + 0.02, 0.2, RAMP_WIDTH - 0.1), CONCRETE.lightened(0.08) if k % 2 == 0 else CONCRETE)
+		ch.add("stairs", Transform3D(step_basis, Vector3(at.x, y - 0.1, at.z)), Vector3(RAMP_WIDTH - 0.1, 0.2, flat_run / steps + 0.02))
 	for side in [-1.0, 1.0]:
 		var off: Vector3 = lat_v * side * (RAMP_WIDTH * 0.5 + 0.08)
-		ch.add(Transform3D(ramp_basis, mid + off + ramp_basis.y * 0.85), Vector3(run + 0.6, 1.7, 0.16), BRICK, true)
-		ch.add(Transform3D(ramp_basis, mid + off + ramp_basis.y * 1.72), Vector3(run + 0.6, 0.08, 0.26), CONCRETE)
-	# Street-level entrance house with the line's colors and the station name.
+		ch.add("brick", Transform3D(ramp_basis, mid + off + ramp_basis.y * 0.85), Vector3(run + 0.6, 1.7, 0.16), true)
+		ch.add("steel_dark", Transform3D(ramp_basis, mid + off + ramp_basis.y * 1.72), Vector3(run + 0.6, 0.08, 0.26))
+		# a poster on each ramp wall, facing the stairs
+		var pa := a.lerp(b, 0.55) - off * 0.9 + Vector3.UP * 1.4
+		var inward: Vector3 = -lat_v * side
+		_decal("poster_ad_%d" % (1 + (st.id.length() + (2 if side > 0 else 0)) % 4), Transform3D(Basis.looking_at(-inward, Vector3.UP), pa + off * 1.9 + inward * 0.02 - off * 0.0), 0.7)
+	_decal("sign_exit", Transform3D(Basis.looking_at(flat, Vector3.UP), b - flat * 0.4 + Vector3.UP * 2.6), 1.6)
+	# Street-level entrance house: brick, a name board, logos, fare machine and gates.
 	var dir_v := flat * -1.0  # toward the street
 	var front := a + dir_v * 2.2
 	var hb := Basis(flat, Vector3.UP, lat_v)
 	var house_len := 6.5
 	var hc := a + flat * (house_len * 0.5 - 2.2)
 	for side in [-1.0, 1.0]:
-		ch.add(Transform3D(hb, hc + lat_v * side * 2.15 + Vector3.UP * 2.1), Vector3(house_len, 4.2, 0.3), BRICK, true)
-	ch.add(Transform3D(hb, hc + Vector3.UP * 4.35), Vector3(house_len + 0.4, 0.3, 4.9), CANOPY, true)
-	ch.add(Transform3D(hb, front + Vector3.UP * 3.75), Vector3(0.3, 0.9, 4.6), l.color, true)
-	ch.add(Transform3D(hb, front + Vector3.UP * 0.02), Vector3(1.0, 0.04, 4.0), CONCRETE.darkened(0.2))
+		ch.add("brick", Transform3D(hb, hc + lat_v * side * 2.15 + Vector3.UP * 2.1), Vector3(house_len, 4.2, 0.3), true)
+		var outside: Vector3 = lat_v * side
+		_decal("logo_metro_rail", Transform3D(Basis.looking_at(-outside, Vector3.UP), hc + outside * 2.32 + Vector3.UP * 2.6 - flat * 1.2), 1.3)
+		_decal("graffiti_tag_%d" % (1 + (st.id.length() + int(side + 1.0)) % 3), Transform3D(Basis.looking_at(-outside, Vector3.UP), hc + outside * 2.32 + Vector3.UP * 0.9 + flat * 1.4), 1.6)
+	ch.add("steel_dark", Transform3D(hb, hc + Vector3.UP * 4.35), Vector3(house_len + 0.4, 0.3, 4.9), true)
+	ch.add("plain", Transform3D(hb, front + Vector3.UP * 3.75), Vector3(0.3, 0.9, 4.6), true, Color(0.12, 0.12, 0.13))
+	ch.add("floor", Transform3D(hb, a + flat * 0.2 + Vector3.UP * 0.02), Vector3(5.0, 0.04, 4.0))
+	var face := Basis.looking_at(-dir_v, Vector3.UP)
+	_decal("sign_station_blank", Transform3D(face, front + Vector3.UP * 3.75 + dir_v * 0.16), 4.5)
+	_decal(line_logo, Transform3D(face, front + Vector3.UP * 3.8 + dir_v * 0.17 - lat_v * 1.75), 0.62)
+	_decal("sign_to_trains", Transform3D(face, a + flat * 1.0 + Vector3.UP * 3.0), 2.0)
+	var inner_wall: Vector3 = -lat_v
+	_decal("sign_fare", Transform3D(Basis.looking_at(-inner_wall, Vector3.UP), a + lat_v * 1.99 - flat * 1.1 + Vector3.UP * 1.9), 1.5)
+	_model("fare_machine", Transform3D(Basis.looking_at(lat_v, Vector3.UP), a - lat_v * 1.65 - flat * 1.2))
+	ch.solid_only(Transform3D(hb, a - lat_v * 1.65 - flat * 1.2 + Vector3.UP * 0.86), Vector3(0.6, 1.72, 0.6))
 	for side in [-1.0, 1.0]:
 		MetroMesh.box(glow, Transform3D(hb, front + lat_v * side * 1.6 + Vector3.UP * 3.2 + flat * 0.3), Vector3(0.1, 0.1, 0.6), Color.WHITE)
 	_commit("Station_%s" % st.id, ch)
@@ -504,17 +696,18 @@ func _build_station(st: MetroData.Station) -> void:
 		gmi.mesh = gm
 		gmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(gmi)
-	# Signs.
-	var face := Basis.looking_at(-dir_v, Vector3.UP)
-	_sign(st.name.to_upper(), Transform3D(face, front + Vector3.UP * 3.82 + dir_v * 0.17), 64, Color.WHITE)
-	_sign(l.name, Transform3D(face, front + Vector3.UP * 3.48 + dir_v * 0.17), 30, Color(1, 0.9, 0.8))
+	# Station name over the entrance and on the canopy.
+	_sign(st.name.to_upper(), Transform3D(face, front + Vector3.UP * 3.82 + dir_v * 0.19), 64, Color.WHITE)
+	_sign(l.name, Transform3D(face, front + Vector3.UP * 3.5 + dir_v * 0.19), 30, Color(1, 0.9, 0.8))
 	for side in [-1.0, 1.0]:
 		var sp := l.offset_point(smid, lat_mid + side * (lat_w * 0.5 + 0.34))
 		var tn := l.tangent_at(smid)
 		var out: Vector3 = Vector3(-tn.y, 0, tn.x) * side
-		var yaw := atan2(out.x, out.z)
-		_sign(st.name.to_upper(), Transform3D(Basis(Vector3.UP, yaw), Vector3(sp.x, can_y - 0.25, sp.y) + out * 0.02), 56, Color.WHITE)
-		_sign(st.name.to_upper(), Transform3D(Basis(Vector3.UP, yaw + PI), Vector3(sp.x, can_y - 0.25, sp.y) - out * 0.02), 56, Color.WHITE)
+		for flip in [1.0, -1.0]:
+			var o: Vector3 = out * flip
+			var bxf := Transform3D(Basis.looking_at(-o, Vector3.UP), Vector3(sp.x, can_y - 0.25, sp.y) + o * 0.03)
+			_decal("sign_station_blank", bxf, 2.6)
+			_sign(st.name.to_upper(), Transform3D(bxf.basis, bxf.origin + o * 0.01), 56, Color.WHITE)
 	# Fare gate just inside the entrance.
 	var gate := FareGate.new()
 	gate.name = "Gate_%s" % st.id
