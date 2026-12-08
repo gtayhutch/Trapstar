@@ -73,9 +73,11 @@ func _init(line: MetroData.Line, data: MetroData) -> void:
 	cycle = t
 
 
-## Time offset of a train: trains spread evenly over the cycle.
+## Time offset of a train. With one train per track on a line that runs out and
+## back, half a cycle apart would bring both to the middle stop together, so
+## trains are a quarter cycle apart instead: trains come through evenly.
 func offset_for(train_index: int, train_count: int) -> float:
-	return cycle * float(train_index) / maxf(1.0, float(train_count))
+	return cycle * float(train_index) / maxf(1.0, float(train_count) * 2.0)
 
 
 func _segment_index(t: float) -> int:

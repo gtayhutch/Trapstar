@@ -21,6 +21,7 @@ const POLE := Color(0.75, 0.75, 0.72)
 static var _mesh_cache := {}
 static var _body_mat: StandardMaterial3D
 static var _light_mat: StandardMaterial3D
+static var _glass_mat: StandardMaterial3D
 static var _door_mesh: BoxMesh
 
 var length := 14.0
@@ -75,12 +76,20 @@ func _body_mesh(cab_front: bool, cab_back: bool) -> ArrayMesh:
 	if _body_mat == null:
 		_body_mat = MetroMesh.vertex_material(0.45, 0.35)
 		_light_mat = MetroMesh.glow_material(Color(1.0, 0.97, 0.88), 1.6)
+		_glass_mat = StandardMaterial3D.new()
+		_glass_mat.albedo_color = Color(0.16, 0.2, 0.24, 0.35)
+		_glass_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_glass_mat.roughness = 0.08
+		_glass_mat.metallic = 0.2
+		_glass_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var L := length
 	var W := width
 	var hl := L * 0.5
 	var hw := W * 0.5
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var gst := SurfaceTool.new()
+	gst.begin(Mesh.PRIMITIVE_TRIANGLES)
 	# Underframe, trucks and floor.
 	MetroMesh.abox(st, Vector3(0, -0.15, 0), Vector3(L, 0.3, W), STEEL_DARK)
 	MetroMesh.abox(st, Vector3(0, -0.45, 0), Vector3(L - 1.6, 0.3, W - 0.3), UNDER)
@@ -114,7 +123,7 @@ func _body_mesh(cab_front: bool, cab_back: bool) -> ArrayMesh:
 			var cx := (a + b) * 0.5
 			var w := b - a
 			MetroMesh.abox(st, Vector3(cx, 0.48, z), Vector3(w, 0.96, 0.08), STEEL)
-			MetroMesh.abox(st, Vector3(cx, 1.4, z), Vector3(w, 0.88, 0.06), GLASS)
+			MetroMesh.abox(gst, Vector3(cx, 1.4, z), Vector3(w, 0.88, 0.02), GLASS)
 			MetroMesh.abox(st, Vector3(cx, 2.15, z), Vector3(w, 0.6, 0.08), STEEL)
 			MetroMesh.abox(st, Vector3(cx, 0.8, z + side * 0.045), Vector3(w, 0.14, 0.01), stripe)
 			# window mullions
@@ -141,9 +150,12 @@ func _body_mesh(cab_front: bool, cab_back: bool) -> ArrayMesh:
 		var cab: bool = cab_front if e > 0 else cab_back
 		MetroMesh.abox(st, Vector3(x, 0.48, 0), Vector3(0.08, 0.96, W), STEEL)
 		MetroMesh.abox(st, Vector3(x, 2.15, 0), Vector3(0.08, 0.6, W), STEEL)
-		MetroMesh.abox(st, Vector3(x, 1.4, -hw + 0.4), Vector3(0.08, 0.88, 0.8), STEEL if not cab else GLASS)
-		MetroMesh.abox(st, Vector3(x, 1.4, hw - 0.4), Vector3(0.08, 0.88, 0.8), GLASS if cab else STEEL)
-		MetroMesh.abox(st, Vector3(x, 1.4, 0), Vector3(0.08, 0.88, W - 1.6), GLASS)
+		if cab:
+			MetroMesh.abox(gst, Vector3(x, 1.4, 0), Vector3(0.02, 0.88, W), GLASS)
+		else:
+			MetroMesh.abox(st, Vector3(x, 1.4, -hw + 0.4), Vector3(0.08, 0.88, 0.8), STEEL)
+			MetroMesh.abox(st, Vector3(x, 1.4, hw - 0.4), Vector3(0.08, 0.88, 0.8), STEEL)
+			MetroMesh.abox(gst, Vector3(x, 1.4, 0), Vector3(0.02, 0.88, W - 1.6), GLASS)
 		if cab:
 			MetroMesh.abox(st, Vector3(x + e * 0.03, 0.8, 0), Vector3(0.02, 0.14, W - 0.1), stripe)
 			MetroMesh.abox(st, Vector3(x - e * 0.6, 1.0, -hw + 0.5), Vector3(0.05, 2.0, 0.05), STEEL_DARK)
@@ -162,6 +174,8 @@ func _body_mesh(cab_front: bool, cab_back: bool) -> ArrayMesh:
 				MetroMesh.abox(lst, Vector3(e * (hl + 0.01), 0.55, z), Vector3(0.04, 0.16, 0.3), Color.WHITE)
 	lst.commit(mesh)
 	mesh.surface_set_material(1, _light_mat)
+	gst.commit(mesh)
+	mesh.surface_set_material(2, _glass_mat)
 	_mesh_cache[key] = mesh
 	return mesh
 
@@ -221,8 +235,9 @@ func _build_doors() -> void:
 			var wm := BoxMesh.new()
 			wm.size = Vector3(DOOR_W * 0.5 - 0.2, 0.7, 0.06)
 			var gm := StandardMaterial3D.new()
-			gm.albedo_color = GLASS
-			gm.roughness = 0.2
+			gm.albedo_color = Color(0.16, 0.2, 0.24, 0.35)
+			gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			gm.roughness = 0.1
 			wm.material = gm
 			win.mesh = wm
 			win.position = Vector3(0, 0.35, 0)
