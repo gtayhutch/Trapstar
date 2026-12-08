@@ -50,7 +50,14 @@ drain, oil stain, puddle, alley number, no parking and bus stop decals.
 ## ../models/neighborhood/
 
 Props made from the originals in `art_source/models`, baked to one vertex-coloured mesh each
-(vertex alpha 1 marks leaves). TreeMaple and TreeElm are most of the street trees
-(`TreePlanter`); Stoop goes at house front doors, BackPorch on the rear wall of three-storey
+(vertex alpha 1 marks leaves). TreeMaple and TreeElm are no longer planted (their solid
+crowns read as blobs; see trees/ below). Stoop goes at house front doors, BackPorch on the rear wall of three-storey
 flat-roof houses, WaterTank on some commercial roofs, StorageTank over low storage tanks
 (`FacadeBuilder`, `FacadeStreamer`); ChainLinkGate in vacant-lot fences (`MapBuilder`).
+
+## trees/
+
+Placeholder textures for the procedural trees (`TreeGen`, `assets/shaders/tree.gdshader`).
+`leaf_atlas.png` is 2x2 cells of leaf clusters with alpha (broad, fine, oval, long), each with
+its stem at the bottom centre of the cell. `bark_albedo.png` and `bark_normal.png` tile, with
+the furrows running vertically. All VRAM compressed with mipmaps; the bark normal is RGTC.

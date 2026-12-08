@@ -79,6 +79,7 @@ func _process(delta: float) -> void:
 	RenderingServer.global_shader_parameter_set(&"weather_puddles", puddles)
 	RenderingServer.global_shader_parameter_set(&"weather_snow", snow_cover)
 	RenderingServer.global_shader_parameter_set(&"weather_rain", rain)
+	RenderingServer.global_shader_parameter_set(&"tree_season", tree_season())
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -112,6 +113,23 @@ func season(day: int = -1) -> int:
 	if day < 0:
 		day = GameClock.day
 	return posmod((day - 1) / maxi(config.season_days, 1) + config.start_season, 4)
+
+
+## How the trees look through the year, for assets/shaders/tree.gdshader:
+## x = share of leaves on the trees, y = autumn colour, z = fresh spring green.
+## Fall turns the leaves over its first half and drops most of them in its last third;
+## winter is bare; spring leafs out over its first half.
+func tree_season() -> Vector3:
+	var days := maxi(config.season_days, 1)
+	var f := (float(posmod(GameClock.day - 1, days)) + GameClock.minute_of_day / 1440.0) / days
+	match season():
+		Season.WINTER:
+			return Vector3(0.0, 1.0, 0.0)
+		Season.SPRING:
+			return Vector3(smoothstep(0.0, 0.5, f) * 0.9 + 0.1, 0.0, 1.0 - smoothstep(0.4, 1.0, f))
+		Season.FALL:
+			return Vector3(1.0 - smoothstep(0.6, 1.0, f) * 0.85, smoothstep(0.05, 0.6, f), 0.0)
+	return Vector3(1.0, 0.0, 0.0)
 
 
 func season_name(day: int = -1) -> String:

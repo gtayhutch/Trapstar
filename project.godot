@@ -158,6 +158,10 @@ weather_cover_range={
 "type": "vec4",
 "value": Vector4(-20, 120, 0, 0)
 }
+tree_season={
+"type": "vec3",
+"value": Vector3(1, 0, 0)
+}
 weather_light={
 "type": "color",
 "value": Color(0.7, 0.72, 0.75, 1)
