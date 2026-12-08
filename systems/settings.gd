@@ -46,28 +46,40 @@ const VIEW_DISTANCES := [
 	{"far": 3500.0, "facades": 240.0},
 ]
 
-## The graphics keys a preset sets. Brightness and upscaling stay the
-## player's own choice whatever the preset.
+## Global illumination (SDFGI) per level: rays per probe, frames to settle,
+## frames to relight after the sun moves, half resolution.
+const GI_LEVELS := [
+	{},
+	{"rays": RenderingServer.ENV_SDFGI_RAY_COUNT_32, "converge": RenderingServer.ENV_SDFGI_CONVERGE_IN_15_FRAMES,
+		"light": RenderingServer.ENV_SDFGI_UPDATE_LIGHT_IN_8_FRAMES, "half": true},
+	{"rays": RenderingServer.ENV_SDFGI_RAY_COUNT_64, "converge": RenderingServer.ENV_SDFGI_CONVERGE_IN_25_FRAMES,
+		"light": RenderingServer.ENV_SDFGI_UPDATE_LIGHT_IN_4_FRAMES, "half": false},
+]
+## Nodes with refresh_settings() that own the scene's look (SceneLook).
+const LOOK_GROUP := &"scene_look"
+
+## The graphics keys a preset sets. Brightness, upscaling, eye adaptation and
+## camera effects stay the player's own choice whatever the preset.
 const PRESETS := {
 	Preset.LOW: {
 		"msaa": 0, "screen_aa": ScreenAA.FXAA, "taa": false, "shadows": 1, "ssao": 0,
 		"ssil": false, "ssr": false, "glow": false, "fog": true, "volumetric_fog": false,
-		"view_distance": 0, "detail": 0, "anisotropic": 1, "weather": 0,
+		"view_distance": 0, "detail": 0, "anisotropic": 1, "weather": 0, "gi": 0,
 	},
 	Preset.MEDIUM: {
 		"msaa": 0, "screen_aa": ScreenAA.SMAA, "taa": false, "shadows": 2, "ssao": 1,
 		"ssil": false, "ssr": false, "glow": true, "fog": true, "volumetric_fog": false,
-		"view_distance": 1, "detail": 1, "anisotropic": 2, "weather": 1,
+		"view_distance": 1, "detail": 1, "anisotropic": 2, "weather": 1, "gi": 0,
 	},
 	Preset.HIGH: {
 		"msaa": 2, "screen_aa": ScreenAA.SMAA, "taa": false, "shadows": 3, "ssao": 3,
-		"ssil": true, "ssr": false, "glow": true, "fog": true, "volumetric_fog": false,
-		"view_distance": 2, "detail": 2, "anisotropic": 4, "weather": 2,
+		"ssil": true, "ssr": true, "glow": true, "fog": true, "volumetric_fog": false,
+		"view_distance": 2, "detail": 2, "anisotropic": 4, "weather": 2, "gi": 1,
 	},
 	Preset.ULTRA: {
 		"msaa": 2, "screen_aa": ScreenAA.SMAA, "taa": false, "shadows": 4, "ssao": 4,
 		"ssil": true, "ssr": true, "glow": true, "fog": true, "volumetric_fog": true,
-		"view_distance": 3, "detail": 3, "anisotropic": 4, "weather": 3,
+		"view_distance": 3, "detail": 3, "anisotropic": 4, "weather": 3, "gi": 2,
 	},
 }
 
@@ -106,7 +118,7 @@ const DEFAULTS := {
 		"shadows": 3,
 		"ssao": 3,
 		"ssil": true,
-		"ssr": false,
+		"ssr": true,
 		"glow": true,
 		"fog": true,
 		"volumetric_fog": false,
@@ -114,6 +126,9 @@ const DEFAULTS := {
 		"detail": 2,
 		"anisotropic": 4,
 		"weather": 2,
+		"gi": 1,
+		"eye_adaptation": true,
+		"camera_fx": true,
 		"brightness": 1.0,
 	},
 	"audio": {
@@ -314,6 +329,10 @@ func load_settings() -> void:
 			_values.graphics[key] = PRESETS[_values.graphics.preset][key]
 		if float(_values.graphics.render_scale) < 0.99:
 			_values.graphics.upscaler = Upscaler.FSR2
+	# ...and from before global illumination: give them the new version of their preset.
+	if not cfg.has_section_key("graphics", "gi") and PRESETS.has(int(_values.graphics.preset)):
+		for key in PRESETS[int(_values.graphics.preset)]:
+			_values.graphics[key] = PRESETS[int(_values.graphics.preset)][key]
 	if cfg.has_section("bindings"):
 		for name in cfg.get_section_keys("bindings"):
 			var action := StringName(name)
@@ -466,6 +485,13 @@ func _apply_graphics() -> void:
 	RenderingServer.environment_set_ssr_roughness_quality(RenderingServer.ENV_SSR_ROUGHNESS_QUALITY_MEDIUM)
 	RenderingServer.environment_set_volumetric_fog_volume_size(64 if shadows < 4 else 128, 64)
 	RenderingServer.environment_set_volumetric_fog_filter_active(true)
+	var gi := clampi(int(gv.call("gi")), 0, GI_LEVELS.size() - 1)
+	if gi > 0:
+		var gl: Dictionary = GI_LEVELS[gi]
+		RenderingServer.environment_set_sdfgi_ray_count(gl.rays)
+		RenderingServer.environment_set_sdfgi_frames_to_converge(gl.converge)
+		RenderingServer.environment_set_sdfgi_frames_to_update_light(gl.light)
+		RenderingServer.gi_set_use_half_resolution(gl.half)
 
 	var env := _scene_environment()
 	if env:
@@ -489,6 +515,10 @@ func _apply_graphics() -> void:
 			light.directional_shadow_max_distance = maxf(float(sl.distance), 1.0)
 			if shadows == 0:
 				light.shadow_enabled = false
+	# GI level, eye adaptation, camera effects and soft sun edges live on the scene's SceneLook.
+	for n in get_tree().get_nodes_in_group(LOOK_GROUP):
+		if n.has_method("refresh_settings"):
+			n.refresh_settings()
 	var view: Dictionary = VIEW_DISTANCES[clampi(int(gv.call("view_distance")), 0, 3)]
 	var cam := vp.get_camera_3d()
 	if cam:
