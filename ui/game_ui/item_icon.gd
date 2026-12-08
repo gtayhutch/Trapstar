@@ -9,6 +9,7 @@ const CATEGORY_COLORS := {
 	ItemData.Category.PRODUCT: Color(0.85, 0.6, 0.2),
 	ItemData.Category.TOOL: Color(0.4, 0.5, 0.65),
 	ItemData.Category.MISC: Color(0.5, 0.5, 0.5),
+	ItemData.Category.FOOD: Color(0.75, 0.45, 0.35),
 }
 ## Placeholder shape per item id. Anything not listed uses its category's shape.
 const GLYPHS := {
@@ -17,12 +18,19 @@ const GLYPHS := {
 	&"fertilizer": "jug",
 	&"packaging_bag": "bag",
 	&"packaged_herb": "bag_full",
+	&"water_bottle": "bottle",
+	&"soda": "can",
+	&"energy_drink": "energy",
+	&"chips": "chips",
+	&"burrito": "burrito",
+	&"painkillers": "pills",
 }
 const CATEGORY_GLYPHS := {
 	ItemData.Category.INGREDIENT: "leaf",
 	ItemData.Category.PRODUCT: "bag_full",
 	ItemData.Category.TOOL: "wrench",
 	ItemData.Category.MISC: "box",
+	ItemData.Category.FOOD: "burrito",
 }
 
 var item_id: StringName = &"":
@@ -97,6 +105,42 @@ func _draw() -> void:
 			draw_line(p.call(0.3, 0.75), p.call(0.65, 0.35), c.lightened(0.3), s * 0.1)
 			draw_circle(p.call(0.68, 0.3), s * 0.13, c.lightened(0.3))
 			draw_circle(p.call(0.74, 0.24), s * 0.06, Color(0, 0, 0, 0.6))
+		"bottle":
+			draw_rect(Rect2(p.call(0.36, 0.3), Vector2(0.28, 0.6) * s), Color(0.6, 0.8, 0.95, 0.55))
+			draw_rect(Rect2(p.call(0.36, 0.55), Vector2(0.28, 0.35) * s), Color(0.35, 0.6, 0.9, 0.6))
+			draw_colored_polygon(PackedVector2Array([p.call(0.36, 0.3), p.call(0.64, 0.3), p.call(0.56, 0.2), p.call(0.44, 0.2)]), Color(0.6, 0.8, 0.95, 0.55))
+			draw_rect(Rect2(p.call(0.43, 0.12), Vector2(0.14, 0.08) * s), Color(0.2, 0.45, 0.85))
+			draw_rect(Rect2(p.call(0.36, 0.42), Vector2(0.28, 0.1) * s), Color(0.95, 0.95, 0.95))
+		"can", "energy":
+			var body_c := Color(0.8, 0.15, 0.15) if glyph == "can" else Color(0.15, 0.15, 0.18)
+			draw_rect(Rect2(p.call(0.32, 0.2), Vector2(0.36, 0.66) * s), body_c)
+			draw_rect(Rect2(p.call(0.34, 0.14), Vector2(0.32, 0.06) * s), Color(0.75, 0.75, 0.78))
+			draw_rect(Rect2(p.call(0.34, 0.86), Vector2(0.32, 0.04) * s), Color(0.75, 0.75, 0.78))
+			if glyph == "can":
+				draw_line(p.call(0.32, 0.5), p.call(0.68, 0.42), Color.WHITE, s * 0.05)
+			else:
+				draw_colored_polygon(PackedVector2Array([p.call(0.54, 0.28), p.call(0.4, 0.56), p.call(0.5, 0.56), p.call(0.44, 0.78), p.call(0.6, 0.46), p.call(0.5, 0.46)]), Color(0.5, 0.95, 0.2))
+		"chips":
+			var bag := PackedVector2Array([p.call(0.28, 0.16), p.call(0.72, 0.16), p.call(0.76, 0.86), p.call(0.24, 0.86)])
+			draw_colored_polygon(bag, Color(0.95, 0.75, 0.15))
+			draw_rect(Rect2(p.call(0.28, 0.16), Vector2(0.44, 0.06) * s), Color(0.8, 0.2, 0.15))
+			draw_rect(Rect2(p.call(0.25, 0.8), Vector2(0.5, 0.06) * s), Color(0.8, 0.2, 0.15))
+			draw_circle(p.call(0.5, 0.5), s * 0.13, Color(0.98, 0.88, 0.5))
+			draw_circle(p.call(0.5, 0.5), s * 0.13, Color(0.75, 0.5, 0.1), false, s * 0.02)
+		"burrito":
+			draw_set_transform(p.call(0.5, 0.52), -0.5, Vector2.ONE)
+			draw_rect(Rect2(Vector2(-0.34, -0.14) * s, Vector2(0.68, 0.28) * s), Color(0.92, 0.82, 0.6))
+			draw_circle(Vector2(-0.34, 0) * s, s * 0.14, Color(0.92, 0.82, 0.6))
+			draw_circle(Vector2(0.34, 0) * s, s * 0.14, Color(0.85, 0.72, 0.5))
+			draw_circle(Vector2(0.34, 0) * s, s * 0.08, Color(0.55, 0.3, 0.15))
+			draw_rect(Rect2(Vector2(-0.1, -0.15) * s, Vector2(0.14, 0.3) * s), Color(0.6, 0.6, 0.65, 0.8))
+			draw_set_transform(Vector2.ZERO)
+		"pills":
+			draw_rect(Rect2(p.call(0.32, 0.3), Vector2(0.36, 0.58) * s), Color(0.95, 0.6, 0.15))
+			draw_rect(Rect2(p.call(0.3, 0.16), Vector2(0.4, 0.14) * s), Color(0.95, 0.95, 0.95))
+			draw_rect(Rect2(p.call(0.36, 0.46), Vector2(0.28, 0.24) * s), Color(0.98, 0.96, 0.9))
+			draw_line(p.call(0.5, 0.5), p.call(0.5, 0.66), Color(0.85, 0.2, 0.2), s * 0.05)
+			draw_line(p.call(0.42, 0.58), p.call(0.58, 0.58), Color(0.85, 0.2, 0.2), s * 0.05)
 		_:
 			draw_rect(Rect2(p.call(0.22, 0.3), Vector2(0.56, 0.5) * s), c)
 			draw_rect(Rect2(p.call(0.22, 0.3), Vector2(0.56, 0.12) * s), c.lightened(0.2))

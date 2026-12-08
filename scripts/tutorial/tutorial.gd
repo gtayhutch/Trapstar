@@ -477,6 +477,30 @@ func _update_route() -> void:
 			break
 
 
+## Where the current step leads (the map shows it as the objective), or null.
+func goal_node() -> Node3D:
+	var goal := _goal()
+	return goal if goal != null and is_instance_valid(goal) else null
+
+
+## Short title of the current step, for the map's objective list.
+func objective_title() -> String:
+	return _objective()[0]
+
+
+## The rest of the route to the goal from the next turn on, for drawing on the map.
+func route_ahead() -> PackedVector3Array:
+	var out := PackedVector3Array()
+	var goal := goal_node()
+	if goal == null:
+		return out
+	var route := _route()
+	for i in range(_turn, route.size()):
+		out.append((route[i] as Node3D).global_position)
+	out.append(goal.global_position)
+	return out
+
+
 ## The marker's current spot: the next turn on the route, else the goal itself.
 func marker_target() -> Node3D:
 	var goal := _goal()

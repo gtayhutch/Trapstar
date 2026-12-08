@@ -17,8 +17,10 @@ size = Vector3(1.8000001, 1.6486943, 1.453797)
 [sub_resource type="BoxShape3D" id="BoxShape3D_xhgly"]
 size = Vector3(1.4, 0.21000001, 1.4)
 
-[node name="PlugSpot" type="Node3D" unique_id=1646596633]
+[node name="PlugSpot" type="Node3D" unique_id=1646596633 node_paths=PackedStringArray("map_anchor")]
 script = ExtResource("1_2crrb")
+map_id = "plug"
+map_anchor = NodePath("Dre")
 
 [node name="Dre" type="Node3D" parent="." unique_id=1788621177]
 transform = Transform3D(-0.50000006, 0, -0.8660254, 0, 1, 0, 0.8660254, 0, -0.50000006, 0, 0, 0)

@@ -1,6 +1,7 @@
 extends CanvasLayer
 ## Autoload "GameUI". The in-game screens that work in any gameplay scene:
-## the hotbar, the pockets screen (I), the phone (Tab) and message banners.
+## the hotbar, the minimap, the pockets screen (I), the phone (Tab), the full
+## map (M) and message banners.
 ## Hidden on the splash, menus and character creation.
 ##
 ## While the pockets or phone are open the player can't move or look and the
@@ -9,9 +10,12 @@ extends CanvasLayer
 const BANNER_SECONDS := 4.0
 
 var hotbar: Hotbar
+var needs: NeedsHud
 var inventory: InventoryScreen
 var phone: PhoneUI
-## Which screen is up: "", "inventory" or "phone".
+var minimap: Minimap
+var map_screen: MapScreen
+## Which screen is up: "", "inventory", "phone" or "map".
 var open_screen := ""
 
 var _root: Control
@@ -29,8 +33,19 @@ func _ready() -> void:
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_root)
 
+	needs = NeedsHud.new()
+	_root.add_child(needs)
+
 	hotbar = Hotbar.new()
 	_root.add_child(hotbar)
+
+	minimap = Minimap.new()
+	minimap.position = Vector2(24, 64)
+	_root.add_child(minimap)
+
+	map_screen = MapScreen.new()
+	map_screen.hide()
+	_root.add_child(map_screen)
 
 	inventory = InventoryScreen.new()
 	inventory.hide()
@@ -86,9 +101,16 @@ func _input(event: InputEvent) -> void:
 	elif event.is_action_pressed("inventory"):
 		get_viewport().set_input_as_handled()
 		toggle("inventory")
+	elif event.is_action_pressed("map"):
+		get_viewport().set_input_as_handled()
+		toggle("map")
 	elif open_screen != "" and event.is_action_pressed("pause"):
 		get_viewport().set_input_as_handled()
 		close()
+	elif open_screen == "" and event.is_action_pressed("use_item") and _player_free() \
+			and (not event is InputEventMouseButton or Input.mouse_mode == Input.MOUSE_MODE_CAPTURED):
+		if use_held_item():
+			get_viewport().set_input_as_handled()
 	elif open_screen == "" and event is InputEventKey and event.pressed and not event.echo:
 		var k: int = event.physical_keycode
 		if k >= KEY_1 and k <= KEY_9 and _player_free():
@@ -99,6 +121,25 @@ func _input(event: InputEvent) -> void:
 			Inventory.selected += 1
 		elif event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			Inventory.selected -= 1
+
+
+## Eats or drinks the item in hand. Returns false when it isn't a consumable.
+func use_held_item() -> bool:
+	var slot := Inventory.selected_slot()
+	if slot.is_empty() or not Needs.is_consumable(slot.id) or needs.is_busy():
+		return false
+	use_item(slot.id)
+	return true
+
+
+func use_item(id: StringName) -> void:
+	var blocker := Needs.use_blocker(id)
+	if blocker != "":
+		Sfx.play_ui(self, Sfx.ERROR, -12.0)
+		SliceUtil.toast(get_tree(), blocker)
+		return
+	SliceUtil.toast(get_tree(), Needs.use_item(id))
+	Sfx.play_ui(self, Sfx.DONE, -10.0)
 
 
 func toggle(screen: String) -> void:
@@ -119,6 +160,11 @@ func open(screen: String) -> void:
 	if screen == "inventory":
 		inventory.show()
 		inventory.open()
+	elif screen == "map":
+		map_screen.show()
+		map_screen.open()
+		minimap.hide()
+		_clear_banners()
 	elif screen == "phone":
 		_phone_holder.show()
 		_place_phone()
@@ -143,6 +189,9 @@ func close() -> void:
 func _close_current(animate: bool) -> void:
 	if open_screen == "inventory":
 		inventory.hide()
+	elif open_screen == "map":
+		map_screen.hide()
+		minimap.show()
 	elif open_screen == "phone":
 		if _phone_tween:
 			_phone_tween.kill()

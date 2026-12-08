@@ -86,7 +86,9 @@ func _physics_process(delta: float) -> void:
 		if Input.is_action_just_pressed("jump") and is_on_floor():
 			velocity.y = jump_velocity
 
-	var speed := sprint_speed if (not input_locked and Input.is_action_pressed("sprint")) else walk_speed
+	var sprinting := not input_locked and move != Vector2.ZERO and Input.is_action_pressed("sprint") and Needs.can_sprint()
+	Needs.exerting = sprinting
+	var speed := (sprint_speed if sprinting else walk_speed) * Needs.speed_multiplier()
 	var dir := (transform.basis * Vector3(move.x, 0, move.y)).normalized()
 	velocity.x = dir.x * speed
 	velocity.z = dir.z * speed
