@@ -33,9 +33,10 @@ required credits and how to rebuild the data are in [docs/map_data.md](docs/map_
 Run the map test with `godot --headless --path . -s res://tests/test_map.gd`.
 
 People walk the sidewalks around the camera (`scripts/world/pedestrian_system.gd`), turning
-at corners and crossing at junctions, fewer at night. They are Quaternius townspeople
-(`assets/quaternius/characters/`) with random skin tones and clothes. Toggle with the Map
-node's `pedestrians` setting. Test: `godot --headless --path . -s res://tests/test_pedestrians.gd`. Half the crowd uses Garrison's own NPC models (`assets/npcs/`, see its README).
+at corners and crossing at junctions, fewer at night. They are Garrison's own NPC
+models (`assets/npcs/`, see its README), as are the corner customers and the store clerks.
+Toggle with the Map node's `pedestrians` setting. Test:
+`godot --headless --path . -s res://tests/test_pedestrians.gd`.
 
 ### Map and minimap
 

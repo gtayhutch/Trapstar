@@ -1,8 +1,11 @@
 extends SceneTree
 ## Builds game-ready NPC scenes from Garrison's Tripo FBX exports (Mixamo rig, T-pose, no clips).
 ## For each model: loads the FBX, makes mesh LODs, swaps in a material that uses the downsized
-## textures (prep_textures.py), scales to a real height, and retargets the Kenney walk / idle /
-## run clips onto the Mixamo skeleton (baked as an AnimationLibrary inside the scene).
+## textures (prep_textures.py) and scales to a real height. Clips: if the export carries Tripo's
+## own animations (walk, wait, run, greet_02) they are used, renamed walk / idle / run / greet,
+## with the forward root motion taken out of walk and run (the walking speed is stored in the
+## scene's "walk_speed" meta). Otherwise the Kenney walk / idle / run clips are retargeted onto
+## the Mixamo skeleton. Either way they are saved as an AnimationLibrary inside the scene.
 ##
 ## Run from the repo: godot --headless -s res://tools/npcs/build_tripo.gd -- <models/npcs dir>
 ## Writes res://assets/npcs/<name>/<name>.scn
@@ -14,6 +17,8 @@ const CLIPS := {"walk": [KD + "walk.glb", "Walk"], "idle": [KD + "idle.glb", "Id
 const FPS := 30.0
 const HEIGHT_F := 1.68
 const HEIGHT_M := 1.78
+## m/s at which the retargeted Kenney walk plays at speed 1 (measured).
+const KENNEY_WALK_SPEED := 1.05
 
 ## target bone -> [source bone, target child for direction, source child for direction]
 ## Empty child = keep the delta as is (no rest alignment).
@@ -42,6 +47,8 @@ const MAP := {
 	"RightToeBase": ["RightToes", "", ""],
 }
 const PRE := "mixamorig_"
+## Tripo clip name -> game clip name, and whether it loops.
+const OWN_CLIPS := {"walk": ["walk", true], "wait": ["idle", true], "run": ["run", true], "greet_02": ["greet", false]}
 ## Measured from the source idle pose, the swing can be scaled: legs/hips by LEG_K, arms by ARM_K.
 ## ARM_DOWN turns the arms toward the body (degrees), for sources whose arms stick out.
 const LEG_K := 1.0
@@ -90,6 +97,10 @@ func _build(name: String, fbx: String, qs: Skeleton3D, anims: Dictionary) -> voi
 	var src_root: Node = doc.generate_scene(st)
 	var sk: Skeleton3D = src_root.find_children("*", "Skeleton3D", true, false)[0]
 	var smi: MeshInstance3D = src_root.find_children("*", "MeshInstance3D", true, false)[0]
+	var own: AnimationPlayer = null
+	var aps := src_root.find_children("*", "AnimationPlayer", true, false)
+	if not aps.is_empty() and (aps[0] as AnimationPlayer).has_animation("walk"):
+		own = aps[0]
 	var mesh: ArrayMesh = smi.mesh
 	var tris := 0
 	var a := mesh.surface_get_arrays(0)
@@ -138,16 +149,71 @@ func _build(name: String, fbx: String, qs: Skeleton3D, anims: Dictionary) -> voi
 	root.add_child(ap)
 	ap.root_node = NodePath("../Rig")
 	var lib := AnimationLibrary.new()
-	for clip: String in anims:
-		lib.add_animation(clip, _retarget(anims[clip], qs, sk))
+	var walk_speed := 0.0
+	var source := "kenney retarget"
+	var spikes := 0
+	if own:
+		source = "own clips"
+		var hips := PRE + "Hips"
+		for c: String in OWN_CLIPS:
+			if not own.has_animation(c):
+				continue
+			var clip_a: Animation = own.get_animation(c).duplicate(true)
+			clip_a.loop_mode = Animation.LOOP_LINEAR if OWN_CLIPS[c][1] else Animation.LOOP_NONE
+			spikes += _fix_spikes(clip_a)
+			var d := _strip_root_motion(clip_a, "Skeleton3D:" + hips) if c in ["walk", "run"] else 0.0
+			if c == "walk":
+				walk_speed = d * s / clip_a.length
+			lib.add_animation(OWN_CLIPS[c][0], clip_a)
+	else:
+		for clip: String in anims:
+			lib.add_animation(clip, _retarget(anims[clip], qs, sk))
+		walk_speed = KENNEY_WALK_SPEED
+	root.set_meta(&"walk_speed", walk_speed)
+	root.set_meta(&"clips", lib.get_animation_list())
 	ap.add_animation_library("", lib)
 	for n in [rig, sk, mi, ap]:
 		n.owner = root
 	var ps := PackedScene.new()
 	ps.pack(root)
 	var err := ResourceSaver.save(ps, dir + name + ".scn", ResourceSaver.FLAG_COMPRESS)
-	print("%s: %d tris, %d LODs, raw height %.3f -> scale %.3f, save %d" % [name, tris, im.get_surface_lod_count(0), aabb.size.y, s, err])
+	print("%s: %d tris, %d LODs, raw height %.3f -> scale %.3f, %s %s, walk %.2f m/s, %d bad keys fixed, save %d" % [name, tris, im.get_surface_lod_count(0), aabb.size.y, s, source, lib.get_animation_list(), walk_speed, spikes, err])
 	src_root.free()
+
+
+## Tripo's exports have single rotation keys that flip a bone ~144 degrees for one frame (a leg
+## kicks up mid-walk). Each such key is replaced by the halfway point of its neighbours.
+func _fix_spikes(a: Animation) -> int:
+	var fixed := 0
+	for t in a.get_track_count():
+		if a.track_get_type(t) != Animation.TYPE_ROTATION_3D:
+			continue
+		var n := a.track_get_key_count(t)
+		for k in range(1, n - 1):
+			var q0: Quaternion = a.track_get_key_value(t, k - 1)
+			var q: Quaternion = a.track_get_key_value(t, k)
+			var q2: Quaternion = a.track_get_key_value(t, k + 1)
+			if q0.angle_to(q) > deg_to_rad(60.0) and q0.angle_to(q2) < deg_to_rad(30.0):
+				a.track_set_key_value(t, k, q0.slerp(q2, 0.5))
+				fixed += 1
+	return fixed
+
+
+## Takes the forward (Z) travel out of the hips track so the clip walks in place, as the
+## pedestrian code moves the body itself. Returns the distance travelled over the clip.
+func _strip_root_motion(a: Animation, path: String) -> float:
+	var tr := a.find_track(NodePath(path), Animation.TYPE_POSITION_3D)
+	if tr < 0:
+		return 0.0
+	var n := a.track_get_key_count(tr)
+	var z0: float = a.track_get_key_value(tr, 0).z
+	var z1: float = a.track_get_key_value(tr, n - 1).z
+	var t1 := a.track_get_key_time(tr, n - 1)
+	for k in n:
+		var v: Vector3 = a.track_get_key_value(tr, k)
+		v.z -= z0 + (z1 - z0) * (a.track_get_key_time(tr, k) / maxf(t1, 0.001))
+		a.track_set_key_value(tr, k, v)
+	return absf(z1 - z0)
 
 
 # ---- retargeting -----------------------------------------------------------

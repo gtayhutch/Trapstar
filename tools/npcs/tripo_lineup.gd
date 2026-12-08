@@ -2,35 +2,30 @@ extends Node3D
 ## Lineup render of Garrison's Tripo NPCs. Run: godot --rendering-method forward_plus res://_lineup.tscn
 ## (scene with this script). Row 1: all models idle/walk from the front. Row 2: one model's walk
 ## cycle from the side.
-const NAMES := ["afemale_hoodie", "bmale_jumper", "bmale_puffer", "lfemale_denim", "wmale_jacket"]
+const NAMES := CrowdCharacter.MODELS
 func _ready() -> void:
 	var mode := OS.get_environment("LINEUP")
 	var i := 0
 	if mode == "side":
-		for k in 6:
-			var n: Node3D = (load("res://assets/npcs/%s/%s.scn" % [NAMES[k % 5], NAMES[k % 5]]) as PackedScene).instantiate()
+		for k in NAMES.size():
+			var n: Node3D = (load("res://assets/npcs/%s/%s.scn" % [NAMES[k], NAMES[k]]) as PackedScene).instantiate()
 			add_child(n)
-			n.position = Vector3(k * 1.0 - 2.5, 0, 0)
+			n.position = Vector3(k * 0.9 - NAMES.size() * 0.45, 0, 0)
 			n.rotation.y = PI / 2
 			var ap: AnimationPlayer = n.get_node("AnimationPlayer")
-			ap.play(&"run" if k == 5 else &"walk")
-			ap.seek(k * 0.21, true)
+			ap.play(&"walk")
+			ap.seek(k * 0.19, true)
 			ap.pause()
 	else:
 		for nm in NAMES:
 			var n: Node3D = (load("res://assets/npcs/%s/%s.scn" % [nm, nm]) as PackedScene).instantiate()
 			add_child(n)
-			n.position = Vector3(i * 1.0 - 2.5, 0, 0)
+			n.position = Vector3(i * 0.9 - NAMES.size() * 0.45, 0, 0)
 			var ap: AnimationPlayer = n.get_node("AnimationPlayer")
-			ap.play(&"idle" if i % 2 == 0 else &"walk")
+			ap.play(&"idle")
 			ap.seek(0.4, true)
 			ap.pause()
 			i += 1
-		var c := CrowdCharacter.new()
-		c.position = Vector3(i * 1.0 - 2.5, 0, 0)
-		c.model_name = "Casual_Male"
-		add_child(c)
-		c.play(&"idle")
 	var g := MeshInstance3D.new()
 	var pm := PlaneMesh.new(); pm.size = Vector2(40, 40); g.mesh = pm
 	add_child(g)
@@ -48,7 +43,7 @@ func _ready() -> void:
 	sun.shadow_enabled = true
 	add_child(sun)
 	var cam := Camera3D.new()
-	cam.position = Vector3(0, 1.2, 4.6)
+	cam.position = Vector3(0, 1.2, 7.5)
 	cam.fov = 55
 	add_child(cam)
 	cam.look_at(Vector3(0, 0.9, 0))
