@@ -35,8 +35,16 @@ var lamp_heads := PackedVector3Array()
 var bulb_material: Material
 ## Chicago lantern material (glass glows by night); also owned by StreetLightPool.
 var lantern_material: Material
-## Solid street props: [Transform3D, box size], turned into colliders by commit().
-var solids := []
+## Colliders for the solid pieces (posts, poles, bins), built per chunk by commit().
+var colliders := PropColliders.new()
+## Collision per piece placed with _place: [radius, height] makes an upright cylinder at the
+## piece's origin. Sizes are a little inside the models so the player brushes rather than
+## bumps; tops stop below the lamp heads and sign plates, which are out of reach anyway.
+const PIECE_POST := {
+	"StopSign": [0.06, 2.3],
+	"StreetLamp": [0.22, 3.0],
+	"Lantern": [0.12, 3.0],
+}
 
 
 func _init(p_map: MapBuilder) -> void:
@@ -115,6 +123,8 @@ func _place(pos: Vector3, piece: String, xf: Transform3D, fade: float) -> void:
 			_batch_range[key] = fade
 		_batches[key].append(xf * (parts[i][1] as Transform3D))
 	counts[piece] = counts.get(piece, 0) + 1
+	if PIECE_POST.has(piece) and not parts.is_empty():
+		colliders.post(xf.origin, PIECE_POST[piece][0], PIECE_POST[piece][1])
 
 
 ## Places a flat piece on the street asphalt (GroundMesher.ROAD_Y below the grade), tilted to
@@ -286,18 +296,8 @@ func commit(parent: Node3D) -> int:
 		holder.add_child(mmi)
 		nodes += 1
 	_batches.clear()
-	if not solids.is_empty() and map.build_collision:
-		var body := StaticBody3D.new()
-		body.name = "PropColliders"
-		parent.add_child(body)
-		for sol: Array in solids:
-			var cs := CollisionShape3D.new()
-			var box := BoxShape3D.new()
-			box.size = sol[1]
-			cs.shape = box
-			cs.transform = (sol[0] as Transform3D).translated_local(Vector3(0, (sol[1] as Vector3).y * 0.5, 0))
-			body.add_child(cs)
-		solids.clear()
+	if map.build_collision:
+		nodes += colliders.commit(parent, "PropColliders")
 	return nodes
 
 
@@ -579,7 +579,7 @@ func _prop(piece: String, p: Vector2, face: Vector2, fade: float) -> void:
 	var pos := Vector3(p.x, map.ground_height(p.x, p.y), p.y)
 	var xf := Transform3D(Basis(Vector3.UP.cross(z3), Vector3.UP, z3), pos)
 	_place(pos, piece, xf, fade)
-	solids.append([xf, PROP_BOX[piece]])
+	colliders.box(xf, PROP_BOX[piece])
 
 
 ## Dumpsters at the edge of the alleys, lids toward the alley, now and then.

@@ -110,7 +110,7 @@ func _initialize() -> void:
 	check(props.get("dumpster_mesh", 0) > 50, "dumpsters in the alleys (%d)" % props.get("dumpster_mesh", 0))
 	check(props.get("mailbox_mesh", 0) > 10, "mailboxes on main-street corners (%d)" % props.get("mailbox_mesh", 0))
 	check(props.get("stopsign_mesh", 0) > 50, "stop signs use the model (%d)" % props.get("stopsign_mesh", 0))
-	check(holder.has_node("PropColliders"), "dumpsters and mailboxes are solid")
+	check(not holder.find_children("PropColliders_*", "StaticBody3D", false, false).is_empty(), "dumpsters and mailboxes are solid")
 	# whole-building models on footprints they fit
 	var fs = map.facade_streamer
 	if fs:
