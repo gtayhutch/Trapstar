@@ -1,0 +1,13 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/buildings/apartment07/textures/m05_Petersen_Brick_d51_Albedo.webp" id="1_jt78h"]
+[ext_resource type="Texture2D" path="res://assets/buildings/apartment07/textures/m05_Petersen_Brick_d51_Normal.png" id="2_qmfxw"]
+
+[resource]
+resource_name = "m05_Petersen_Brick_d51"
+cull_mode = 2
+albedo_texture = ExtResource("1_jt78h")
+roughness = 0.89297134
+normal_enabled = true
+normal_texture = ExtResource("2_qmfxw")
+texture_filter = 5

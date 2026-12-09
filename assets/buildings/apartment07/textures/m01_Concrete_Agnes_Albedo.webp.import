@@ -1,0 +1,26 @@
+[remap]
+
+importer="streamed_texture_2d"
+type="StreamedTexture2D"
+uid="uid://dane5c2t0vf0"
+path.s3tc="res://.godot/imported/m01_Concrete_Agnes_Albedo.webp-e18fee3313e745211c185c0b3859cd67.s3tc.stex"
+metadata={
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
+}
+
+[deps]
+
+source_file="res://assets/buildings/apartment07/textures/m01_Concrete_Agnes_Albedo.webp"
+dest_files=["res://.godot/imported/m01_Concrete_Agnes_Albedo.webp-e18fee3313e745211c185c0b3859cd67.s3tc.stex"]
+
+[params]
+
+compress/high_quality=false
+compress/hdr_compression=1
+compress/normal_map=2
+compress/channel_pack=0
+roughness/mode=0
+roughness/src_normal=""
+streaming/min_lod_override=0
+streaming/max_lod_override=0

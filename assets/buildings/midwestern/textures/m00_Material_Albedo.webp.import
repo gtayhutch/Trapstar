@@ -1,0 +1,26 @@
+[remap]
+
+importer="streamed_texture_2d"
+type="StreamedTexture2D"
+uid="uid://wic3k2fkshem"
+path.s3tc="res://.godot/imported/m00_Material_Albedo.webp-515de244652bb32626bcdfbfb93f2a32.s3tc.stex"
+metadata={
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
+}
+
+[deps]
+
+source_file="res://assets/buildings/midwestern/textures/m00_Material_Albedo.webp"
+dest_files=["res://.godot/imported/m00_Material_Albedo.webp-515de244652bb32626bcdfbfb93f2a32.s3tc.stex"]
+
+[params]
+
+compress/high_quality=false
+compress/hdr_compression=1
+compress/normal_map=2
+compress/channel_pack=0
+roughness/mode=0
+roughness/src_normal=""
+streaming/min_lod_override=0
+streaming/max_lod_override=0

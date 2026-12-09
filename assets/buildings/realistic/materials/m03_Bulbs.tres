@@ -1,0 +1,14 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/buildings/realistic/textures/m03_Bulbs_Albedo.webp" id="1_sowtj"]
+[ext_resource type="Texture2D" path="res://assets/buildings/realistic/textures/m03_Bulbs_Emission.webp" id="2_eb6qg"]
+
+[resource]
+resource_name = "m03_Bulbs"
+cull_mode = 2
+albedo_texture = ExtResource("1_sowtj")
+metallic = 1.0
+emission_enabled = true
+emission = Color(1, 1, 1, 1)
+emission_texture = ExtResource("2_eb6qg")
+texture_filter = 5

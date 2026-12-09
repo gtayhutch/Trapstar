@@ -1,0 +1,8 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[resource]
+resource_name = "m03_indoor"
+cull_mode = 2
+albedo_color = Color(0.8944483, 0.8944483, 0.8782716, 1)
+roughness = 0.89297134
+texture_filter = 5

@@ -1,0 +1,17 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/buildings/cityapt/textures/m03_material_3_Albedo.webp" id="1_jghss"]
+[ext_resource type="Texture2D" path="res://assets/buildings/cityapt/textures/m03_material_3_MR.png" id="2_2qkiw"]
+[ext_resource type="Texture2D" path="res://assets/buildings/cityapt/textures/m03_material_3_Normal.png" id="3_xja7a"]
+
+[resource]
+resource_name = "m03_material_3"
+cull_mode = 2
+albedo_texture = ExtResource("1_jghss")
+metallic = 1.0
+metallic_texture = ExtResource("2_2qkiw")
+roughness_texture = ExtResource("2_2qkiw")
+roughness_texture_channel = 1
+normal_enabled = true
+normal_texture = ExtResource("3_xja7a")
+texture_filter = 5

@@ -84,6 +84,12 @@ func build() -> void:
 	_apply_clear_zones()
 	_build_terrain()
 	_build_flat_layers()
+	if _use_facades():
+		# before the massings: buildings that get a whole-building model skip theirs
+		facade_streamer = FacadeStreamer.new()
+		facade_streamer.name = "Facades"
+		add_child(facade_streamer)
+		facade_streamer.setup(self)
 	_build_buildings()
 	if trees and data.has("trees"):
 		var holder := Node3D.new()
@@ -93,11 +99,6 @@ func build() -> void:
 				data.roads, street_kit)
 	if street_signs:
 		_build_signs()
-	if _use_facades():
-		facade_streamer = FacadeStreamer.new()
-		facade_streamer.name = "Facades"
-		add_child(facade_streamer)
-		facade_streamer.setup(self)
 	if pedestrians and not Engine.is_editor_hint():
 		pedestrian_system = PedestrianSystem.new()
 		pedestrian_system.name = "Pedestrians"
@@ -130,7 +131,9 @@ func _apply_clear_zones() -> void:
 	if zones.is_empty():
 		return
 	var kept: Array = []
-	for b in data.buildings:
+	var modelled: Dictionary = facade_streamer.model_fits if facade_streamer else {}
+	for bi in data.buildings.size():
+		var b: Dictionary = data.buildings[bi]
 		var poly := _pts(b.pts)
 		var hit := false
 		for zone in zones:
@@ -530,7 +533,9 @@ func _build_buildings() -> void:
 	var chunks := {}
 	var colliders := {}
 	var inset := facade_inset if _use_facades() else 0.0
-	for b in data.buildings:
+	var modelled: Dictionary = facade_streamer.model_fits if facade_streamer else {}
+	for bi in data.buildings.size():
+		var b: Dictionary = data.buildings[bi]
 		var poly := _pts(b.pts)
 		var c := Vector2.ZERO
 		for p in poly:
@@ -542,11 +547,13 @@ func _build_buildings() -> void:
 			st.begin(Mesh.PRIMITIVE_TRIANGLES)
 			chunks[key] = st
 		var seed_i := absi(hash(Vector2i(roundi(c.x), roundi(c.y))))
-		if b.get("roof", "flat") == "gable":
+		if modelled.has(bi):
+			pass # FacadeStreamer shows a whole-building model here; only the collider is built
+		elif b.get("roof", "flat") == "gable":
 			_gable(chunks[key], b, poly, seed_i, inset)
 		else:
 			_prism(chunks[key], b, poly, seed_i, inset)
-		if inset > 0.0:
+		if inset > 0.0 or modelled.has(bi):
 			# Collision keeps the real footprint; only the visible massing is pulled in.
 			if not colliders.has(key):
 				var cst := SurfaceTool.new()

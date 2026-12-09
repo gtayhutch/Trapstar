@@ -38,6 +38,12 @@ models (`assets/npcs/`, see its README), as are the corner customers and the sto
 Toggle with the Map node's `pedestrians` setting. Test:
 `godot --headless --path . -s res://tests/test_pedestrians.gd`.
 
+Where a real footprint matches one of the whole-building models in `assets/buildings/`
+(`scripts/world/building_models.gd`), that model replaces the modular facade. These and the
+weathered stop sign are Sketchfab models under CC-BY 4.0: the authors that the game credits
+must name are listed in [assets/buildings/CREDITS.md](assets/buildings/CREDITS.md). Alleys get
+dumpsters and main-street corners get mailboxes (Garrison's models, `assets/street/`).
+
 Chicago police SUVs patrol the streets and pull over now and then with the light bar
 flashing; a Chicago garbage truck works the alleys from 6 AM to 3 PM, stopping every few
 houses. They drive the road network (`scripts/world/traffic_system.gd`, `vehicle.gd`), keep

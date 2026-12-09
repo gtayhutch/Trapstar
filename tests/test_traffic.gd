@@ -100,6 +100,24 @@ func _initialize() -> void:
 			check(off > ts.road_half(o.road) - 2.5, "bus pulls in to the curb at a stop (%.1f m off center)" % off)
 			break
 	check(sd_pieces > 300, "Chicago lantern posts on the streets (%d)" % sd_pieces)
+	var props := {}
+	for mmi in holder.find_children("*", "MultiMeshInstance3D", true, false):
+		var path: String = mmi.multimesh.mesh.resource_path
+		for nm in ["dumpster_mesh", "mailbox_mesh", "stopsign_mesh"]:
+			if path.ends_with(nm + ".res"):
+				props[nm] = props.get(nm, 0) + mmi.multimesh.instance_count
+	print("  street props: ", props)
+	check(props.get("dumpster_mesh", 0) > 50, "dumpsters in the alleys (%d)" % props.get("dumpster_mesh", 0))
+	check(props.get("mailbox_mesh", 0) > 10, "mailboxes on main-street corners (%d)" % props.get("mailbox_mesh", 0))
+	check(props.get("stopsign_mesh", 0) > 50, "stop signs use the model (%d)" % props.get("stopsign_mesh", 0))
+	check(holder.has_node("PropColliders"), "dumpsters and mailboxes are solid")
+	# whole-building models on footprints they fit
+	var fs = map.facade_streamer
+	if fs:
+		for key in fs._cells.keys():
+			fs._build_cell(key)
+		print("  building models placed: %d %s" % [fs.stats.models, fs.model_spots])
+		check(fs.stats.models > 15, "building models placed on matching footprints (%d)" % fs.stats.models)
 	print("done: %d failure(s)" % _failures)
 	quit(1 if _failures > 0 else 0)
 

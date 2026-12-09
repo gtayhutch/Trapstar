@@ -1,0 +1,14 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/buildings/brownstone/textures/m11_Brownstone_Firstfloor_1_dif_Albedo.webp" id="1_l4hs0"]
+[ext_resource type="Texture2D" path="res://assets/buildings/brownstone/textures/m11_Brownstone_Firstfloor_1_dif_MR.png" id="2_ba0jc"]
+
+[resource]
+resource_name = "m11_Brownstone_Firstfloor_1_dif"
+cull_mode = 2
+albedo_texture = ExtResource("1_l4hs0")
+metallic_texture = ExtResource("2_ba0jc")
+metallic_texture_channel = 2
+roughness_texture = ExtResource("2_ba0jc")
+roughness_texture_channel = 1
+texture_filter = 5

@@ -1,0 +1,14 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/buildings/brownstone/textures/m12_Brownstone_Facade_Flr_4_Albedo.webp" id="1_gveu1"]
+[ext_resource type="Texture2D" path="res://assets/buildings/brownstone/textures/m12_Brownstone_Facade_Flr_4_MR.png" id="2_jfqvc"]
+
+[resource]
+resource_name = "m12_Brownstone_Facade_Flr_4"
+cull_mode = 2
+albedo_texture = ExtResource("1_gveu1")
+metallic_texture = ExtResource("2_jfqvc")
+metallic_texture_channel = 2
+roughness_texture = ExtResource("2_jfqvc")
+roughness_texture_channel = 1
+texture_filter = 5

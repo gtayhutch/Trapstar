@@ -28,7 +28,17 @@ var _roof_mats := {}
 ## units, vents), plain (vertex colour only: chimneys, gable ends, stilts), silo (concrete
 ## silo walls) and iron (wrought-iron front fences, UV mapped).
 const ROOF_SURFACES := ["tar", "shingle", "metal", "plain", "silo", "iron"]
-var stats := {"cells": 0, "pieces": 0, "built": 0, "build_ms": 0.0, "worst_ms": 0.0}
+var stats := {"cells": 0, "pieces": 0, "built": 0, "build_ms": 0.0, "worst_ms": 0.0, "models": 0}
+## Put Garrison's whole-building models (BuildingModels) on footprints they fit.
+@export var use_models := true
+## Building index -> {"name", "xf"} for buildings shown as a whole-building model. Those are
+## built once for the whole map (_place_models), not streamed, and MapBuilder leaves out their
+## visible massing.
+var model_fits := {}
+## Last placement (Transform3D) of each building model, for tests and screenshots.
+var model_spots := {}
+## How far away building models are drawn.
+const MODEL_RANGE := 900.0
 var _first := true
 
 
@@ -64,6 +74,30 @@ func setup(p_map: MapBuilder) -> void:
 					FacadeBuilder._piece(nm)
 	for nm in ["Floor_BayWindow", "Prop_FireEscape_Bottom", "Prop_FireEscape_Center", "Prop_FireEscape_Top"]:
 		FacadeBuilder._piece(nm)
+	model_fits.clear()
+	if use_models:
+		for i in map.data.buildings.size():
+			var fit := _dress(null, map.data.buildings[i], {}, true)
+			if not fit.is_empty():
+				model_fits[i] = fit
+		_place_models()
+
+
+## One MeshInstance3D per building model (few of them; each picks its own LOD and casts
+## shadows, as there is no massing under it).
+func _place_models() -> void:
+	var holder := Node3D.new()
+	holder.name = "BuildingModels"
+	add_child(holder)
+	for i: int in model_fits:
+		var fit: Dictionary = model_fits[i]
+		var mi := MeshInstance3D.new()
+		mi.mesh = BuildingModels.mesh(fit.name)
+		mi.transform = fit.xf
+		mi.visibility_range_end = MODEL_RANGE
+		holder.add_child(mi)
+		model_spots[str(fit.name)] = fit.xf
+	stats.models = model_fits.size()
 
 
 ## Indexes a road segment in every 32 m grid square it passes within 40 m of.
@@ -175,7 +209,8 @@ func _build_cell(key: Vector2i) -> void:
 		roofs[nm].begin(Mesh.PRIMITIVE_TRIANGLES)
 		roofs[nm].set_meta("n", 0)
 	for i in _cells[key]:
-		_dress(fb, map.data.buildings[i], roofs)
+		if not model_fits.has(i):
+			_dress(fb, map.data.buildings[i], roofs)
 	fb.commit(holder)
 	var mesh := ArrayMesh.new()
 	for nm in ROOF_SURFACES:
@@ -309,11 +344,14 @@ func _style(b: Dictionary, area: float, storefront: bool, seed_i: int) -> String
 	return "greystone"
 
 
-func _dress(fb: FacadeBuilder, b: Dictionary, roofs: Dictionary) -> void:
+## Dresses building `b` with facades and roof. With `probe`, builds nothing and only returns
+## the whole-building model that would replace it ({} if none).
+func _dress(fb: FacadeBuilder, b: Dictionary, roofs: Dictionary, probe := false) -> Dictionary:
 	var k_: String = b.k
 	if k_ == "tank" or k_ == "stack":
-		_tank(fb, roofs, b)
-		return
+		if not probe:
+			_tank(fb, roofs, b)
+		return {}
 	var poly := MapBuilder._pts(b.pts)
 	var c := _center(b.pts)
 	var seed_i := absi(hash(Vector2i(roundi(c.x), roundi(c.y))))
@@ -362,6 +400,15 @@ func _dress(fb: FacadeBuilder, b: Dictionary, roofs: Dictionary) -> void:
 	var y0: float = float(b.b)
 	var wall_h: float = maxf(float(b.eave) if gable else float(b.h), 2.6)
 	var style := _style(b, area, storefront, seed_i)
+	if probe:
+		if use_models and best >= 0 and not gable and k_ != "garage" and style != "industrial" and signs.is_empty():
+			# Garrison's whole-building models replace the modular facade where one fits
+			var sides := 0
+			for f in fronts:
+				sides += 1 if f else 0
+			# a little taller than the lidar height so it covers the massing's roof edge
+			return BuildingModels.fit(poly, best, ccw, y0, float(b.h) + 0.15, sides >= 2, seed_i)
+		return {}
 	if style == "store" and not storefront:
 		storefront = true
 	var fire_escape := not gable and style != "industrial" and not k_ == "garage" and seed_i % 3 == 0
@@ -395,6 +442,7 @@ func _dress(fb: FacadeBuilder, b: Dictionary, roofs: Dictionary) -> void:
 		_flat_roof(_rs(roofs, "tar"), b, poly, wall_h)
 		if k_ != "garage":
 			_roof_clutter(fb, roofs, b, poly, wall_h, seed_i, area, style)
+	return {}
 
 
 static func _edge_out(poly: PackedVector2Array, k: int, ccw: bool) -> Vector2:

@@ -1,0 +1,8 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[resource]
+resource_name = "m06_indoor_Agnes"
+cull_mode = 2
+albedo_color = Color(0.89044, 0.89044, 0.8137818, 1)
+roughness = 0.89297134
+texture_filter = 5
