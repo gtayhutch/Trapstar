@@ -15,6 +15,9 @@ const ARTERIAL := ["secondary", "tertiary"]
 const GRID := 32.0
 const ROAD_Y := GroundMesher.ROAD_Y
 const LOD_CELL := 50.0
+## Render layer for lantern posts only. StreetLightPool's lights leave it out: each pool light
+## sits on the post's axis just under the glass and would floodlight the pole from inside.
+const LANTERN_LAYER := 1 << 2
 
 var map: MapBuilder
 var chunk_size := 200.0
@@ -271,6 +274,8 @@ func commit(parent: Node3D) -> int:
 		# range is measured to the chunk center, so add half a chunk diagonal
 		mmi.visibility_range_end = float(_batch_range[key]) + chunk_size * 0.7
 		mmi.visibility_range_end_margin = 20.0
+		if (key as String).get_slice("|", 1).begins_with("Lantern"):
+			mmi.layers = LANTERN_LAYER
 		holder.add_child(mmi)
 		nodes += 1
 	_batches.clear()

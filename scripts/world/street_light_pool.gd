@@ -65,6 +65,7 @@ func _ready() -> void:
 		l.spot_attenuation = 0.8
 		l.spot_angle_attenuation = 1.6
 		l.shadow_enabled = false
+		l.light_cull_mask = 0xFFFFF & ~StreetDresser.LANTERN_LAYER
 		l.distance_fade_enabled = true
 		l.distance_fade_begin = light_distance - 15.0
 		l.distance_fade_length = 15.0
