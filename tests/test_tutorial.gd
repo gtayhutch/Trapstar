@@ -1,5 +1,5 @@
 extends SceneTree
-## Headless test for Character Creation and the first-time tutorial.
+## Headless test for Character Select and the first-time tutorial.
 ## Run: godot --headless --path . -s res://tests/test_tutorial.gd
 
 var _failures := 0
@@ -16,29 +16,36 @@ func _initialize() -> void:
 	for s in saves.SLOT_COUNT:
 		saves.delete_save(s)
 
-	# --- Character Creation ---
+	# --- Character Select ---
 	router.start_new_game(2)
 	await _wait_for_scene(router.CHARACTER_SCENE, 5.0)
 	var cc = current_scene
-	check(cc.scene_file_path == router.CHARACTER_SCENE, "character creation opens")
+	check(cc.scene_file_path == router.CHARACTER_SCENE, "character select opens")
 	check(not profile.created, "profile starts blank")
-	cc.set_choice("face", 3)
-	cc.set_choice("skin", 5)
-	cc.set_choice("hair", 99)  # wraps around
-	cc.step_choice("outfit", -1)
-	check(cc.look.face == 3 and cc.look.skin == 5, "choices stick")
-	check(cc.look.hair >= 0 and cc.look.hair < 7, "choices wrap in range")
+	check(cc.character_id == "bmale_dreads" and cc.outfit == 0, "starts on the first character")
+	check(not cc.select_character("slot_2"), "locked slots can't be picked")
+	check(cc.character_id == "bmale_dreads", "still on the first character")
+	cc.select_outfit(3)
+	check(cc.outfit == 3, "outfit picked")
+	check(cc._character.model != null and cc._character.model.scene_file_path.ends_with("bmale_dreads_v4.scn"), "preview shows outfit 4")
+	cc.step_outfit(2)
+	check(cc.outfit == 0, "outfits wrap around")
+	cc.step_outfit(-1)
+	check(cc.outfit == 4, "outfits wrap backwards")
+	for c: Array in PlayerCharacters.CLIPS:
+		check(cc._character.has_clip(c[0]), "preview has clip " + str(c[0]))
+	cc.preview_clip(&"right_hook")
+	check(cc._character.current_clip() == &"right_hook", "move buttons play clips")
 	cc.set_player_name("   ")
 	check(cc.get_node("%StartButton").disabled, "start disabled without a name")
 	check(not cc.confirm(), "confirm refuses an empty name")
 	cc.set_player_name("  Big   Lou  ")
 	check(not cc.get_node("%StartButton").disabled, "start enabled with a name")
-	var chosen: Dictionary = cc.look.duplicate()
 	cc.set_tutorial_enabled(true)
 	check(cc.confirm(), "confirm starts the game")
 	await _wait_for_scene(router.game_scene(), 5.0)
 	check(profile.display_name == "Big Lou", "name saved and tidied: '%s'" % profile.display_name)
-	check(profile.look == chosen, "look saved")
+	check(profile.character_id == "bmale_dreads" and profile.outfit == 4, "character and outfit saved")
 	check(profile.is_tutorial_active(), "tutorial on")
 	check(saves.has_save(2), "game written to the chosen slot")
 
@@ -55,6 +62,8 @@ func _initialize() -> void:
 	var plug = tut._plug
 	var store = tut._store
 	var player = tut._player
+	var body = player.get_node_or_null("Body") if player else null
+	check(body != null and body.model != null and body.model.scene_file_path.ends_with("bmale_dreads_v5.scn"), "player body is the chosen outfit")
 	check(spawner != null and station != null and plug != null and store != null and player != null, "tutorial found plug, store, table, corner and player")
 	check(plug != store, "herb and baggies come from different places")
 	check(tut._routes.size() == 4, "a route for every leg")
@@ -150,7 +159,9 @@ func _initialize() -> void:
 	saves.save_game(2)
 	profile.reset_to_defaults()
 	check(saves.load_game(2), "save loads")
-	check(profile.display_name == "Big Lou" and profile.look == chosen, "profile restored from save")
+	check(profile.display_name == "Big Lou" and profile.character_id == "bmale_dreads" and profile.outfit == 4, "profile restored from save")
+	profile.load_save_data({"name": "Old", "look": {"face": 2}})
+	check(profile.character_id == PlayerCharacters.DEFAULT_ID and profile.outfit == 0, "old saves with a look get the default character")
 	var legacy := {}
 	profile.load_save_data(legacy)
 	check(not profile.is_tutorial_active(), "save without tutorial data skips the tutorial")

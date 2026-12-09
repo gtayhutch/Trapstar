@@ -8,7 +8,7 @@ signal scene_changing(path: String, fade_time: float)
 
 const SPLASH_SCENE := "res://scenes/boot/splash.tscn"
 const MENU_SCENE := "res://ui/main_menu/main_menu.tscn"
-const CHARACTER_SCENE := "res://ui/character_creation/character_creation.tscn"
+const CHARACTER_SCENE := "res://ui/character_select/character_select.tscn"
 ## First existing path wins. Put the real gameplay scene first.
 const GAME_SCENES: Array[String] = [
 	"res://scenes/game/game.tscn",
@@ -62,13 +62,13 @@ func go_to_menu() -> void:
 
 
 ## Resets every system for a new game in the given save slot and opens
-## Character Creation. Nothing is written to the slot until the character is made.
+## Character Select. Nothing is written to the slot until the character is made.
 func start_new_game(slot: int) -> void:
 	SaveManager.new_game(slot)
 	_change(CHARACTER_SCENE, false)
 
 
-## Called by Character Creation once the player confirms: saves the fresh game
+## Called by Character Select once the player confirms: saves the fresh game
 ## to its slot and drops the player into the world.
 func enter_new_game() -> void:
 	SaveManager.save_game(SaveManager.current_slot)
