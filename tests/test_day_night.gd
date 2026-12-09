@@ -22,7 +22,10 @@ func _initialize() -> void:
 	var sun: DirectionalLight3D = level.get_node("Sun")
 	check(dn.moon != null, "moon light created")
 	var env: Environment = level.get_node("WorldEnvironment").environment
-	check(env.sky.sky_material is ShaderMaterial, "stylized sky shader in use")
+	check(env.sky.sky_material is ShaderMaterial, "physical sky shader in use")
+	var sky_mat: ShaderMaterial = env.sky.sky_material
+	var noise3d = sky_mat.get_shader_parameter("cloud_noise_3d")
+	check(noise3d is ImageTexture3D and noise3d.get_depth() == 128, "3D cloud noise built from its atlas")
 
 	var noon: Vector3 = dn.sun_direction(12.75)
 	check(noon.y > 0.7, "sun high around noon (%.2f)" % noon.y)
@@ -42,6 +45,9 @@ func _initialize() -> void:
 	await _frames(3)
 	dn._refresh(true)
 	check(sun.light_energy < 0.4, "storm clouds dim the sun (%.2f)" % sun.light_energy)
+	check(float(sky_mat.get_shader_parameter("cloud_coverage")) > 0.9, "storm closes the cloud deck")
+	check(float(sky_mat.get_shader_parameter("cloud_top_km")) > 4.0, "storm clouds tower up")
+	check(float(sky_mat.get_shader_parameter("cloud_base_km")) < 1.0, "storm cloud base is low")
 	weather.set_forced(0)
 	weather.settle()
 	dn._refresh(true)
@@ -58,6 +64,9 @@ func _initialize() -> void:
 	await _frames(3)
 	check(not sun.visible, "sun off at 11 PM")
 	check(dn.night_amount > 0.99, "full night at 11 PM")
+	dn._refresh(true)
+	check(float(sky_mat.get_shader_parameter("city_glow")) > 0.1, "city light glow in the night sky")
+	check(float(sky_mat.get_shader_parameter("star_intensity")) > 0.5, "stars out on a clear night")
 	check(pool.bulb_material.emission_energy_multiplier > 1.0, "bulbs glow at night")
 	check(float(win.get_shader_parameter("night_glow")) > 1.0, "lit windows glow at night")
 	pool._timer = 0.0
