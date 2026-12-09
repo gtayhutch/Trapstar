@@ -11,7 +11,7 @@ Rain, thunderstorms and snow, tied to the game clock and the day/night sky.
 | Material layer | `assets/shaders/weather.gdshaderinc` | Wet darkening and gloss, puddles with rain ripples, snow on upward faces. Reads global shader uniforms (`project.godot` `[shader_globals]`). |
 | `WeatherFX` node | `scripts/world/weather_fx.gd` | In each gameplay scene, next to `DayNight`. Rain, snow and splash particles around the camera, lightning, sound, the cover map, and converting props' materials. |
 | `WeatherMaterials` | `scripts/world/weather_materials.gd` | Turns plain `StandardMaterial3D` props into a weather-aware shader as they enter the scene. |
-| `DayNightCycle` | `scripts/world/day_night_cycle.gd` | Dims sun and moon, greys sky, clouds and fog by `Weather.overcast`. |
+| `DayNightCycle` | `scripts/world/day_night_cycle.gd` | Dims sun and moon; turns the volumetric clouds into an overcast or storm deck (see docs/sky.md). |
 | Phone app | `ui/phone/apps/weather_app.gd` | Conditions now and a three-day forecast. |
 
 ## Which surfaces get weather

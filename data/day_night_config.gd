@@ -20,13 +20,9 @@ extends Resource
 @export_range(0.0, 1.0) var moon_phase_day_1: float = 0.38
 
 @export_group("Colors by sun height")
-@export var sky_top: Gradient
-@export var sky_horizon: Gradient
 @export var sun_light: Gradient
 @export var ambient: Gradient
 @export var fog: Gradient
-@export var cloud_lit: Gradient
-@export var cloud_shade: Gradient
 
 @export_group("Light levels")
 @export var sun_energy_max: float = 1.15
@@ -34,7 +30,7 @@ extends Resource
 @export var moon_light_color: Color = Color(0.62, 0.7, 0.92)
 @export var ambient_energy_day: float = 1.0
 @export var ambient_energy_night: float = 1.0
-@export var star_intensity_max: float = 1.1
+@export var star_intensity_max: float = 1.0
 @export var fog_density_day: float = 0.0012
 @export var fog_density_night: float = 0.0022
 
@@ -46,7 +42,24 @@ extends Resource
 ## Share of apartment windows lit at night (daytime value comes from the material).
 @export_range(0.0, 1.0) var windows_lit_night: float = 0.55
 
+@export_group("Sky")
+## Brightness of the whole sky (atmosphere, clouds, sun disk) in the scene's light range.
+@export var sky_exposure: float = 0.055
+## Sunlight strength fed to the scattering model. Raise with sky_exposure lowered for
+## a more contrasty sun glow.
+@export var sky_sun_intensity: float = 22.0
+## Aerosol haze (Mie). ~1 clean air, 2-3 hazy city summer. Weather adds more.
+@export_range(0.2, 6.0) var sky_haze: float = 0.7
+## Light pollution at full night (warm dome over the city, lit cloud bases).
+@export_range(0.0, 2.0) var city_glow: float = 0.35
+
 @export_group("Clouds")
+## Fair-weather cumulus coverage. Overcast weather pushes it to 1.
 @export_range(0.0, 1.0) var cloud_coverage: float = 0.42
-## Cloud drift in texture units per real second.
-@export var cloud_speed: Vector2 = Vector2(0.0025, 0.0012)
+## Fair-weather cloud base and depth, in km.
+@export var cloud_base_km: float = 1.5
+@export var cloud_thickness_km: float = 1.9
+## High ice-cloud streaks on fair days.
+@export_range(0.0, 1.0) var cirrus_coverage: float = 0.35
+## Cloud drift in km per real second (sped up from real winds so the sky feels alive).
+@export var cloud_drift: Vector2 = Vector2(0.03, 0.012)

@@ -1,14 +1,6 @@
-[gd_resource type="Resource" script_class="DayNightConfig" load_steps=9 format=3]
+[gd_resource type="Resource" script_class="DayNightConfig" load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://data/day_night_config.gd" id="1"]
-
-[sub_resource type="Gradient" id="sky_top"]
-offsets = PackedFloat32Array(0.0, 0.224, 0.347, 0.449, 0.653, 1.0)
-colors = PackedColorArray(0.012, 0.016, 0.035, 1, 0.05, 0.07, 0.16, 1, 0.2, 0.27, 0.45, 1, 0.3, 0.42, 0.62, 1, 0.37, 0.51, 0.71, 1, 0.35, 0.5, 0.73, 1)
-
-[sub_resource type="Gradient" id="sky_horizon"]
-offsets = PackedFloat32Array(0.0, 0.224, 0.347, 0.449, 0.653, 1.0)
-colors = PackedColorArray(0.09, 0.065, 0.05, 1, 0.32, 0.2, 0.22, 1, 0.88, 0.48, 0.3, 1, 0.86, 0.7, 0.55, 1, 0.7, 0.73, 0.75, 1, 0.67, 0.72, 0.76, 1)
 
 [sub_resource type="Gradient" id="sun_light"]
 offsets = PackedFloat32Array(0.0, 0.224, 0.347, 0.449, 0.653, 1.0)
@@ -22,20 +14,8 @@ colors = PackedColorArray(0.1, 0.1, 0.15, 1, 0.14, 0.14, 0.22, 1, 0.38, 0.33, 0.
 offsets = PackedFloat32Array(0.0, 0.224, 0.347, 0.449, 0.653, 1.0)
 colors = PackedColorArray(0.06, 0.05, 0.045, 1, 0.24, 0.17, 0.19, 1, 0.7, 0.47, 0.36, 1, 0.75, 0.66, 0.56, 1, 0.63, 0.65, 0.66, 1, 0.62, 0.64, 0.66, 1)
 
-[sub_resource type="Gradient" id="cloud_lit"]
-offsets = PackedFloat32Array(0.0, 0.224, 0.347, 0.449, 0.653, 1.0)
-colors = PackedColorArray(0.09, 0.08, 0.08, 1, 0.42, 0.27, 0.3, 1, 1, 0.62, 0.42, 1, 0.98, 0.88, 0.78, 1, 0.95, 0.94, 0.92, 1, 0.96, 0.96, 0.95, 1)
-
-[sub_resource type="Gradient" id="cloud_shade"]
-offsets = PackedFloat32Array(0.0, 0.224, 0.347, 0.449, 0.653, 1.0)
-colors = PackedColorArray(0.04, 0.04, 0.05, 1, 0.16, 0.14, 0.2, 1, 0.42, 0.32, 0.38, 1, 0.55, 0.52, 0.55, 1, 0.6, 0.62, 0.67, 1, 0.62, 0.64, 0.69, 1)
-
 [resource]
 script = ExtResource("1")
-sky_top = SubResource("sky_top")
-sky_horizon = SubResource("sky_horizon")
 sun_light = SubResource("sun_light")
 ambient = SubResource("ambient")
 fog = SubResource("fog")
-cloud_lit = SubResource("cloud_lit")
-cloud_shade = SubResource("cloud_shade")

@@ -3,8 +3,10 @@ extends Node
 ## Drives the sky, sun, moon, ambient light, fog and night lights from GameClock.
 ##
 ## Drop one into a gameplay scene and point it at the scene's WorldEnvironment and
-## sun. It swaps in the stylized sky shader (assets/sky/trapstar_sky.gdshader) and
-## adds a moon light. The editor keeps showing the scene's own sky; run the scene
+## sun. It swaps in the physically based sky shader (assets/sky/trapstar_sky.gdshader:
+## atmosphere scattering, volumetric clouds, sun, moon, stars, city glow) and adds a
+## moon light. Clouds follow the Weather autoload; cloud quality follows the
+## "Weather quality" setting. The editor keeps showing the scene's own sky; run the scene
 ## to see the cycle (or turn off `use_clock` and set `preview_hour`).
 ##
 ## Night lights: anything in the "night_lights" group is told when it gets dark.
@@ -18,6 +20,14 @@ signal night_amount_changed(amount: float)
 
 const CONFIG_PATH := "res://data/config/day_night.tres"
 const SKY_SHADER := preload("res://assets/sky/trapstar_sky.gdshader")
+## 128^3 tileable cloud noise stored as a 16x8 atlas of slices (imported as an Image).
+const CLOUD_NOISE_ATLAS := "res://assets/sky/cloud_noise_3d.png"
+## Optional art. Drop these in and the sky uses them instead of the procedural versions.
+const MOON_ALBEDO := "res://assets/sky/moon_albedo.png"
+const STAR_MAP := "res://assets/sky/star_map.png"
+## Cloud raymarch steps per Weather quality level (Low, Medium, High, Ultra).
+const CLOUD_STEPS: Array[int] = [24, 36, 48, 64]
+const CLOUD_LIGHT_STEPS: Array[int] = [3, 4, 5, 6]
 const WINDOW_MATERIAL := "res://assets/quaternius/downtown/materials/MI_FakeInterior.tres"
 const NIGHT_GROUP := "night_lights"
 ## Sun height (sine of elevation) at the ends of the config gradients.
@@ -43,8 +53,8 @@ var _sky_mat: ShaderMaterial
 var _window_mat: ShaderMaterial
 var _window_lit_day := 0.42
 var _sky_timer := 0.0
-var _anim_time := 0.0
 var _cloud_offset := Vector2.ZERO
+var _flash := 0.0
 var _last_night := -1.0
 var _night_nodes_dirty := true
 var _debug_speed := 0
@@ -63,6 +73,10 @@ func _ready() -> void:
 		_window_mat = mat
 		_window_lit_day = float(_window_mat.get_shader_parameter("percentage_lit"))
 	get_tree().node_added.connect(_on_node_added)
+	var settings := get_node_or_null("/root/Settings")
+	if settings and settings.has_signal("changed"):
+		settings.changed.connect(_on_setting_changed)
+	_apply_sky_quality()
 	_refresh(true)
 
 
@@ -74,10 +88,9 @@ func _exit_tree() -> void:
 
 
 func _process(delta: float) -> void:
-	_anim_time += delta
 	var weather := get_node_or_null("/root/Weather")
 	var storm: float = weather.storm if weather else 0.0
-	_cloud_offset += config.cloud_speed * delta * (1.0 + 2.5 * storm)
+	_cloud_offset += config.cloud_drift * delta * (1.0 + 2.5 * storm)
 	_sky_timer -= delta
 	_refresh(_sky_timer <= 0.0)
 
@@ -106,6 +119,15 @@ func current_hour() -> float:
 ## Unit vector toward the sun for a clock hour. +X east, -Z north, so the noon sun sits south.
 func sun_direction(hour: float) -> Vector3:
 	return _arc_direction(_sun_angle(hour))
+
+
+## Lightning inside the clouds (WeatherFX calls this while a flash is on). `amount` 0..1.
+func set_lightning(amount: float) -> void:
+	if absf(amount - _flash) < 0.01 and (amount > 0.0 or _flash == 0.0):
+		return
+	_flash = amount
+	if _sky_mat:
+		_sky_mat.set_shader_parameter("lightning_flash", amount)
 
 
 ## 0 new moon, 0.5 full moon.
@@ -190,30 +212,35 @@ func _refresh(full: bool) -> void:
 		var fog := _sample(config.fog, t, Color(0.62, 0.64, 0.66))
 		env.fog_light_color = fog.lerp(_grey(fog, 0.9), oc * 0.7)
 		var snowing: float = weather.snowfall if weather else 0.0
+		# The sky has its own haze; only a touch of fog on it so the horizon matches the
+		# fogged buildings (less under cloud, where it would flatten the deck).
+		env.fog_sky_affect = 0.06 * (1.0 - 0.7 * oc)
 		env.fog_density = lerpf(config.fog_density_night, config.fog_density_day, t) \
 			+ oc * 0.0008 + falling * 0.0022 + snowing * 0.0035
 	if _sky_mat:
-		var top := _sample(config.sky_top, t, Color(0.37, 0.51, 0.71))
-		var horizon := _sample(config.sky_horizon, t, Color(0.7, 0.73, 0.75))
-		top = top.lerp(_grey(horizon, 0.78), oc * 0.85)
-		horizon = horizon.lerp(_grey(horizon, 0.92), oc * 0.75)
-		_sky_mat.set_shader_parameter("top_color", top)
-		_sky_mat.set_shader_parameter("horizon_color", horizon)
-		_sky_mat.set_shader_parameter("ground_color", horizon.darkened(0.75))
+		var storm: float = weather.storm if weather else 0.0
 		_sky_mat.set_shader_parameter("sun_dir", sun_dir)
-		_sky_mat.set_shader_parameter("sun_color", _sample(config.sun_light, t, Color.WHITE))
 		_sky_mat.set_shader_parameter("moon_dir", moon_dir)
-		_sky_mat.set_shader_parameter("moon_visibility", lerpf(0.35, 1.0, 1.0 - smoothstep(0.0, 0.3, sun_height)) * (1.0 - oc))
-		_sky_mat.set_shader_parameter("star_intensity", config.star_intensity_max * (1.0 - smoothstep(-0.2, -0.02, sun_height)) * (1.0 - oc))
+		_sky_mat.set_shader_parameter("moon_phase_lit", moon_lit)
+		_sky_mat.set_shader_parameter("exposure", config.sky_exposure)
+		_sky_mat.set_shader_parameter("sun_intensity", config.sky_sun_intensity)
+		_sky_mat.set_shader_parameter("haze", config.sky_haze + oc * 0.8 + falling * 2.0)
+		_sky_mat.set_shader_parameter("city_glow", config.city_glow * (1.0 - smoothstep(-0.25, -0.06, sun_height)) * (1.0 + 0.3 * oc))
+		var stars := config.star_intensity_max * (1.0 - smoothstep(-0.2, -0.04, sun_height))
+		_sky_mat.set_shader_parameter("star_intensity", stars * (1.0 - smoothstep(0.3, 0.8, oc)))
 		_sky_mat.set_shader_parameter("star_rotation", hour / 24.0 * TAU)
-		var cloud_lit := _sample(config.cloud_lit, t, Color.WHITE)
-		var cloud_shade := _sample(config.cloud_shade, t, Color.GRAY)
-		_sky_mat.set_shader_parameter("cloud_lit_color", cloud_lit.lerp(_grey(cloud_lit, 0.72), oc * 0.8))
-		_sky_mat.set_shader_parameter("cloud_shade_color", cloud_shade.lerp(_grey(cloud_shade, 0.62), oc * 0.8))
-		_sky_mat.set_shader_parameter("cloud_coverage", lerpf(config.cloud_coverage, 0.98, oc))
+		# Fair weather: broken cumulus 1.5-3.4 km. Overcast: a low, flat deck. Storm: tall,
+		# dark cumulonimbus. All smooth, because Weather blends its values over time.
+		_sky_mat.set_shader_parameter("cloud_coverage", lerpf(config.cloud_coverage, 0.9, smoothstep(0.0, 0.85, oc)) + 0.05 * storm)
+		var base := lerpf(config.cloud_base_km, 0.75, oc) - 0.15 * storm
+		_sky_mat.set_shader_parameter("cloud_base_km", base)
+		_sky_mat.set_shader_parameter("cloud_top_km", base + lerpf(config.cloud_thickness_km, 1.6, oc) + 3.2 * storm)
+		_sky_mat.set_shader_parameter("cloud_stratus", smoothstep(0.45, 0.95, oc) * (1.0 - 0.7 * storm))
+		_sky_mat.set_shader_parameter("cloud_darkness", clampf(maxf(falling * 0.6, storm), 0.0, 1.0))
+		_sky_mat.set_shader_parameter("cloud_density", 1.0 + 0.5 * oc + 0.8 * storm)
+		_sky_mat.set_shader_parameter("sky_shade", 1.0 - 0.7 * smoothstep(0.3, 1.0, oc) - 0.2 * storm)
+		_sky_mat.set_shader_parameter("cirrus_coverage", config.cirrus_coverage * (1.0 - oc))
 		_sky_mat.set_shader_parameter("cloud_offset", _cloud_offset)
-		_sky_mat.set_shader_parameter("anim_time", _anim_time)
-
 
 func _apply_night(night: float) -> void:
 	if _window_mat:
@@ -244,7 +271,14 @@ func _setup_sky() -> void:
 		world_environment.environment = env
 	_sky_mat = ShaderMaterial.new()
 	_sky_mat.shader = SKY_SHADER
-	_sky_mat.set_shader_parameter("cloud_noise", _make_cloud_noise())
+	_sky_mat.set_shader_parameter("cloud_map", _make_cloud_noise())
+	_sky_mat.set_shader_parameter("cloud_noise_3d", _load_cloud_noise_3d())
+	if ResourceLoader.exists(MOON_ALBEDO):
+		_sky_mat.set_shader_parameter("moon_albedo", load(MOON_ALBEDO))
+		_sky_mat.set_shader_parameter("has_moon_albedo", true)
+	if ResourceLoader.exists(STAR_MAP):
+		_sky_mat.set_shader_parameter("star_map", load(STAR_MAP))
+		_sky_mat.set_shader_parameter("has_star_map", true)
 	var sky := Sky.new()
 	sky.sky_material = _sky_mat
 	sky.radiance_size = Sky.RADIANCE_SIZE_64
@@ -254,7 +288,46 @@ func _setup_sky() -> void:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.fog_enabled = true
-	env.fog_sky_affect = 0.25
+	# The sky has its own haze now; only a touch of fog on it keeps the horizon
+	# matching the fogged buildings.
+	env.fog_sky_affect = 0.06
+
+
+## Builds the 3D cloud noise from its atlas (128 slices of 128x128, 16 per row).
+## Made by tools: gen_cloud_noise.py (Perlin-Worley in R, Worley fBm in G, B, A).
+static func _load_cloud_noise_3d() -> ImageTexture3D:
+	var atlas: Image = null
+	if ResourceLoader.exists(CLOUD_NOISE_ATLAS):
+		atlas = load(CLOUD_NOISE_ATLAS) as Image
+	if atlas == null:
+		push_warning("DayNightCycle: %s missing, clouds disabled" % CLOUD_NOISE_ATLAS)
+		atlas = Image.create(16 * 4, 8 * 4, false, Image.FORMAT_RGBA8)
+	if atlas.is_compressed():
+		atlas.decompress()
+	atlas.convert(Image.FORMAT_RGBA8)
+	var n := atlas.get_width() / 16
+	var slices: Array[Image] = []
+	for z in n:
+		slices.append(atlas.get_region(Rect2i((z % 16) * n, (z / 16) * n, n, n)))
+	var tex := ImageTexture3D.new()
+	tex.create(Image.FORMAT_RGBA8, n, n, n, false, slices)
+	return tex
+
+
+func _on_setting_changed(section: String, key: String, _value: Variant) -> void:
+	if section == "graphics" and (key == "weather" or key == "preset"):
+		_apply_sky_quality()
+
+
+func _apply_sky_quality() -> void:
+	if _sky_mat == null:
+		return
+	var q := 2
+	var settings := get_node_or_null("/root/Settings")
+	if settings:
+		q = clampi(int(settings.get_value("graphics", "weather")), 0, 3)
+	_sky_mat.set_shader_parameter("cloud_steps", CLOUD_STEPS[q])
+	_sky_mat.set_shader_parameter("cloud_light_steps", CLOUD_LIGHT_STEPS[q])
 
 
 func _make_cloud_noise() -> NoiseTexture2D:
