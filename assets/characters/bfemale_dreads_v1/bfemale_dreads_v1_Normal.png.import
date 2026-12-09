@@ -1,0 +1,26 @@
+[remap]
+
+importer="streamed_texture_2d"
+type="StreamedTexture2D"
+uid="uid://loifi0ewkfwk"
+path.s3tc="res://.godot/imported/bfemale_dreads_v1_Normal.png-beb12010e7e9c9be6bfabc1bc832d28c.s3tc.stex"
+metadata={
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
+}
+
+[deps]
+
+source_file="res://assets/characters/bfemale_dreads_v1/bfemale_dreads_v1_Normal.png"
+dest_files=["res://.godot/imported/bfemale_dreads_v1_Normal.png-beb12010e7e9c9be6bfabc1bc832d28c.s3tc.stex"]
+
+[params]
+
+compress/high_quality=false
+compress/hdr_compression=1
+compress/normal_map=1
+compress/channel_pack=0
+roughness/mode=0
+roughness/src_normal=""
+streaming/min_lod_override=0
+streaming/max_lod_override=0

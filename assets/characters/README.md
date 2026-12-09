@@ -2,7 +2,15 @@
 
 The characters picked on the Character Select screen (`ui/character_select/`). There are four
 character slots with five outfits each; the slots and outfit names are listed in
-`scripts/character/player_characters.gd`. A slot with no outfits shows as "Coming soon".
+`scripts/character/player_characters.gd`. A slot with no outfits shows as "Coming soon", and outfits a character doesn't have yet show
+as locked buttons.
+
+| Slot | Id | Outfits |
+| --- | --- | --- |
+| 1 | `bmale_dreads` | 5 |
+| 2 | `bfemale_dreads` | 5 (outfit 5's export has no clips; it uses outfit 1's) |
+| 3 | `hmale_mustache` | 1 so far |
+| 4 | locked | |
 
 Each outfit is its own Tripo export (Mixamo rig, T-pose, faces +Z) with Tripo's animations.
 The source files live outside the repo in `Trapstar/models/main_character/<id>/variation_<n>/`
@@ -24,6 +32,8 @@ select screen uses it for the preview, and the player carries one as a shadow-on
 3. `godot --headless --import`, then set the texture imports to VRAM compressed with mipmaps
    (normal maps as normal maps), and import again.
 4. `godot --headless -s res://tools/npcs/build_tripo.gd -- <src> --out res://assets/characters/ --all-clips`
+   An outfit exported without clips borrows them from another outfit of the same character
+   (same Tripo rig), and an export without a roughness map gets a flat matte roughness.
 5. Fill in the slot in `scripts/character/player_characters.gd` (id, name, outfit names and scenes).
 6. Portrait for the card: `godot --path . -s res://tools/characters/portraits.gd` renders
    `portraits/<id>.png` (or drop in your own 276x368 image with that name).
