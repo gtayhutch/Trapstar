@@ -420,6 +420,8 @@ func _update_lightning(delta: float, w: Node) -> void:
 	else:
 		_flash = move_toward(_flash, 0.0, delta * 6.0)
 	_flash_light.light_energy = _flash * 2.2
+	if _day_night and _day_night.has_method("set_lightning"):
+		_day_night.set_lightning(_flash if _flash > 0.01 else 0.0)
 	_flash_light.visible = _flash > 0.01
 	for i in range(_thunder_queue.size() - 1, -1, -1):
 		_thunder_queue[i][0] -= delta
