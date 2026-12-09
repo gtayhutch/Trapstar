@@ -100,6 +100,27 @@ Run the settings test with `godot --headless --path . -s res://tests/test_settin
 | `inventory` | I |
 | `phone` | Tab |
 | `map` | M |
+| `walk` | Left Alt (hold) |
+| `toggle_view` | V |
+
+## Player and camera
+
+The player is the character picked on Character Select, in its outfit
+(`scripts/slice/player.gd`, `scripts/character/player_model.gd`). V switches between first and
+third person; the choice is saved as the Camera view setting (Settings > Controls > Camera).
+
+- **Third person**: over-the-shoulder follow camera. The mouse orbits it, the body turns
+  toward the way it moves, and the camera sweeps a sphere back from the head so walls pull it
+  in instead of clipping through (people don't block it). Shoulder side and distance are
+  settings. Interaction still aims with the crosshair but only reaches things within arm's
+  length of the player.
+- **First person**: the camera sits in the head. With Show body in first person on, a
+  headless copy of the body is drawn under the camera (legs angle into strafes and backpedal
+  backwards) while the full body casts the shadow.
+- **Animation**: an AnimationTree blends idle, walk (hold Alt) and run (default and sprint) by
+  gait, scales playback to the real ground speed, and fades in the stairs clip when climbing.
+
+Test: `godot --headless --path . -s res://tests/test_player_view.gd`.
 
 ## Exporting for Windows
 

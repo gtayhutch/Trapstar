@@ -145,6 +145,7 @@ func _build_body(_body_color: Color) -> void:
 	shape.shape = cap_shape
 	shape.position.y = 0.9
 	hit.add_child(shape)
+	hit.add_to_group(&"camera_ignore")  # the third-person camera passes through people
 	add_child(hit)
 
 	_label = Label3D.new()
