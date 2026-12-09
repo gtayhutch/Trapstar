@@ -145,7 +145,10 @@ func _refresh(full: bool) -> void:
 	var oc: float = weather.overcast if weather else 0.0
 	var falling: float = maxf(weather.rain, weather.snowfall) if weather else 0.0
 
-	var sun_e := config.sun_energy_max * smoothstep(-0.03, 0.22, sun_height) * (1.0 - 0.82 * oc)
+	# Rain clouds are thick: in a downpour the sun is gone, with no hard shadows and no
+	# glare off the wet street.
+	var sun_e := config.sun_energy_max * smoothstep(-0.03, 0.22, sun_height) \
+		* maxf(0.0, 1.0 - 0.82 * oc - 0.16 * falling)
 	if sun:
 		_aim(sun, sun_dir)
 		sun.light_color = _sample(config.sun_light, t, Color(1, 0.95, 0.88))

@@ -21,4 +21,4 @@ shader_parameter/use_wear_color = false
 shader_parameter/use_detail_normal = true
 shader_parameter/detail_normal_intensity = 1.0
 shader_parameter/uv_scale = Vector2(0.5, 0.5)
-shader_parameter/weather_puddles_ok = 1.0
+shader_parameter/weather_puddles_ok = 0.7
