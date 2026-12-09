@@ -90,13 +90,17 @@ const REBINDABLE := {
 	&"move_left": "Move left",
 	&"move_right": "Move right",
 	&"sprint": "Sprint",
+	&"walk": "Walk (hold)",
 	&"jump": "Jump",
 	&"interact": "Interact",
 	&"use_item": "Eat / drink held item",
 	&"inventory": "Inventory",
 	&"phone": "Phone",
 	&"map": "Map",
+	&"toggle_view": "First / third person",
 }
+
+enum CameraView { FIRST_PERSON, THIRD_PERSON }
 
 const DEFAULTS := {
 	"display": {
@@ -140,6 +144,10 @@ const DEFAULTS := {
 		"mouse_sensitivity": 1.0,
 		"invert_y": false,
 		"fov": 75.0,
+		"camera_view": CameraView.FIRST_PERSON,
+		"show_body": true,
+		"shoulder": 1,
+		"camera_distance": 2.8,
 	},
 }
 

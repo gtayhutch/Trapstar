@@ -3,15 +3,16 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://ibaud440e2wp"
-path="res://.godot/imported/bmale_dreads_v5_Albedo.png-7b71d5eb3c95f5e8d7ffe60e41ea2eed.ctex"
+path.s3tc="res://.godot/imported/bmale_dreads_v5_Albedo.png-7b71d5eb3c95f5e8d7ffe60e41ea2eed.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/characters/bmale_dreads_v5/bmale_dreads_v5_Albedo.png"
-dest_files=["res://.godot/imported/bmale_dreads_v5_Albedo.png-7b71d5eb3c95f5e8d7ffe60e41ea2eed.ctex"]
+dest_files=["res://.godot/imported/bmale_dreads_v5_Albedo.png-7b71d5eb3c95f5e8d7ffe60e41ea2eed.s3tc.ctex"]
 
 [params]
 

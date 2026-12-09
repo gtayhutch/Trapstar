@@ -132,6 +132,14 @@ func _build_rows() -> void:
 	_add_toggle(_controls_rows, "Invert mouse Y", "controls", "invert_y")
 	_add_slider(_controls_rows, "Field of view", 60.0, 100.0, 1.0, "controls", "fov",
 		func(v): return "%d" % roundi(v))
+	_add_header(_controls_rows, "CAMERA")
+	_add_option(_controls_rows, "Camera view", ["First person", "Third person"], [0, 1], "controls", "camera_view",
+		Callable(), "Switch any time in game with the First / third person key (V).")
+	_add_toggle(_controls_rows, "Show body in first person", "controls", "show_body", Callable(),
+		"See your character's legs and arms when you look down. Off keeps only the shadow.")
+	_add_option(_controls_rows, "Third-person shoulder", ["Left", "Right"], [0, 1], "controls", "shoulder")
+	_add_slider(_controls_rows, "Third-person distance", 1.8, 4.5, 0.1, "controls", "camera_distance",
+		func(v): return "%.1f m" % v)
 	_add_header(_controls_rows, "KEY BINDINGS")
 	for action in Settings.REBINDABLE:
 		_add_binding(_controls_rows, action)
