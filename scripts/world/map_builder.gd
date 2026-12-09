@@ -285,8 +285,10 @@ const CHAIN_LINK := preload("res://assets/textures/chicago/decals/FenceChainLink
 
 
 ## Chain-link fences around most vacant lots, each with a gate (Garrison's gate model) in the
-## middle of its longest side. Fences have no collision, so a lot never walls off a route.
+## middle of its longest side. Fence spans are solid; the gate gap stays open so a lot never
+## walls off a route.
 func _build_lot_fences() -> void:
+	var cols := PropColliders.new()
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var posts := SurfaceTool.new()
@@ -347,6 +349,7 @@ func _build_lot_fences() -> void:
 			for sp in spans:
 				var q0: Vector2 = p0 + dir * float(sp[0])
 				var q1: Vector2 = p0 + dir * float(sp[1])
+				cols.wall(Vector3(q0.x, ground_height(q0.x, q0.y), q0.y), Vector3(q1.x, ground_height(q1.x, q1.y), q1.y), FENCE_H + 0.1)
 				var r0 := Vector3(q0.x, ground_height(q0.x, q0.y) + FENCE_H, q0.y)
 				var r1 := Vector3(q1.x, ground_height(q1.x, q1.y) + FENCE_H, q1.y)
 				var nr := Vector3(-dir.y, 0, dir.x) * 0.025
@@ -363,6 +366,8 @@ func _build_lot_fences() -> void:
 					st.set_normal(nrm)
 					st.set_uv(Vector2(v[1], v[2]))
 					st.add_vertex(v[0])
+	if build_collision:
+		cols.commit(self, "LotFenceColliders")
 	var mesh := st.commit()
 	if mesh.get_surface_count() == 0:
 		return
@@ -672,6 +677,7 @@ func _build_signs() -> void:
 	var signs := Node3D.new()
 	signs.name = "StreetSigns"
 	add_child(signs)
+	var cols := PropColliders.new()
 	var pole_mesh := CylinderMesh.new()
 	pole_mesh.top_radius = 0.04
 	pole_mesh.bottom_radius = 0.04
@@ -698,6 +704,7 @@ func _build_signs() -> void:
 		pole.mesh = pole_mesh
 		pole.position = Vector3(at.x, y + 1.5, at.y)
 		signs.add_child(pole)
+		cols.post(Vector3(at.x, y, at.y), 0.06, 2.4)
 		var rot_y := -atan2(dir.y, dir.x)
 		var plate := MeshInstance3D.new()
 		var box := BoxMesh.new()
@@ -719,6 +726,8 @@ func _build_signs() -> void:
 			pivot.rotation.y = face
 			pivot.add_child(label)
 			plate.add_child(pivot)
+	if build_collision and not Engine.is_editor_hint():
+		cols.commit(signs, "SignColliders")
 
 
 func _sign_material() -> StandardMaterial3D:

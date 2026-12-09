@@ -172,6 +172,8 @@ static var _pieces := {} ## name -> Array of [Mesh, Transform3D], shared by all 
 var _batches := {} ## "piece|i" -> Array[Transform3D]
 var _batch_mesh := {}
 var instance_count := 0
+## Where solid extras (stoops) put their colliders; none are made when unset.
+var colliders: PropColliders
 
 
 static func piece_width(piece_name: String) -> float:
@@ -496,6 +498,9 @@ func dress(poly: PackedVector2Array, ccw: bool, y0: float, wall_h: float, style_
 				var dp := mid + x3 * doff
 				place("Model_Stoop", Transform3D(Basis(x3, Vector3.UP * 0.5, z3 * 0.8),
 						Vector3(dp.x, y0 - 0.02, dp.z) + z3 * (0.77 * 0.8 + 0.03)))
+				if colliders:
+					# the steps as a ramp from the door (model 1.92 m tall x0.5) down to the walk
+					colliders.ramp(Vector3(dp.x, y0 - 0.02, dp.z) + z3 * 0.05, z3, 1.22, 0.96, 1.6)
 			if m == porch_at:
 				place("Model_BackPorch", Transform3D(Basis(x3, Vector3.UP * sy, z3), Vector3(mid.x, y0, mid.z) + z3 * 2.52))
 			if m == mural_at:

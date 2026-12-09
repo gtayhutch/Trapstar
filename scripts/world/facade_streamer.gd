@@ -44,6 +44,8 @@ const LEFTOVER_COPIES := 2
 ## How far away building models are drawn.
 const MODEL_RANGE := 900.0
 var _first := true
+## Colliders for the cell being built (front fences, stoops), added to the cell holder.
+var _cell_cols: PropColliders
 
 
 func setup(p_map: MapBuilder) -> void:
@@ -257,6 +259,8 @@ func _build_cell(key: Vector2i) -> void:
 	add_child(holder)
 	_live[key] = holder
 	var fb := FacadeBuilder.new()
+	_cell_cols = PropColliders.new()
+	fb.colliders = _cell_cols
 	var roofs := {}
 	for nm in ROOF_SURFACES:
 		roofs[nm] = SurfaceTool.new()
@@ -266,6 +270,9 @@ func _build_cell(key: Vector2i) -> void:
 		if not model_fits.has(i):
 			_dress(fb, map.data.buildings[i], roofs)
 	fb.commit(holder)
+	if map.build_collision:
+		_cell_cols.commit(holder, "FenceColliders")
+	_cell_cols = null
 	var mesh := ArrayMesh.new()
 	for nm in ROOF_SURFACES:
 		var stl: SurfaceTool = roofs[nm]
@@ -700,6 +707,8 @@ func _front_fence(roofs: Dictionary, b: Dictionary, poly: PackedVector2Array, k:
 		var q1 := p0 + dir * s1
 		var g0 := map.ground_height(q0.x, q0.y)
 		var g1 := map.ground_height(q1.x, q1.y)
+		if _cell_cols:
+			_cell_cols.wall(Vector3(q0.x, g0, q0.y), Vector3(q1.x, g1, q1.y), 1.1)
 		_fence_quad(st, Vector3(q0.x, g0, q0.y), Vector3(q1.x, g1, q1.y), 1.05, s0 / 1.05, s1 / 1.05, Vector3(o.x, 0, o.y))
 
 
