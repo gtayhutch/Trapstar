@@ -1,0 +1,17 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/vehicles/fire_truck/fire_truck_Albedo.png" id="1_611xi"]
+[ext_resource type="Texture2D" path="res://assets/vehicles/fire_truck/fire_truck_ORM.png" id="2_6ivl1"]
+[ext_resource type="Texture2D" path="res://assets/vehicles/fire_truck/fire_truck_Normal.png" id="3_hhsnk"]
+
+[resource]
+albedo_texture = ExtResource("1_611xi")
+metallic = 1.0
+metallic_texture = ExtResource("2_6ivl1")
+metallic_texture_channel = 2
+roughness_texture = ExtResource("2_6ivl1")
+roughness_texture_channel = 1
+normal_enabled = true
+normal_texture = ExtResource("3_hhsnk")
+ao_texture = ExtResource("2_6ivl1")
+texture_filter = 5

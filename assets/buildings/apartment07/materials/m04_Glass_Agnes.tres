@@ -1,0 +1,12 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/buildings/apartment07/textures/m04_Glass_Agnes_Albedo.webp" id="1_lpm24"]
+
+[resource]
+resource_name = "m04_Glass_Agnes"
+transparency = 4
+cull_mode = 2
+albedo_color = Color(0.91608006, 1, 1, 1)
+albedo_texture = ExtResource("1_lpm24")
+roughness = 0.8037087
+texture_filter = 5

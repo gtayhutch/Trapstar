@@ -1,0 +1,10 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/buildings/chicago/textures/m00_material_Albedo.webp" id="1_ysv1v"]
+
+[resource]
+resource_name = "m00_material"
+cull_mode = 2
+albedo_texture = ExtResource("1_ysv1v")
+roughness = 0.5
+texture_filter = 5

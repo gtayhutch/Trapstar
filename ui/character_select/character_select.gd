@@ -272,7 +272,9 @@ func _show() -> void:
 	for i in _card_buttons.size():
 		_card_buttons[i].set_pressed_no_signal(PlayerCharacters.SLOTS[i].id == character_id)
 	for i in _outfit_buttons.size():
-		_outfit_buttons[i].visible = i < count
+		# Outfits not made yet stay in the row, locked, so every character shows five slots.
+		_outfit_buttons[i].disabled = i >= count
+		_outfit_buttons[i].tooltip_text = "" if i < count else "Coming soon"
 		_outfit_buttons[i].set_pressed_no_signal(i == outfit)
 	_character_name.text = PlayerCharacters.display_name(character_id)
 	_outfit_name.text = PlayerCharacters.outfit_name(character_id, outfit)

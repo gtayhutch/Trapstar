@@ -23,22 +23,29 @@ func _initialize() -> void:
 	for i in 30:
 		await physics_frame
 	var cam := level.get_viewport().get_camera_3d()
-	var police := 0
-	var garbage := 0
+	var count := {}
 	var start := {}
 	for v in ts.vehicles:
 		if not v.visible:
 			continue
-		if v.kind == "police":
-			police += 1
-		else:
-			garbage += 1
-			check(ts.road_class(v.road) == "alley", "garbage truck starts in an alley")
+		count[v.kind] = count.get(v.kind, 0) + 1
+		match v.kind:
+			"garbage":
+				check(ts.road_class(v.road) == "alley", "garbage truck starts in an alley")
+			"bus":
+				check(ts.road_class(v.road) in ["secondary", "tertiary"], "bus on a main street")
+			"ambulance", "fire":
+				check(v.lights_on == v.responding, "%s lights on only on a call" % v.kind)
 		var dc: float = v.global_position.distance_to(cam.global_position)
 		check(dc < ts.spawn_max + 40.0, "%s near the camera (%.0f m)" % [v.name, dc])
 		start[v] = [v.global_position, v.road]
-	check(police == ts.police_count, "police on patrol (%d)" % police)
-	check(garbage == 1, "garbage truck out at 9 AM")
+	check(count.get("police", 0) == ts.police_count, "police on patrol (%d)" % count.get("police", 0))
+	check(count.get("garbage", 0) == 1, "garbage truck out at 9 AM")
+	check(count.get("bus", 0) == ts.bus_count, "buses running (%d)" % count.get("bus", 0))
+	check(count.get("ambulance", 0) == 1 and count.get("fire", 0) == 1, "ambulance and fire truck out")
+	for v in ts.vehicles:
+		var mesh: Mesh = (v._mesh as MeshInstance3D).mesh
+		check(mesh != null and mesh.get_surface_count() > 0, "%s has its model" % v.kind)
 	var roads_seen := {}
 	var off_ground := 0
 	for i in 600:
@@ -82,7 +89,42 @@ func _initialize() -> void:
 	for mmi in holder.find_children("*", "MultiMeshInstance3D", true, false):
 		if mmi.multimesh.mesh.resource_path.ends_with("chicago_lantern_mesh.res") or mmi.multimesh.mesh.get_aabb().size.y > 5.0 and mmi.multimesh.mesh.get_aabb().size.y < 5.5:
 			sd_pieces += mmi.multimesh.instance_count
+	# a bus at a stop pulls over to the curb
+	for o in ts.vehicles:
+		if o.kind == "bus" and o.visible:
+			o.stop_timer = 10.0
+			for i in 90:
+				await physics_frame
+			var at: Array = ts.point_on(o.road, o.dist)
+			var off := Vector2(o.global_position.x, o.global_position.z).distance_to(at[0])
+			check(off > ts.road_half(o.road) - 2.5, "bus pulls in to the curb at a stop (%.1f m off center)" % off)
+			break
 	check(sd_pieces > 300, "Chicago lantern posts on the streets (%d)" % sd_pieces)
+	var props := {}
+	for mmi in holder.find_children("*", "MultiMeshInstance3D", true, false):
+		var path: String = mmi.multimesh.mesh.resource_path
+		for nm in ["dumpster_mesh", "mailbox_mesh", "stopsign_mesh"]:
+			if path.ends_with(nm + ".res"):
+				props[nm] = props.get(nm, 0) + mmi.multimesh.instance_count
+	print("  street props: ", props)
+	check(props.get("dumpster_mesh", 0) > 50, "dumpsters in the alleys (%d)" % props.get("dumpster_mesh", 0))
+	check(props.get("mailbox_mesh", 0) > 10, "mailboxes on main-street corners (%d)" % props.get("mailbox_mesh", 0))
+	check(props.get("stopsign_mesh", 0) > 50, "stop signs use the model (%d)" % props.get("stopsign_mesh", 0))
+	check(holder.has_node("PropColliders"), "dumpsters and mailboxes are solid")
+	# whole-building models on footprints they fit
+	var fs = map.facade_streamer
+	if fs:
+		for key in fs._cells.keys():
+			fs._build_cell(key)
+		print("  building models placed: %d %s" % [fs.stats.models, fs.model_spots])
+		check(fs.stats.models > 15, "building models placed on matching footprints (%d)" % fs.stats.models)
+		var used := {}
+		for f: Dictionary in fs.model_fits.values():
+			used[f.name] = true
+		var total := BuildingModels.models().size()
+		print("  main-street leftovers: %d, models used %d of %d" % [fs.stats.leftovers, used.size(), total])
+		check(fs.stats.leftovers > 20, "leftover models on 47th and Ashland (%d)" % fs.stats.leftovers)
+		check(used.size() >= total - 3, "nearly every building model is used (%d of %d)" % [used.size(), total])
 	print("done: %d failure(s)" % _failures)
 	quit(1 if _failures > 0 else 0)
 

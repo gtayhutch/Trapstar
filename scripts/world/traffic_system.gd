@@ -1,6 +1,7 @@
 class_name TrafficSystem
 extends Node3D
-## City vehicles: police SUVs on patrol and a garbage truck working the alleys by day.
+## City vehicles: police SUVs on patrol, a garbage truck working the alleys by day, buses on
+## the main streets, and an ambulance and a fire truck now and then out on a call.
 ##
 ## Vehicles drive along road center lines (Vehicle keeps right of it). Roads are linked where
 ## they cross or where one ends on another, so at each crossing a vehicle may turn onto the
@@ -11,6 +12,9 @@ extends Node3D
 
 @export var police_count := 3
 @export var garbage_count := 1
+@export var bus_count := 2
+@export var ambulance_count := 1
+@export var fire_count := 1
 ## Garbage pickup hours (GameClock), start inclusive, end exclusive.
 @export var garbage_hours := Vector2i(6, 15)
 @export var spawn_min := 70.0
@@ -48,6 +52,12 @@ func setup(p_map: MapBuilder) -> void:
 		_add("police")
 	for i in garbage_count:
 		_add("garbage")
+	for i in bus_count:
+		_add("bus")
+	for i in ambulance_count:
+		_add("ambulance")
+	for i in fire_count:
+		_add("fire")
 
 
 func _add(kind: String) -> void:

@@ -1,0 +1,14 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/buildings/realistic/textures/m04_Building_Albedo.webp" id="1_5wl4n"]
+[ext_resource type="Texture2D" path="res://assets/buildings/realistic/textures/m04_Building_MR.png" id="2_1qdv1"]
+
+[resource]
+resource_name = "m04_Building"
+cull_mode = 2
+albedo_texture = ExtResource("1_5wl4n")
+metallic_texture = ExtResource("2_1qdv1")
+metallic_texture_channel = 2
+roughness_texture = ExtResource("2_1qdv1")
+roughness_texture_channel = 1
+texture_filter = 5

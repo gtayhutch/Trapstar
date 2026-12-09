@@ -1,0 +1,15 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/buildings/fivestory/textures/m01_Material_Albedo.webp" id="1_k85oj"]
+[ext_resource type="Texture2D" path="res://assets/buildings/fivestory/textures/m01_Material_MR.png" id="2_paqrq"]
+
+[resource]
+resource_name = "m01_Material"
+cull_mode = 2
+albedo_texture = ExtResource("1_k85oj")
+metallic = 1.0
+metallic_texture = ExtResource("2_paqrq")
+metallic_texture_channel = 2
+roughness_texture = ExtResource("2_paqrq")
+roughness_texture_channel = 1
+texture_filter = 5

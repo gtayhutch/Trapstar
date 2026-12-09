@@ -114,6 +114,13 @@ func _build(name: String, fbx: String, qs: Skeleton3D, anims: Dictionary) -> voi
 	var aps := src_root.find_children("*", "AnimationPlayer", true, false)
 	if not aps.is_empty() and (aps[0] as AnimationPlayer).has_animation("walk"):
 		own = aps[0]
+	var borrowed: Node = null
+	if own == null and _all_clips:
+		# An outfit exported without clips borrows them from another outfit of the same
+		# character: same Tripo rig and bone names, so the tracks fit as they are.
+		borrowed = _sibling_clips(fbx.get_base_dir().get_base_dir(), name)
+		if borrowed:
+			own = borrowed.find_children("*", "AnimationPlayer", true, false)[0]
 	var mesh: ArrayMesh = smi.mesh
 	var tris := 0
 	var a := mesh.surface_get_arrays(0)
@@ -129,9 +136,12 @@ func _build(name: String, fbx: String, qs: Skeleton3D, anims: Dictionary) -> voi
 	mat.albedo_texture = load(dir + name + "_Albedo.png")
 	mat.normal_enabled = true
 	mat.normal_texture = load(dir + name + "_Normal.png")
-	mat.roughness_texture = load(dir + name + "_Roughness.png")
-	mat.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
-	mat.roughness = 1.0
+	if ResourceLoader.exists(dir + name + "_Roughness.png"):
+		mat.roughness_texture = load(dir + name + "_Roughness.png")
+		mat.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+		mat.roughness = 1.0
+	else:
+		mat.roughness = 0.85 # export without a roughness map: matte cloth and skin
 	mat.metallic = 0.0
 	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	mesh.surface_set_material(0, mat)
@@ -166,7 +176,7 @@ func _build(name: String, fbx: String, qs: Skeleton3D, anims: Dictionary) -> voi
 	var source := "kenney retarget"
 	var spikes := 0
 	if own:
-		source = "own clips"
+		source = "clips borrowed from a sibling outfit" if borrowed else "own clips"
 		var hips := PRE + "Hips"
 		if _all_clips:
 			for c: String in own.get_animation_list():
@@ -204,6 +214,31 @@ func _build(name: String, fbx: String, qs: Skeleton3D, anims: Dictionary) -> voi
 	var err := ResourceSaver.save(ps, dir + name + ".scn", ResourceSaver.FLAG_COMPRESS)
 	print("%s: %d tris, %d LODs, raw height %.3f -> scale %.3f, %s %s, walk %.2f m/s, %d bad keys fixed, save %d" % [name, tris, im.get_surface_lod_count(0), aabb.size.y, s, source, lib.get_animation_list(), walk_speed, spikes, err])
 	src_root.free()
+	if borrowed:
+		borrowed.free()
+
+
+## Scene of another outfit of the same character (<id>_v<n> folders in src_dir) whose export
+## carries Tripo's clips, or null.
+func _sibling_clips(src_dir: String, name: String) -> Node:
+	var base := name.left(name.rfind("_v"))
+	for d in DirAccess.get_directories_at(src_dir):
+		if d == name or not d.begins_with(base + "_v"):
+			continue
+		for f in DirAccess.get_files_at(src_dir.path_join(d)):
+			if f.get_extension().to_lower() != "fbx":
+				continue
+			var doc := FBXDocument.new()
+			var st := FBXState.new()
+			if doc.append_from_file(src_dir.path_join(d).path_join(f), st) != OK:
+				continue
+			var r: Node = doc.generate_scene(st)
+			var aps := r.find_children("*", "AnimationPlayer", true, false)
+			if not aps.is_empty() and (aps[0] as AnimationPlayer).has_animation("walk"):
+				print("%s: no clips in its export, using %s's" % [name, d])
+				return r
+			r.free()
+	return null
 
 
 ## Tripo's exports have single rotation keys that flip a bone ~144 degrees for one frame (a leg

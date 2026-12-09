@@ -1,0 +1,26 @@
+[remap]
+
+importer="streamed_texture_2d"
+type="StreamedTexture2D"
+uid="uid://cjj3b26xof8o7"
+path.s3tc="res://.godot/imported/m05_Brownstone_Facade_Flr_6_Albedo.webp-937de016cea877f1ada63469956a877d.s3tc.stex"
+metadata={
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
+}
+
+[deps]
+
+source_file="res://assets/buildings/brownstone/textures/m05_Brownstone_Facade_Flr_6_Albedo.webp"
+dest_files=["res://.godot/imported/m05_Brownstone_Facade_Flr_6_Albedo.webp-937de016cea877f1ada63469956a877d.s3tc.stex"]
+
+[params]
+
+compress/high_quality=false
+compress/hdr_compression=1
+compress/normal_map=2
+compress/channel_pack=0
+roughness/mode=0
+roughness/src_normal=""
+streaming/min_lod_override=0
+streaming/max_lod_override=0

@@ -1,0 +1,14 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/buildings/realistic/textures/m01_BLACK_BUILD_Albedo.webp" id="1_e5x5g"]
+[ext_resource type="Texture2D" path="res://assets/buildings/realistic/textures/m01_BLACK_BUILD_MR.png" id="2_h5luc"]
+
+[resource]
+resource_name = "m01_BLACK_BUILD"
+cull_mode = 2
+albedo_texture = ExtResource("1_e5x5g")
+metallic_texture = ExtResource("2_h5luc")
+metallic_texture_channel = 2
+roughness_texture = ExtResource("2_h5luc")
+roughness_texture_channel = 1
+texture_filter = 5

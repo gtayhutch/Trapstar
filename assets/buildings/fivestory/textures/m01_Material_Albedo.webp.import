@@ -1,0 +1,26 @@
+[remap]
+
+importer="streamed_texture_2d"
+type="StreamedTexture2D"
+uid="uid://csjeweyof6y8r"
+path.s3tc="res://.godot/imported/m01_Material_Albedo.webp-b8315b0e0a650aaa4f963da7fe7f6de8.s3tc.stex"
+metadata={
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
+}
+
+[deps]
+
+source_file="res://assets/buildings/fivestory/textures/m01_Material_Albedo.webp"
+dest_files=["res://.godot/imported/m01_Material_Albedo.webp-b8315b0e0a650aaa4f963da7fe7f6de8.s3tc.stex"]
+
+[params]
+
+compress/high_quality=false
+compress/hdr_compression=1
+compress/normal_map=2
+compress/channel_pack=0
+roughness/mode=0
+roughness/src_normal=""
+streaming/min_lod_override=0
+streaming/max_lod_override=0

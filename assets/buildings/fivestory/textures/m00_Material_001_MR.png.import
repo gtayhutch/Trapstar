@@ -1,0 +1,26 @@
+[remap]
+
+importer="streamed_texture_2d"
+type="StreamedTexture2D"
+uid="uid://y2bwppcjm820"
+path.s3tc="res://.godot/imported/m00_Material_001_MR.png-9fd3d402c85ea48a54b2c70e09fd123c.s3tc.stex"
+metadata={
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
+}
+
+[deps]
+
+source_file="res://assets/buildings/fivestory/textures/m00_Material_001_MR.png"
+dest_files=["res://.godot/imported/m00_Material_001_MR.png-9fd3d402c85ea48a54b2c70e09fd123c.s3tc.stex"]
+
+[params]
+
+compress/high_quality=false
+compress/hdr_compression=1
+compress/normal_map=2
+compress/channel_pack=0
+roughness/mode=0
+roughness/src_normal=""
+streaming/min_lod_override=0
+streaming/max_lod_override=0

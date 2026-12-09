@@ -18,6 +18,8 @@ const LOD_CELL := 50.0
 ## Render layer for lantern posts only. StreetLightPool's lights leave it out: each pool light
 ## sits on the post's axis just under the glass and would floodlight the pole from inside.
 const LANTERN_LAYER := 1 << 2
+## Pieces batched per LOD_CELL instead of per chunk (see _place).
+const LOD_PIECES := ["Lantern", "Dumpster", "Mailbox", "StopSign"]
 
 var map: MapBuilder
 var chunk_size := 200.0
@@ -33,6 +35,8 @@ var lamp_heads := PackedVector3Array()
 var bulb_material: Material
 ## Chicago lantern material (glass glows by night); also owned by StreetLightPool.
 var lantern_material: Material
+## Solid street props: [Transform3D, box size], turned into colliders by commit().
+var solids := []
 
 
 func _init(p_map: MapBuilder) -> void:
@@ -95,11 +99,13 @@ func _place(pos: Vector3, piece: String, xf: Transform3D, fade: float) -> void:
 		"StopSign": parts = _stop_sign()
 		"StreetLamp": parts = _street_lamp()
 		"Lantern": parts = _lantern()
+		"Dumpster", "Mailbox": parts = _model_parts(piece)
 		_: parts = FacadeBuilder._piece(piece)
-	# Lantern posts are detailed enough that their LODs matter, and a MultiMesh picks its LOD
-	# from its whole bounds, so they are batched per 50 m cell instead of per chunk.
+	# Lantern posts and Garrison's street props are detailed enough that their LODs matter, and
+	# a MultiMesh picks its LOD from its whole bounds, so they are batched per 50 m cell instead
+	# of per chunk.
 	var cell := ""
-	if piece == "Lantern":
+	if piece in LOD_PIECES:
 		cell = ":%d_%d" % [floori(pos.x / LOD_CELL), floori(pos.z / LOD_CELL)]
 	for i in parts.size():
 		var key := "%d_%d|%s%s|%d" % [chunk.x, chunk.y, piece, cell, i]
@@ -190,6 +196,7 @@ func build_pieces() -> void:
 	_crosswalks()
 	_junction_pieces()
 	_street_lamps()
+	_dumpsters(rng)
 
 
 ## Crosswalk across each street just before it enters a crossing street.
@@ -279,6 +286,18 @@ func commit(parent: Node3D) -> int:
 		holder.add_child(mmi)
 		nodes += 1
 	_batches.clear()
+	if not solids.is_empty() and map.build_collision:
+		var body := StaticBody3D.new()
+		body.name = "PropColliders"
+		parent.add_child(body)
+		for sol: Array in solids:
+			var cs := CollisionShape3D.new()
+			var box := BoxShape3D.new()
+			box.size = sol[1]
+			cs.shape = box
+			cs.transform = (sol[0] as Transform3D).translated_local(Vector3(0, (sol[1] as Vector3).y * 0.5, 0))
+			body.add_child(cs)
+		solids.clear()
 	return nodes
 
 
@@ -368,6 +387,7 @@ func _junction_pieces() -> void:
 		for arm in arms:
 			if arms.size() >= 3 and arm[3] in ["residential", "unclassified", "unknown"]:
 				_stop_sign_at(hit, arm, arms)
+		_mailbox_at(hit, arms)
 
 
 func _stop_sign_at(hit: Vector2, arm: Array, arms: Array) -> void:
@@ -392,9 +412,15 @@ func _stop_sign_at(hit: Vector2, arm: Array, arms: Array) -> void:
 
 var _stop_parts := []
 
-## A plain Chicago stop sign on a post, built once (the kit has no traffic signs).
+## Garrison's weathered stop sign (tools/buildings/bake_models.gd); the plain one built in
+## code below is the fallback if the model is missing.
+const STOP_SIGN_MESH := "res://assets/street/stop_sign_model/stopsign_mesh.res"
+
 func _stop_sign() -> Array:
 	if not _stop_parts.is_empty():
+		return _stop_parts
+	if ResourceLoader.exists(STOP_SIGN_MESH):
+		_stop_parts = [[load(STOP_SIGN_MESH), Transform3D.IDENTITY]]
 		return _stop_parts
 	var post := StandardMaterial3D.new()
 	post.albedo_color = Color(0.45, 0.46, 0.45)
@@ -520,3 +546,84 @@ func _street_lamp() -> Array:
 	bulb.material = bulb_material
 	_lamp_parts.append([bulb, Transform3D(Basis(), Vector3(0, LAMP_HEAD_Y, -LAMP_ARM))])
 	return _lamp_parts
+
+
+# ---------------------------------------------------------------- street props
+
+## Garrison's Tripo street props (tools/props/build_props.gd): front toward +Z, origin on the
+## ground under the middle.
+const PROP_MESH := {
+	"Dumpster": "res://assets/street/dumpster/dumpster_mesh.res",
+	"Mailbox": "res://assets/street/mailbox/mailbox_mesh.res",
+}
+## Collider size per prop (slightly inside the model).
+const PROP_BOX := {"Dumpster": Vector3(1.8, 1.3, 1.4), "Mailbox": Vector3(0.5, 1.2, 0.55)}
+## Alleys: a dumpster at DUMPSTER_CHANCE of the spots DUMPSTER_STEP meters apart.
+const DUMPSTER_STEP := 24.0
+const DUMPSTER_CHANCE := 0.15
+## Share of arterial junctions with a mailbox on one corner.
+const MAILBOX_CHANCE := 0.5
+var _prop_parts := {}
+
+
+func _model_parts(piece: String) -> Array:
+	if not _prop_parts.has(piece):
+		_prop_parts[piece] = [[load(PROP_MESH[piece]), Transform3D.IDENTITY]] if ResourceLoader.exists(PROP_MESH[piece]) else []
+	return _prop_parts[piece]
+
+
+func _prop(piece: String, p: Vector2, face: Vector2, fade: float) -> void:
+	if _model_parts(piece).is_empty():
+		return
+	var z3 := Vector3(face.x, 0, face.y).normalized()
+	var pos := Vector3(p.x, map.ground_height(p.x, p.y), p.y)
+	var xf := Transform3D(Basis(Vector3.UP.cross(z3), Vector3.UP, z3), pos)
+	_place(pos, piece, xf, fade)
+	solids.append([xf, PROP_BOX[piece]])
+
+
+## Dumpsters at the edge of the alleys, lids toward the alley, now and then.
+func _dumpsters(rng: RandomNumberGenerator) -> void:
+	for ri in map.data.roads.size():
+		var r: Dictionary = map.data.roads[ri]
+		if r.c != "alley":
+			continue
+		var line := MapBuilder._pts(r.pts)
+		var half := float(r.w) * 0.5
+		_walk(line, DUMPSTER_STEP, func(p: Vector2, dir: Vector2, _s: float, _along: float) -> void:
+			if rng.randf() >= DUMPSTER_CHANCE:
+				return
+			var side := -1.0 if rng.randi() % 2 == 0 else 1.0
+			var nrm: Vector2 = Vector2(-dir.y, dir.x) * side # away from the alley
+			var c: Vector2 = p + nrm * (half + 0.75)
+			if _on_other_road(c, ri, 3.0, true) or _on_other_road(p, ri, 8.0, false):
+				return
+			_prop("Dumpster", c, -nrm, 120.0))
+
+
+## A blue mailbox on one corner of some junctions on the main streets, slot toward the street.
+func _mailbox_at(hit: Vector2, arms: Array) -> void:
+	var h := absi(hash(Vector2i(roundi(hit.x), roundi(hit.y))))
+	if float(h % 1000) / 1000.0 >= MAILBOX_CHANCE:
+		return
+	var main := []
+	for arm in arms:
+		if arm[3] in ARTERIAL:
+			main.append(arm)
+	if main.is_empty():
+		return
+	var arm: Array = main[(h / 1000) % main.size()]
+	var u: Vector2 = arm[1]
+	var cross_half := 0.0
+	for other in arms:
+		if other[0] != arm[0] and other[3] != "service":
+			var sin_t := absf(u.cross(other[1]))
+			if sin_t > 0.5:
+				cross_half = maxf(cross_half, float(other[2]) / sin_t)
+	if cross_half == 0.0:
+		return
+	var right := Vector2(u.y, -u.x) if (h / 7) % 2 == 0 else Vector2(-u.y, u.x)
+	var p := hit + u * (cross_half + SLAB + 1.5) + right * (float(arm[2]) + 1.1)
+	if _on_other_road(p, arm[0], 0.8, false):
+		return
+	_prop("Mailbox", p, -right, 120.0)

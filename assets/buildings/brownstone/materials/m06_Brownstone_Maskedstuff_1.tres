@@ -1,0 +1,14 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/buildings/brownstone/textures/m06_Brownstone_Maskedstuff_1_Albedo.webp" id="1_e48fa"]
+[ext_resource type="Texture2D" path="res://assets/buildings/brownstone/textures/m06_Brownstone_Maskedstuff_1_MR.png" id="2_vir43"]
+
+[resource]
+resource_name = "m06_Brownstone_Maskedstuff_1"
+cull_mode = 2
+albedo_texture = ExtResource("1_e48fa")
+metallic_texture = ExtResource("2_vir43")
+metallic_texture_channel = 2
+roughness_texture = ExtResource("2_vir43")
+roughness_texture_channel = 1
+texture_filter = 5

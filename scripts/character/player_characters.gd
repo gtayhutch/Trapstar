@@ -18,8 +18,27 @@ const SLOTS: Array[Dictionary] = [
 			{"name": "Work jacket", "scene": "res://assets/characters/bmale_dreads_v5/bmale_dreads_v5.scn"},
 		],
 	},
-	{"id": "slot_2", "name": "Coming soon", "portrait": "", "outfits": []},
-	{"id": "slot_3", "name": "Coming soon", "portrait": "", "outfits": []},
+	{
+		"id": "bfemale_dreads",
+		"name": "Locs",
+		"portrait": "res://assets/characters/portraits/bfemale_dreads.png",
+		"outfits": [
+			{"name": "Hoodie", "scene": "res://assets/characters/bfemale_dreads_v1/bfemale_dreads_v1.scn"},
+			{"name": "Puffer", "scene": "res://assets/characters/bfemale_dreads_v2/bfemale_dreads_v2.scn"},
+			{"name": "Denim jacket", "scene": "res://assets/characters/bfemale_dreads_v3/bfemale_dreads_v3.scn"},
+			{"name": "Sweater", "scene": "res://assets/characters/bfemale_dreads_v4/bfemale_dreads_v4.scn"},
+			{"name": "Flannel", "scene": "res://assets/characters/bfemale_dreads_v5/bfemale_dreads_v5.scn"},
+		],
+	},
+	{
+		"id": "hmale_mustache",
+		"name": "Mustache",
+		"portrait": "res://assets/characters/portraits/hmale_mustache.png",
+		# Outfits 2-5 not exported yet: they show as locked buttons.
+		"outfits": [
+			{"name": "Hoodie", "scene": "res://assets/characters/hmale_mustache_v1/hmale_mustache_v1.scn"},
+		],
+	},
 	{"id": "slot_4", "name": "Coming soon", "portrait": "", "outfits": []},
 ]
 const OUTFITS_PER_CHARACTER := 5

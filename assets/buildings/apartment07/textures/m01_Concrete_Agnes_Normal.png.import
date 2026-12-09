@@ -1,0 +1,26 @@
+[remap]
+
+importer="streamed_texture_2d"
+type="StreamedTexture2D"
+uid="uid://bfv6h04v7tse8"
+path.s3tc="res://.godot/imported/m01_Concrete_Agnes_Normal.png-8ead81b117cc62b529f29e6f4a853b45.s3tc.stex"
+metadata={
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
+}
+
+[deps]
+
+source_file="res://assets/buildings/apartment07/textures/m01_Concrete_Agnes_Normal.png"
+dest_files=["res://.godot/imported/m01_Concrete_Agnes_Normal.png-8ead81b117cc62b529f29e6f4a853b45.s3tc.stex"]
+
+[params]
+
+compress/high_quality=false
+compress/hdr_compression=1
+compress/normal_map=1
+compress/channel_pack=0
+roughness/mode=0
+roughness/src_normal=""
+streaming/min_lod_override=0
+streaming/max_lod_override=0

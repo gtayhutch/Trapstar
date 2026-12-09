@@ -1,0 +1,13 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/buildings/apartment07/textures/m01_Concrete_Agnes_Albedo.webp" id="1_pqsd2"]
+[ext_resource type="Texture2D" path="res://assets/buildings/apartment07/textures/m01_Concrete_Agnes_Normal.png" id="2_auo0x"]
+
+[resource]
+resource_name = "m01_Concrete_Agnes"
+cull_mode = 2
+albedo_texture = ExtResource("1_pqsd2")
+roughness = 0.89297134
+normal_enabled = true
+normal_texture = ExtResource("2_auo0x")
+texture_filter = 5
