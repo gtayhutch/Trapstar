@@ -1,0 +1,95 @@
+extends SceneTree
+## Headless test for city vehicles and street lanterns: the road network links up, police
+## SUVs and the garbage truck spawn near the camera on their road classes, sit on the road,
+## keep driving (and turn), brake for the player, the truck goes home outside pickup hours,
+## and streets carry the Chicago lantern posts.
+## Run: godot --headless --path . -s res://tests/test_traffic.gd
+
+var _failures := 0
+
+
+func _initialize() -> void:
+	await process_frame
+	var clock = root.get_node_or_null("GameClock")
+	if clock:
+		clock.minute_of_day = 9 * 60
+	var level: Node = load("res://scenes/world/back_of_the_yards.tscn").instantiate()
+	root.add_child(level)
+	current_scene = level
+	var map = level.get_node("Map")
+	var ts = map.traffic_system # untyped: see test_pedestrians.gd
+	check(ts != null, "traffic system created")
+	check(ts.stats.links > 500, "roads linked at crossings (%d)" % ts.stats.links)
+	for i in 30:
+		await physics_frame
+	var cam := level.get_viewport().get_camera_3d()
+	var police := 0
+	var garbage := 0
+	var start := {}
+	for v in ts.vehicles:
+		if not v.visible:
+			continue
+		if v.kind == "police":
+			police += 1
+		else:
+			garbage += 1
+			check(ts.road_class(v.road) == "alley", "garbage truck starts in an alley")
+		var dc: float = v.global_position.distance_to(cam.global_position)
+		check(dc < ts.spawn_max + 40.0, "%s near the camera (%.0f m)" % [v.name, dc])
+		start[v] = [v.global_position, v.road]
+	check(police == ts.police_count, "police on patrol (%d)" % police)
+	check(garbage == 1, "garbage truck out at 9 AM")
+	var roads_seen := {}
+	var off_ground := 0
+	for i in 600:
+		await physics_frame
+		if i % 30 == 0:
+			for v in ts.vehicles:
+				if not v.visible:
+					continue
+				roads_seen[v.road] = true
+				var g: float = map.ground_height(v.global_position.x, v.global_position.z) + ts.surface_offset(v.road)
+				if absf(v.global_position.y - g) > 0.5:
+					off_ground += 1
+	check(off_ground == 0, "vehicles sit on the road (%d off)" % off_ground)
+	var moved := 0
+	for v in start:
+		if v.odometer > 15.0:
+			moved += 1
+	for v in start:
+		print("  %s drove %.1f m, speed %.1f, stop %.1f, clear %.1f, road %s" % [v.name, v.odometer, v.speed, v.stop_timer, ts.clear_ahead(v), ts.road_class(v.road)])
+	check(moved == start.size(), "vehicles drive (%d of %d)" % [moved, start.size()])
+	check(roads_seen.size() > start.size(), "vehicles turn onto other roads (%d roads)" % roads_seen.size())
+	# brakes for the player standing in front
+	var v = null
+	for o in ts.vehicles:
+		if o.kind == "police" and o.visible:
+			v = o
+	var player := root.get_tree().get_first_node_in_group("player") as Node3D
+	if v and player:
+		v.stop_timer = 0.0
+		player.global_position = v.global_position + v.global_basis.z * 5.0 + Vector3.UP
+		check(ts.clear_ahead(v) < 1.0, "police SUV brakes for the player")
+	if clock:
+		clock.minute_of_day = 20 * 60
+		for i in 40:
+			await process_frame
+		for o in ts.vehicles:
+			if o.kind == "garbage":
+				check(not o.visible, "garbage truck off duty at 8 PM")
+	var sd_pieces := 0
+	var holder: Node = map.get_node("StreetPieces")
+	for mmi in holder.find_children("*", "MultiMeshInstance3D", true, false):
+		if mmi.multimesh.mesh.resource_path.ends_with("chicago_lantern_mesh.res") or mmi.multimesh.mesh.get_aabb().size.y > 5.0 and mmi.multimesh.mesh.get_aabb().size.y < 5.5:
+			sd_pieces += mmi.multimesh.instance_count
+	check(sd_pieces > 300, "Chicago lantern posts on the streets (%d)" % sd_pieces)
+	print("done: %d failure(s)" % _failures)
+	quit(1 if _failures > 0 else 0)
+
+
+func check(ok: bool, what: String) -> void:
+	if ok:
+		print("ok: ", what)
+	else:
+		_failures += 1
+		print("FAIL: ", what)
