@@ -19,6 +19,8 @@ const SEGMENT_STEP := 6.0 ## Road ribbons are split this often so they follow th
 @export var street_kit := true
 ## People walking the sidewalks around the camera (PedestrianSystem). Off in the editor.
 @export var pedestrians := true
+## Police SUVs on patrol and the garbage truck in the alleys (TrafficSystem). Off in the editor.
+@export var traffic := true
 ## Street and yard trees from the lidar canopy (TreePlanter).
 @export var trees := true
 ## How far the plain massing walls are pulled in behind the facade walls, in meters.
@@ -37,6 +39,7 @@ var _heights := PackedFloat32Array()
 var _materials := {}
 var facade_streamer: FacadeStreamer
 var pedestrian_system: PedestrianSystem
+var traffic_system: TrafficSystem
 
 
 func _ready() -> void:
@@ -100,6 +103,11 @@ func build() -> void:
 		pedestrian_system.name = "Pedestrians"
 		add_child(pedestrian_system)
 		pedestrian_system.setup(self)
+	if traffic and not Engine.is_editor_hint():
+		traffic_system = TrafficSystem.new()
+		traffic_system.name = "Traffic"
+		add_child(traffic_system)
+		traffic_system.setup(self)
 
 
 ## Gameplay sites (MapSite nodes in the "map_clear_zone" group) stand where a real
@@ -415,6 +423,7 @@ func _build_flat_layers() -> void:
 			var lights := StreetLightPool.new()
 			lights.name = "StreetLights"
 			sd.bulb_material = lights.bulb_material
+			sd.lantern_material = lights.lantern_material
 			sd.build_pieces()
 			sd.commit(holder)
 			add_child(lights)

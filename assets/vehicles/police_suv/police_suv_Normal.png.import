@@ -1,0 +1,26 @@
+[remap]
+
+importer="streamed_texture_2d"
+type="StreamedTexture2D"
+uid="uid://dkyjyc6tddct"
+path.s3tc="res://.godot/imported/police_suv_Normal.png-c45817ef19c2e02b6be4df3ac5a4eb4b.s3tc.stex"
+metadata={
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
+}
+
+[deps]
+
+source_file="res://assets/vehicles/police_suv/police_suv_Normal.png"
+dest_files=["res://.godot/imported/police_suv_Normal.png-c45817ef19c2e02b6be4df3ac5a4eb4b.s3tc.stex"]
+
+[params]
+
+compress/high_quality=false
+compress/hdr_compression=1
+compress/normal_map=1
+compress/channel_pack=0
+roughness/mode=0
+roughness/src_normal=""
+streaming/min_lod_override=0
+streaming/max_lod_override=0

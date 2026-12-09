@@ -38,6 +38,15 @@ models (`assets/npcs/`, see its README), as are the corner customers and the sto
 Toggle with the Map node's `pedestrians` setting. Test:
 `godot --headless --path . -s res://tests/test_pedestrians.gd`.
 
+Chicago police SUVs patrol the streets and pull over now and then with the light bar
+flashing; a Chicago garbage truck works the alleys from 6 AM to 3 PM, stopping every few
+houses. They drive the road network (`scripts/world/traffic_system.gd`, `vehicle.gd`), keep
+right, turn at crossings, put on headlights at night and stop for the player and people in
+front of them. Toggle with the Map node's `traffic` setting. Streets are lit by Garrison's
+Chicago twin-lantern posts; alleys keep cobra-head lamps. Models: `assets/vehicles/` and
+`assets/street/chicago_lantern/` (see `assets/vehicles/README.md`). Test:
+`godot --headless --path . -s res://tests/test_traffic.gd`.
+
 ### Map and minimap
 
 Press M for the full map of the neighborhood (drag or W A S D to pan, wheel to zoom,

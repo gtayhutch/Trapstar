@@ -6,7 +6,7 @@ extends RefCounted
 ##   uses this class's street segments and junctions.
 ## - Road markings: double yellow center lines and broken lane lines on arterials, crosswalks
 ##   where streets meet, plus manholes and storm drains, all laid on the sunken asphalt.
-## - Stop signs at junctions, street lamps.
+## - Stop signs at junctions, Chicago lantern posts on streets, cobra-head lamps in alleys.
 ## Kit pieces are batched per 200 m chunk as MultiMeshes and fade out with distance.
 
 const SLAB := 3.0 ## sidewalk slab size, meters per texture repeat on sidewalks
@@ -14,6 +14,10 @@ const ASPHALT_TILE := 6.0 ## meters per texture repeat on roads
 const ARTERIAL := ["secondary", "tertiary"]
 const GRID := 32.0
 const ROAD_Y := GroundMesher.ROAD_Y
+const LOD_CELL := 50.0
+## Render layer for lantern posts only. StreetLightPool's lights leave it out: each pool light
+## sits on the post's axis just under the glass and would floodlight the pole from inside.
+const LANTERN_LAYER := 1 << 2
 
 var map: MapBuilder
 var chunk_size := 200.0
@@ -27,6 +31,8 @@ var counts := {}
 var lamp_heads := PackedVector3Array()
 ## Emissive material for lamp bulbs; StreetLightPool owns it and dims it by day.
 var bulb_material: Material
+## Chicago lantern material (glass glows by night); also owned by StreetLightPool.
+var lantern_material: Material
 
 
 func _init(p_map: MapBuilder) -> void:
@@ -88,9 +94,15 @@ func _place(pos: Vector3, piece: String, xf: Transform3D, fade: float) -> void:
 	match piece:
 		"StopSign": parts = _stop_sign()
 		"StreetLamp": parts = _street_lamp()
+		"Lantern": parts = _lantern()
 		_: parts = FacadeBuilder._piece(piece)
+	# Lantern posts are detailed enough that their LODs matter, and a MultiMesh picks its LOD
+	# from its whole bounds, so they are batched per 50 m cell instead of per chunk.
+	var cell := ""
+	if piece == "Lantern":
+		cell = ":%d_%d" % [floori(pos.x / LOD_CELL), floori(pos.z / LOD_CELL)]
 	for i in parts.size():
-		var key := "%d_%d|%s|%d" % [chunk.x, chunk.y, piece, i]
+		var key := "%d_%d|%s%s|%d" % [chunk.x, chunk.y, piece, cell, i]
 		if not _batches.has(key):
 			_batches[key] = []
 			_batch_mesh[key] = parts[i][0]
@@ -262,6 +274,8 @@ func commit(parent: Node3D) -> int:
 		# range is measured to the chunk center, so add half a chunk diagonal
 		mmi.visibility_range_end = float(_batch_range[key]) + chunk_size * 0.7
 		mmi.visibility_range_end_margin = 20.0
+		if (key as String).get_slice("|", 1).begins_with("Lantern"):
+			mmi.layers = LANTERN_LAYER
 		holder.add_child(mmi)
 		nodes += 1
 	_batches.clear()
@@ -427,10 +441,14 @@ func _stop_sign() -> Array:
 const LAMP_SCALE := 12.0 ## Kenney light-curved is ~0.68 units tall; x12 gives an 8 m cobra-head pole
 const LAMP_ARM := 2.2 ## meters from the pole to the bulb, toward the road
 const LAMP_HEAD_Y := 7.75 ## bulb height above the pole base
-const LAMP_SPACING := {"secondary": 32.0, "tertiary": 34.0, "alley": 46.0}
-const LAMP_SPACING_DEFAULT := 38.0
+## Streets get Garrison's Chicago twin-lantern posts (5.35 m, lanterns 0.5 m either side of the
+## pole along the curb). Alleys keep the cobra heads, like Chicago's alley lights.
+const LANTERN_MESH := "res://assets/street/chicago_lantern/chicago_lantern_mesh.res"
+const LANTERN_LIGHT_Y := 4.75 ## pool light height, just under the lantern glass (glass 4.8-5.3 m)
+const LAMP_SPACING := {"secondary": 28.0, "tertiary": 30.0, "alley": 46.0}
+const LAMP_SPACING_DEFAULT := 32.0
 
-## Cobra-head lamps along every street and alley. Arterials get both sides,
+## Lamps along every street and alley. Arterials get both sides,
 ## side streets alternate sides, alleys get one side.
 func _street_lamps() -> void:
 	for ri in map.data.roads.size():
@@ -455,11 +473,28 @@ func _street_lamps() -> void:
 				var pos := Vector3(c.x, map.ground_height(c.x, c.y), c.y)
 				var z3 := Vector3(nrm.x, 0, nrm.y) # Kenney arm reaches along local -Z, so -Z faces the road
 				var xf := Transform3D(Basis(Vector3.UP.cross(z3), Vector3.UP, z3), pos)
-				_place(pos, "StreetLamp", xf, 260.0)
-				lamp_heads.append(pos + Vector3(0, LAMP_HEAD_Y - 0.25, 0) - z3 * LAMP_ARM))
+				if alley:
+					_place(pos, "StreetLamp", xf, 260.0)
+					lamp_heads.append(pos + Vector3(0, LAMP_HEAD_Y - 0.25, 0) - z3 * LAMP_ARM)
+				else:
+					_place(pos, "Lantern", xf, 220.0)
+					lamp_heads.append(pos + Vector3(0, LANTERN_LIGHT_Y, 0)))
 
 
 var _lamp_parts := []
+var _lantern_parts := []
+
+## Lantern post mesh (with LODs); its material comes from StreetLightPool so the glass
+## glows at night.
+func _lantern() -> Array:
+	if _lantern_parts.is_empty():
+		var mesh: Mesh = load(LANTERN_MESH)
+		if lantern_material:
+			mesh = mesh.duplicate()
+			mesh.surface_set_material(0, lantern_material)
+		_lantern_parts.append([mesh, Transform3D.IDENTITY])
+	return _lantern_parts
+
 
 func _street_lamp() -> Array:
 	if not _lamp_parts.is_empty():

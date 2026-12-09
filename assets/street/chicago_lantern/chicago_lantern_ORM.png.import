@@ -1,0 +1,26 @@
+[remap]
+
+importer="streamed_texture_2d"
+type="StreamedTexture2D"
+uid="uid://ca83q71nxkvil"
+path.s3tc="res://.godot/imported/chicago_lantern_ORM.png-61a8250e7758d10b2941281bbc528a1f.s3tc.stex"
+metadata={
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
+}
+
+[deps]
+
+source_file="res://assets/street/chicago_lantern/chicago_lantern_ORM.png"
+dest_files=["res://.godot/imported/chicago_lantern_ORM.png-61a8250e7758d10b2941281bbc528a1f.s3tc.stex"]
+
+[params]
+
+compress/high_quality=false
+compress/hdr_compression=1
+compress/normal_map=2
+compress/channel_pack=0
+roughness/mode=0
+roughness/src_normal=""
+streaming/min_lod_override=0
+streaming/max_lod_override=0
