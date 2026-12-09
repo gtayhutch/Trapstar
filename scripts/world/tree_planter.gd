@@ -2,57 +2,202 @@ class_name TreePlanter
 extends RefCounted
 ## Plants the street and yard trees found in the lidar canopy (data.trees in the map JSON).
 ##
-## Each tree is one instance of a few low poly variants (a tapered trunk and a cluster of
-## faceted crown blobs), scaled to its real height and crown width. Instances are batched
-## per 200 m chunk and variant into MultiMeshInstance3D nodes with a visibility range, and
+## Each tree is one of nine Chicago species grown by TreeGen (bark branches plus leaf-cluster
+## cards), scaled to its lidar height and crown width. Instances are batched
+## per 150 m chunk and species into MultiMeshInstance3D nodes, full detail near and a light
+## far mesh beyond NEAR_RANGE, and
 ## every trunk gets a cylinder collider so the player can't walk through it.
 
-const VARIANTS := 4
-const MODEL_TREES := ["TreeMaple", "TreeElm"]
-## Variant per seed: 3 in 8 maples, 3 in 8 elms, 1 in 8 of each procedural shape.
-const VARIANT_PICK := [0, 0, 0, 1, 1, 1, 2, 3]
-const CHUNK := 200.0
-const VISIBLE_RANGE := 420.0
-const LEAF_COLORS := [Color(0.2, 0.28, 0.13), Color(0.24, 0.31, 0.14), Color(0.17, 0.25, 0.13),
-		Color(0.27, 0.3, 0.15), Color(0.22, 0.26, 0.12)]
+const VARIANTS := 1 ## geometry seeds per species (more = more draw calls)
+const CHUNK := 150.0
+## Chicago plants a block's parkway with one species: trees in the same BLOCK cell share a
+## species unless their height rules it out, with a few odd ones mixed in.
+const BLOCK := 150.0
+## Full trees up to NEAR_RANGE from a chunk's centre, the light far mesh after that.
+const NEAR_RANGE := 160.0
+const VISIBLE_RANGE := 460.0
 
-static var _meshes: Array[Mesh] = []
+static var _meshes := {} ## "species:seed:lod" -> Mesh
+static var _species_r := {} ## "species:seed" -> crown radius of the lod 0 mesh at TreeGen.REF_H
+
+
+static func _mesh(sp: String, seed_v: int, lod: int) -> Mesh:
+	var key := "%s:%d:%d" % [sp, seed_v, lod]
+	if not _meshes.has(key):
+		_meshes[key] = TreeGen.build(sp, seed_v, lod)
+		if lod == 0:
+			_species_r["%s:%d" % [sp, seed_v]] = TreeGen.crown_radius(_meshes[key])
+	return _meshes[key]
+
+
+## A species that fits a tree of height h, picked by weight with a stable per-tree seed.
+static func pick_species(h: float, seed_i: int) -> String:
+	# first choice ignores height, so a block keeps its species wherever the trees allow it
+	var all_total := 0
+	for sp in TreeGen.SPECIES:
+		all_total += int(TreeGen.SPECIES[sp].weight)
+	var first := seed_i % all_total
+	for sp in TreeGen.SPECIES:
+		first -= int(TreeGen.SPECIES[sp].weight)
+		if first < 0:
+			var hr0: Array = TreeGen.SPECIES[sp].heights
+			if h >= hr0[0] and h <= hr0[1]:
+				return sp
+			break
+	var total := 0
+	var fits: Array[String] = []
+	for sp in TreeGen.SPECIES:
+		var hr: Array = TreeGen.SPECIES[sp].heights
+		if h >= hr[0] and h <= hr[1]:
+			fits.append(sp)
+			total += int(TreeGen.SPECIES[sp].weight)
+	if fits.is_empty():
+		return "silver_maple" if h > 12.0 else "callery_pear"
+	var roll := seed_i % total
+	for sp in fits:
+		roll -= int(TreeGen.SPECIES[sp].weight)
+		if roll < 0:
+			return sp
+	return fits[0]
+
+
+## Garrison's models placed with the trees: ash stumps and dead ash (Chicago lost most of its
+## ash trees to the emerald ash borer), cast-iron grates over tree pits on commercial streets,
+## low hoop guards around some residential parkway trees.
+const MODELS := {
+	"stump": "res://assets/models/trees/tree_stump_ash.glb",
+	"dead_ash": "res://assets/models/trees/tree_dead_ash.glb",
+	"grate": "res://assets/models/trees/tree_pit_grate.glb",
+	"guard": "res://assets/models/trees/tree_guard_fence.glb",
+}
+const PIT_DIRT := "res://assets/textures/trees/tree_pit_dirt.webp"
+const ARTERIAL := ["secondary", "tertiary"]
+## Top of the kit sidewalk slabs above the ground (StreetDresser).
+const SLAB_TOP := 0.25
+## Props this far from a chunk's centre are drawn (dead ash trees use VISIBLE_RANGE).
+const PROP_RANGE := 140.0
+
+static var _model_meshes := {}
+
+
+static func _model(kind: String) -> Mesh:
+	if not _model_meshes.has(kind):
+		var mesh: Mesh = null
+		if kind == "pit":
+			var q := QuadMesh.new()
+			q.size = Vector2(1.15, 1.15)
+			q.orientation = PlaneMesh.FACE_Y
+			var m := StandardMaterial3D.new()
+			m.albedo_texture = load(PIT_DIRT)
+			m.roughness = 0.95
+			q.material = m
+			mesh = q
+		else:
+			var sc: PackedScene = load(MODELS[kind])
+			if sc:
+				var root := sc.instantiate()
+				var mi := root.find_children("*", "MeshInstance3D", true, false)
+				if not mi.is_empty():
+					mesh = (mi[0] as MeshInstance3D).mesh
+				root.free()
+		_model_meshes[kind] = mesh
+	return _model_meshes[kind]
+
+
+## Road segments near each point, for finding sidewalk trees. Grid cell -> [a, b, half width, arterial]
+static func _road_grid(roads: Array) -> Dictionary:
+	var grid := {}
+	for r in roads:
+		if r.c == "alley" or r.c == "pedestrian":
+			continue
+		var pts: Array = r.pts
+		for j in range(0, pts.size() - 2, 2):
+			var a := Vector2(pts[j], pts[j + 1])
+			var b := Vector2(pts[j + 2], pts[j + 3])
+			var seg := [a, b, float(r.w) * 0.5, r.c in ARTERIAL]
+			var lo := Vector2i(floori(minf(a.x, b.x) / 32.0) - 1, floori(minf(a.y, b.y) / 32.0) - 1)
+			var hi := Vector2i(floori(maxf(a.x, b.x) / 32.0) + 1, floori(maxf(a.y, b.y) / 32.0) + 1)
+			for gx in range(lo.x, hi.x + 1):
+				for gz in range(lo.y, hi.y + 1):
+					var k := Vector2i(gx, gz)
+					if not grid.has(k):
+						grid[k] = []
+					grid[k].append(seg)
+	return grid
+
+
+## [distance from the curb (negative = in the roadway), arterial?] for the nearest street.
+static func _curb_offset(grid: Dictionary, p: Vector2) -> Array:
+	var best := 1e9
+	var art := false
+	for seg in grid.get(Vector2i(floori(p.x / 32.0), floori(p.y / 32.0)), []):
+		var q := Geometry2D.get_closest_point_to_segment(p, seg[0], seg[1])
+		var d: float = p.distance_to(q) - seg[2]
+		if d < best:
+			best = d
+			art = seg[3]
+	return [best, art]
 
 
 ## `trees` is the flat array data.trees.v: x, z, ground, height, crown radius per tree.
-static func plant(parent: Node3D, trees: Array, collide: bool) -> int:
-	if _meshes.is_empty():
-		# Garrison's maple and elm first (most trees), then two procedural shapes for variety.
-		for nm in MODEL_TREES:
-			var mm := _model_tree(nm)
-			_meshes.append(mm if mm else _make_mesh(_meshes.size()))
-		for v in VARIANTS - MODEL_TREES.size():
-			_meshes.append(_make_mesh(v))
-	var batches := {} ## Vector3i(chunk x, chunk z, variant) -> Array of [Transform3D, Color]
+## `roads` (data.roads) lets street trees stand on the sidewalk with a pit, grate or guard.
+static func plant(parent: Node3D, trees: Array, collide: bool, roads: Array = [], sidewalk_slabs := true) -> int:
+	var batches := {} ## [chunk x, chunk z, mesh key base] -> Array of [Transform3D, Color]
+	var props := {} ## [chunk x, chunk z, model kind] -> Array of Transform3D
 	var bodies := {} ## Vector2i -> StaticBody3D
+	var grid := _road_grid(roads)
 	var count := 0
 	for i in range(0, trees.size(), 5):
 		var x: float = trees[i]
 		var z: float = trees[i + 1]
 		var g: float = trees[i + 2]
-		var h: float = trees[i + 3]
+		var h: float = clampf(trees[i + 3], 3.5, 30.0)
 		var r: float = trees[i + 4]
 		var seed_i := absi(hash(Vector2i(roundi(x * 10.0), roundi(z * 10.0))))
-		var v: int = VARIANT_PICK[seed_i % VARIANT_PICK.size()]
-		# unit mesh is 1 m tall with a crown 1 m in radius
-		# lidar crowns read narrow (only the canopy above half height counts); street trees here
-		# are wide maples, elms and locusts, so keep the crown at least ~a third of the height
-		var cr := clampf(maxf(r * 1.15, h * 0.34), 2.0, 8.0)
-		var basis := Basis(Vector3.UP, float(seed_i % 628) * 0.01).scaled(Vector3(cr, h, cr))
-		var xf := Transform3D(basis, Vector3(x, g - 0.1, z))
-		var col: Color = LEAF_COLORS[(seed_i / 7) % LEAF_COLORS.size()]
-		col = col.lightened(float((seed_i / 13) % 10) * 0.012)
-		var key := Vector3i(floori(x / CHUNK), floori(z / CHUNK), v)
-		if not batches.has(key):
-			batches[key] = []
-		batches[key].append([xf, col])
+		var ck := Vector2i(floori(x / CHUNK), floori(z / CHUNK))
+		var yaw := float(seed_i % 628) * 0.01
+		# street trees stand in a pit in the sidewalk slab
+		var curb: Array = _curb_offset(grid, Vector2(x, z)) if not grid.is_empty() else [1e9, false]
+		var on_walk: bool = curb[0] > 0.2 and curb[0] < MapBuilder.SIDEWALK
+		var base := g + (SLAB_TOP if on_walk and sidewalk_slabs else -0.05)
+		var roll := (seed_i / 31) % 100
+		var prop := ""
+		if roll < 2 and h < 9.0:
+			prop = "stump"
+		elif roll >= 2 and roll < 5 and h >= 7.0 and h <= 16.0:
+			prop = "dead_ash"
+		if prop != "":
+			var ps := h / 10.0 if prop == "dead_ash" else 1.0 + float(seed_i % 5) * 0.08
+			_add(props, [ck.x, ck.y, prop], Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * ps), Vector3(x, base, z)))
+		if on_walk and sidewalk_slabs:
+			var pit := Transform3D(Basis(Vector3.UP, roundf(yaw / (PI * 0.5)) * PI * 0.5), Vector3(x, base + 0.012, z))
+			_add(props, [ck.x, ck.y, "pit"], pit)
+			if curb[1]:
+				_add(props, [ck.x, ck.y, "grate"], pit.translated(Vector3(0, -0.01, 0)))
+			elif prop != "dead_ash" and seed_i % 10 < 3:
+				_add(props, [ck.x, ck.y, "guard"], pit)
+		if prop != "":
+			if prop == "stump":
+				count += 1
+				continue
+		else:
+			var block_seed := absi(hash(Vector2i(floori(x / BLOCK), floori(z / BLOCK))))
+			var sp := pick_species(h, block_seed if seed_i % 8 != 0 else seed_i)
+			var sd := (seed_i / 97) % VARIANTS
+			_mesh(sp, sd, 0)
+			var s := h / TreeGen.REF_H
+			# match the lidar crown width, within reason (lidar crowns read a little narrow)
+			var mesh_r: float = _species_r["%s:%d" % [sp, sd]] * s
+			var k := clampf(maxf(r * 1.1, 1.5) / maxf(mesh_r, 0.1), 0.8, 1.3)
+			var lean := Basis(Vector3(cos(yaw), 0, sin(yaw)), float((seed_i / 11) % 7 - 3) * 0.008)
+			var basis := lean * Basis(Vector3.UP, yaw).scaled(Vector3(s * k, s, s * k))
+			var xf := Transform3D(basis, Vector3(x, base, z))
+			var tint: Color = TreeGen.SPECIES[sp].tint
+			var vary := 0.92 + float((seed_i / 13) % 17) * 0.01
+			var col := Color(tint.r * vary, tint.g * vary, tint.b * (0.95 + float((seed_i / 7) % 11) * 0.01),
+					float(TreeGen.SPECIES[sp].fall))
+			_add(batches, [ck.x, ck.y, "%s:%d" % [sp, sd]], [xf, col])
 		if collide:
-			var ck := Vector2i(key.x, key.z)
 			if not bodies.has(ck):
 				var body := StaticBody3D.new()
 				body.name = "TreeTrunks_%d_%d" % [ck.x, ck.y]
@@ -60,7 +205,7 @@ static func plant(parent: Node3D, trees: Array, collide: bool) -> int:
 				bodies[ck] = body
 			var cs := CollisionShape3D.new()
 			var cyl := CylinderShape3D.new()
-			cyl.radius = clampf(h * 0.018, 0.15, 0.45)
+			cyl.radius = clampf(TreeGen.REF_H * 0.021 * h / TreeGen.REF_H, 0.1, 0.55)
 			cyl.height = 3.0
 			cs.shape = cyl
 			cs.position = Vector3(x, g + 1.5, z)
@@ -68,141 +213,60 @@ static func plant(parent: Node3D, trees: Array, collide: bool) -> int:
 		count += 1
 	for key in batches:
 		var list: Array = batches[key]
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.use_custom_data = true
-		mm.mesh = _meshes[key.z]
-		mm.instance_count = list.size()
-		var center := Vector3((key.x + 0.5) * CHUNK, 0, (key.y + 0.5) * CHUNK)
-		for k in list.size():
-			var xf: Transform3D = list[k][0]
-			xf.origin -= center
-			mm.set_instance_transform(k, xf)
-			mm.set_instance_custom_data(k, list[k][1])
-		var mmi := MultiMeshInstance3D.new()
-		mmi.name = "Trees_%d_%d_%d" % [key.x, key.y, key.z]
-		mmi.multimesh = mm
-		mmi.position = center # visibility range measures from the node origin
-		mmi.visibility_range_end = VISIBLE_RANGE
-		mmi.visibility_range_end_margin = 40.0
+		var center := Vector3((key[0] + 0.5) * CHUNK, 0, (key[1] + 0.5) * CHUNK)
+		for lod in 2:
+			var parts: PackedStringArray = (key[2] as String).split(":")
+			var mmi := _batch(_mesh(parts[0], int(parts[1]), lod), list, center, true)
+			mmi.name = "Trees_%d_%d_%s_%d" % [key[0], key[1], parts[0], int(parts[1]) * 2 + lod]
+			if lod == 0:
+				mmi.visibility_range_end = NEAR_RANGE
+			else:
+				mmi.visibility_range_begin = NEAR_RANGE
+				mmi.visibility_range_end = VISIBLE_RANGE
+				mmi.visibility_range_end_margin = 40.0
+				mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+			# Layer 2 only: leafy crowns let rain and snow through, so they stay out of
+			# the weather cover map (WeatherFX skips layer 2).
+			mmi.layers = 2
+			parent.add_child(mmi)
+	for key in props:
+		var mesh := _model(key[2])
+		if mesh == null:
+			continue
+		var center := Vector3((key[0] + 0.5) * CHUNK, 0, (key[1] + 0.5) * CHUNK)
+		var mmi := _batch(mesh, props[key], center, false)
+		mmi.name = "TreeProps_%d_%d_%s" % [key[0], key[1], key[2]]
+		mmi.visibility_range_end = VISIBLE_RANGE if key[2] == "dead_ash" else PROP_RANGE
+		mmi.visibility_range_end_margin = 20.0
 		mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
-		# Layer 2 only: leafy crowns let rain and snow through, so they stay out of
-		# the weather cover map (WeatherFX skips layer 2).
-		mmi.layers = 2
+		if key[2] == "pit" or key[2] == "grate":
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mmi.layers = 2 if key[2] == "dead_ash" else 1
 		parent.add_child(mmi)
 	return count
 
 
-static var _mat: ShaderMaterial
+static func _add(d: Dictionary, key: Array, v) -> void:
+	if not d.has(key):
+		d[key] = []
+	d[key].append(v)
 
 
-## Vertex alpha 1 = leaves, tinted by the instance colour; 0 = bark, left as is.
-static func _material() -> ShaderMaterial:
-	if _mat == null:
-		var sh := Shader.new()
-		sh.code = """shader_type spatial;
-#include "res://assets/shaders/weather.gdshaderinc"
-varying vec3 tint;
-void vertex() {
-	tint = COLOR.a > 0.5 ? COLOR.rgb * (INSTANCE_CUSTOM.rgb / vec3(0.27, 0.35, 0.16)) : COLOR.rgb;
-}
-void fragment() {
-	ALBEDO = pow(tint, vec3(2.2));
-	ROUGHNESS = 0.9;
-	SPECULAR = 0.2;
-	WEATHER_FRAGMENT_NO_NORMAL(0.7, 0.0, 1.0)
-}
-"""
-		_mat = ShaderMaterial.new()
-		_mat.shader = sh
-	return _mat
-
-
-## One of Garrison's baked tree models squeezed to the unit tree size (1 m tall, crown radius
-## 1 m), keeping vertex alpha so the shader still tints only the leaves.
-static func _model_tree(model: String) -> Mesh:
-	var src := FacadeBuilder.model_mesh(model)
-	if src == null:
-		return null
-	var aabb := src.get_aabb()
-	var half := maxf(aabb.size.x, aabb.size.z) * 0.5
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	st.append_from(src, 0, Transform3D(Basis.from_scale(Vector3(1.0 / half, 1.0 / aabb.size.y, 1.0 / half)), Vector3.ZERO))
-	var mesh := st.commit()
-	mesh.surface_set_material(0, _material())
-	return mesh
-
-
-## A unit tree: trunk 0..~0.4 of the height, crown blobs filling ~0.3..1.0, radius ~1.
-static func _make_mesh(variant: int) -> Mesh:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 7919 * (variant + 1)
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	# trunk: 6-sided tapered prism, bark colour (not tinted by the instance colour, see shader)
-	var bark := Color(0.23, 0.18, 0.14, 0.0)
-	var tr0 := 0.065
-	var tr1 := 0.035
-	var top := 0.38 + 0.05 * variant
-	for k in 6:
-		var a0 := TAU * k / 6.0
-		var a1 := TAU * (k + 1) / 6.0
-		var p0 := Vector3(cos(a0) * tr0, 0, sin(a0) * tr0)
-		var p1 := Vector3(cos(a1) * tr0, 0, sin(a1) * tr0)
-		var q0 := Vector3(cos(a0) * tr1, top, sin(a0) * tr1)
-		var q1 := Vector3(cos(a1) * tr1, top, sin(a1) * tr1)
-		var n := Vector3(cos((a0 + a1) * 0.5), 0.0, sin((a0 + a1) * 0.5))
-		_tri(st, p0, q0, p1, n, bark)
-		_tri(st, p1, q0, q1, n, bark)
-	# crown: a big blob plus a few smaller ones around it
-	var blobs := [[Vector3(0, 0.68, 0), 0.6]]
-	var extra := 3 + variant % 2
-	for k in extra:
-		var ang := TAU * k / extra + rng.randf_range(-0.4, 0.4)
-		var rad := rng.randf_range(0.42, 0.55)
-		blobs.append([Vector3(cos(ang) * 0.55, rng.randf_range(0.55, 0.72), sin(ang) * 0.55), rad])
-	blobs.append([Vector3(rng.randf_range(-0.1, 0.1), 0.86, rng.randf_range(-0.1, 0.1)), 0.4])
-	for bl in blobs:
-		_blob(st, bl[0], bl[1], rng)
-	var mesh := st.commit()
-	mesh.surface_set_material(0, _material())
-	return mesh
-
-
-## A faceted (low poly) blob: an icosahedron, flattened a little and with jittered vertices.
-static func _blob(st: SurfaceTool, c: Vector3, r: float, rng: RandomNumberGenerator) -> void:
-	var t := (1.0 + sqrt(5.0)) / 2.0
-	var v := [Vector3(-1, t, 0), Vector3(1, t, 0), Vector3(-1, -t, 0), Vector3(1, -t, 0),
-		Vector3(0, -1, t), Vector3(0, 1, t), Vector3(0, -1, -t), Vector3(0, 1, -t),
-		Vector3(t, 0, -1), Vector3(t, 0, 1), Vector3(-t, 0, -1), Vector3(-t, 0, 1)]
-	var f := [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4],
-		[11, 10, 2], [10, 7, 6], [7, 1, 8], [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9],
-		[4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]]
-	var pts := []
-	for p in v:
-		var q: Vector3 = p.normalized() * r * rng.randf_range(0.85, 1.12)
-		q.y *= 0.55
-		pts.append(c + q)
-	for tri in f:
-		var a: Vector3 = pts[tri[0]]
-		var b: Vector3 = pts[tri[1]]
-		var d: Vector3 = pts[tri[2]]
-		var n := (b - a).cross(d - a).normalized()
-		if n.dot((a + b + d) / 3.0 - c) < 0.0:
-			n = -n
-		# lighter on top, darker underneath, so the faceting reads in flat light
-		var shade := 0.82 + 0.3 * clampf(n.y * 0.5 + 0.5, 0.0, 1.0)
-		var col := Color(0.27 * shade, 0.35 * shade, 0.16 * shade, 1.0)
-		_tri(st, a, b, d, n, col)
-
-
-static func _tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, n: Vector3, col: Color) -> void:
-	if (b - a).cross(c - a).dot(n) > 0.0:
-		var t := b
-		b = c
-		c = t
-	for p in [a, b, c]:
-		st.set_color(col)
-		st.set_normal(n)
-		st.add_vertex(p)
+## A MultiMeshInstance3D at the chunk centre (visibility range measures from the node origin).
+## Entries are Transform3D, or [Transform3D, custom Color] when `custom` is set.
+static func _batch(mesh: Mesh, list: Array, center: Vector3, custom: bool) -> MultiMeshInstance3D:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = custom
+	mm.mesh = mesh
+	mm.instance_count = list.size()
+	for j in list.size():
+		var xf: Transform3D = list[j][0] if custom else list[j]
+		xf.origin -= center
+		mm.set_instance_transform(j, xf)
+		if custom:
+			mm.set_instance_custom_data(j, list[j][1])
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.position = center
+	return mmi

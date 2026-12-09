@@ -102,7 +102,8 @@ def main(area_path, names_path, raw, out_path):
     report = {"overture": len(polys)}
 
     # ---------- second sources: Chicago footprints, lidar-only structures ----------
-    lg = enrich.Grid(px, pz, py, cls, ret, (x0, z0, x1, z1), ground_at)
+    # lidar heights are absolute; ground_at is relative to the base elevation
+    lg = enrich.Grid(px, pz, py, cls, ret, (x0, z0, x1, z1), lambda x, z: ground_at(x, z) + base)
     chi, demolished = [], []
     if os.path.exists(f"{raw}/chicago_buildings.json"):
         chi = enrich.chicago_polys(json.load(open(f"{raw}/chicago_buildings.json")), proj)
