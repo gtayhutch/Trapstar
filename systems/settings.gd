@@ -504,7 +504,6 @@ func _apply_graphics() -> void:
 		[RenderingServer.ENV_SSIL_QUALITY_LOW, RenderingServer.ENV_SSIL_QUALITY_LOW,
 		RenderingServer.ENV_SSIL_QUALITY_MEDIUM, RenderingServer.ENV_SSIL_QUALITY_HIGH,
 		RenderingServer.ENV_SSIL_QUALITY_ULTRA][fx_q], half, 0.5, 4, 50.0, 300.0)
-	RenderingServer.environment_set_ssr_roughness_quality(RenderingServer.ENV_SSR_ROUGHNESS_QUALITY_MEDIUM)
 	RenderingServer.environment_set_volumetric_fog_volume_size(64 if shadows < 4 else 128, 64)
 	RenderingServer.environment_set_volumetric_fog_filter_active(true)
 	var gi := clampi(int(gv.call("gi")), 0, GI_LEVELS.size() - 1)
