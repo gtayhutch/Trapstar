@@ -20,6 +20,19 @@ const PIECE_W := {
 	"Brick_BayWindow": 4.0, "Trim_BayWindow": 4.0,
 }
 
+## Where door leaves sit in each door frame. Door_N meshes are one 1 m x 2.2 m leaf hinged at
+## its origin and spanning x -1..0, centred on z = 0, so they need moving into the frame's
+## opening: `leaves` are hinge x positions (a negative one is a leaf turned 180 degrees, for the
+## left half of a double door), `z` puts the leaf in the middle of the frame's jamb.
+## Openings measured from the meshes: the single frames have a 1 m opening centred on x = 0,
+## DoorFrame_WornBrick a 2 m one; all are 2.2 m tall.
+const DOOR_FRAMES := {
+	"DoorFrame_Metal_Single": {"leaves": [0.5], "z": -0.1},
+	"DoorFrame_Wooden": {"leaves": [0.5], "z": -0.1},
+	"DoorFrame_Trim": {"leaves": [0.5], "z": -0.13},
+	"DoorFrame_WornBrick": {"leaves": [1.0, -1.0], "z": -0.15},
+}
+
 ## Piece sets. `w` is the module width; pieces narrower than it are repeated to fill it.
 ## `bay` (optional) replaces upper-floor windows on the street side of some buildings.
 const STYLES := {
@@ -49,7 +62,8 @@ const STYLES := {
 		"plain": ["WhiteBrick_Plain_3"],
 		"window": ["WhiteBrick_Window"],
 		"ground": ["WhiteBrick_Plain_3", "WhiteBrick_Window"],
-		"door": ["WhiteBrick_Plain_3", "DoorFrame_Metal_Single", "Door_4"],
+		"door": ["DoorFrame_Metal_Single", "Door_4"],
+		"door_fill": "WhiteBrick_Plain_3", # the rest of the 4 m module beside the 2 m door frame
 		"narrow": "WhiteBrick_Plain_3",
 		"top": "Cornice_WhiteBrick_Center",
 		"base": "WhiteBrick_Plain_1",
@@ -336,8 +350,10 @@ func place(piece_name: String, xf: Transform3D) -> void:
 
 
 ## Places `pieces` across one module `mw` wide centered at `pos`. Narrower pieces repeat;
-## extra pieces (a door in its frame) go into the first repeat only.
-func _fill(pieces: Array, mw: float, x3: Vector3, z3: Vector3, sx: float, sy: float, pos: Vector3) -> void:
+## extra pieces (a door in its frame) go into the first repeat only, and `fill` (if given)
+## takes the other repeats instead of the first piece.
+func _fill(pieces: Array, mw: float, x3: Vector3, z3: Vector3, sx: float, sy: float, pos: Vector3,
+		fill := "") -> void:
 	var frame: String = pieces[0]
 	var pw := piece_width(frame)
 	var reps := maxi(1, roundi(mw / pw))
@@ -345,10 +361,22 @@ func _fill(pieces: Array, mw: float, x3: Vector3, z3: Vector3, sx: float, sy: fl
 	for r in reps:
 		var off := ((r + 0.5) * pw * stretch) - mw * sx * 0.5
 		var xf := Transform3D(Basis(x3 * stretch, Vector3.UP * sy, z3), pos + x3 * off)
+		if r > 0 and not fill.is_empty():
+			# a filler can be narrower than the frame: centre it in this repeat's slot
+			place(fill, Transform3D(Basis(x3 * stretch * pw / piece_width(fill), Vector3.UP * sy, z3), pos + x3 * off))
+			continue
 		place(frame, xf)
 		if r == 0:
 			for k in range(1, pieces.size()):
-				place(pieces[k], xf)
+				var extra: String = pieces[k]
+				if extra.begins_with("Door_") and DOOR_FRAMES.has(frame):
+					var df: Dictionary = DOOR_FRAMES[frame]
+					for hx: float in df.leaves:
+						var leaf := Transform3D(Basis.IDENTITY.rotated(Vector3.UP, PI) if hx < 0.0 else Basis.IDENTITY,
+								Vector3(hx, 0.0, df.z))
+						place(extra, xf * leaf)
+				else:
+					place(extra, xf)
 
 
 ## Walls for one building. `fronts[k]` marks edges that face a street (door, storefront, bay).
@@ -469,7 +497,8 @@ func dress(poly: PackedVector2Array, ccw: bool, y0: float, wall_h: float, style_
 						var p2 := pos + x3 * (s - 0.5) * mw * sx
 						_fill(pieces, mw, x3, z3, sx, sy, p2)
 				else:
-					_fill(pieces, mw * span, x3, z3, sx, sy, pos)
+					_fill(pieces, mw * span, x3, z3, sx, sy, pos,
+							st.get("door_fill", "") if m == door_at and f == 0 else "")
 				if f == 0 and bars and span == 1 and BAR_WINDOWS.has(pieces[0]) and h_seed % 2 == 0:
 					var ob: Array = BAR_WINDOWS[pieces[0]]
 					place("Chicago_WindowBarsScroll", Transform3D(Basis(x3 * sx, Vector3.UP * sy * ob[1] / 1.4, z3),
