@@ -22,6 +22,12 @@ const RAIN_LOOP := "res://assets/audio/weather/rain_loop.ogg"
 const WIND_LOOP := "res://assets/audio/weather/wind_loop.ogg"
 const THUNDER := ["res://assets/audio/weather/thunder_1.ogg", "res://assets/audio/weather/thunder_2.ogg"]
 const BUS := &"Weather"
+## Rain loop level at full rain. The recording is mastered to about -23 LUFS, so this
+## puts heavy rain near -25 LUFS before the Effects slider: a bed under the city, not over it.
+const RAIN_MAX_DB := -2.0
+## Below 1 so a drizzle is still audible; the loop's length in seconds sets the random start.
+const RAIN_CURVE := 0.6
+const RAIN_LOOP_LEN := 150.0
 
 ## Per quality level (Low, Medium, High, Ultra).
 const RAIN_AMOUNT: Array[int] = [2000, 3500, 6000, 9000]
@@ -366,20 +372,21 @@ func _update_audio(delta: float, w: Node) -> void:
 	if _lowpass:
 		var target := lerpf(20000.0, 900.0, muffle)
 		_lowpass.cutoff_hz = lerpf(_lowpass.cutoff_hz, target, 1.0 - exp(-delta * 4.0))
-	var rain_lin: float = clampf(w.rain, 0.0, 1.0) * lerpf(1.0, 0.55, muffle)
-	_set_loop(_rain_audio, rain_lin, 0.85 + 0.25 * w.rain)
+	var rain_lin: float = pow(clampf(w.rain, 0.0, 1.0), RAIN_CURVE) * db_to_linear(RAIN_MAX_DB) * lerpf(1.0, 0.55, muffle)
+	# A real recording: keep it at its own pitch, it only sounds fake when shifted.
+	_set_loop(_rain_audio, rain_lin, 1.0, RAIN_LOOP_LEN)
 	var wind_lin: float = clampf(w.storm * 0.7 + w.snowfall * 0.45 + w.overcast * 0.08, 0.0, 1.0) * lerpf(1.0, 0.4, muffle)
 	_set_loop(_wind_audio, wind_lin, 1.0)
 
 
-func _set_loop(p: AudioStreamPlayer, lin: float, pitch: float) -> void:
+func _set_loop(p: AudioStreamPlayer, lin: float, pitch: float, start_range: float = 4.0) -> void:
 	if p.stream == null:
 		return
 	if lin > 0.01:
 		p.volume_db = linear_to_db(lin)
 		p.pitch_scale = pitch
 		if not p.playing:
-			p.play(randf() * 4.0)
+			p.play(randf() * start_range)
 	elif p.playing:
 		p.stop()
 

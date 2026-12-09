@@ -63,8 +63,10 @@ out of it. Resolution and refresh rate follow the Weather effects setting.
 
 ## Sounds
 
-`assets/audio/weather/*.ogg` are synthesized (no outside recordings): rain and wind loops and two thunder
-claps. They play on a `Weather` bus (sent to SFX) created at runtime, with a low-pass when the player is
+`rain_loop.ogg` is a 150 s cut from a real rain field recording (high-passed at 60 Hz, mastered to about
+-23 LUFS, last 4 s crossfaded into the start so it loops without a seam). It plays at its own pitch, at
+`RAIN_MAX_DB` in heavy rain and scaled by `rain ^ RAIN_CURVE` below that. The wind loop and two thunder
+claps are synthesized. They play on a `Weather` bus (sent to SFX) created at runtime, with a low-pass when the player is
 indoors.
 
 ## Testing
