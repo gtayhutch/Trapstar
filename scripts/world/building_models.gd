@@ -44,24 +44,11 @@ static func mesh(name: String) -> Mesh:
 ## footprint's width and depth.
 static func fit(poly: PackedVector2Array, front: int, ccw: bool, y0: float, height: float, corner: bool,
 		seed_i: int) -> Dictionary:
-	var n := poly.size()
-	var a := poly[front]
-	var e := poly[(front + 1) % n] - a
-	if e.length() < 3.0:
+	var lot := frame(poly, front, ccw)
+	if lot.is_empty() or lot.rect < MIN_RECT:
 		return {}
-	var ed := e.normalized()
-	var uz := Vector2(ed.y, -ed.x) if ccw else Vector2(-ed.y, ed.x) # out of the front
-	var ux := Vector2(uz.y, -uz.x) # along the front, so that x, up, z is right-handed
-	var lo := Vector2(INF, INF)
-	var hi := Vector2(-INF, -INF)
-	for p in poly:
-		var q := Vector2(p.dot(ux), p.dot(uz))
-		lo = lo.min(q)
-		hi = hi.max(q)
-	var w := hi.x - lo.x
-	var d := hi.y - lo.y
-	if absf(MapBuilder._signed_area(poly)) / maxf(w * d, 0.01) < MIN_RECT:
-		return {}
+	var w: float = lot.w
+	var d: float = lot.d
 	var picks := []
 	var corner_picks := []
 	for m: Array in models():
@@ -79,11 +66,39 @@ static func fit(poly: PackedVector2Array, front: int, ccw: bool, y0: float, heig
 	if picks.is_empty():
 		return {}
 	var m: Array = picks[(seed_i / 3) % picks.size()]
-	var size: Vector3 = m[1]
-	var c := ux * (lo.x + hi.x) * 0.5 + uz * (lo.y + hi.y) * 0.5
-	var x3 := Vector3(ux.x, 0, ux.y) * (w / size.x)
-	var z3 := Vector3(uz.x, 0, uz.y) * (d / size.z)
-	# The front keeps its proportions (height scaled like the width) so floors don't squash;
-	# the lidar height only has to be close (TOL_H), as no massing is drawn under a model.
-	var y3 := Vector3.UP * (w / size.x)
-	return {"name": m[0], "xf": Transform3D(Basis(x3, y3, z3), Vector3(c.x, y0, c.y))}
+	return {"name": m[0], "xf": place(m[1], lot, y0)}
+
+
+## The footprint seen from its street front: {ux, uz (unit vectors along and out of the front),
+## center, w (frontage), d (depth), rect (area / bounding rectangle)}, or {} for a tiny front.
+static func frame(poly: PackedVector2Array, front: int, ccw: bool) -> Dictionary:
+	var n := poly.size()
+	var e := poly[(front + 1) % n] - poly[front]
+	if e.length() < 3.0:
+		return {}
+	var ed := e.normalized()
+	var uz := Vector2(ed.y, -ed.x) if ccw else Vector2(-ed.y, ed.x) # out of the front
+	var ux := Vector2(uz.y, -uz.x) # along the front, so that x, up, z is right-handed
+	var lo := Vector2(INF, INF)
+	var hi := Vector2(-INF, -INF)
+	for p in poly:
+		var q := Vector2(p.dot(ux), p.dot(uz))
+		lo = lo.min(q)
+		hi = hi.max(q)
+	var w := hi.x - lo.x
+	var d := hi.y - lo.y
+	return {"ux": ux, "uz": uz, "center": ux * (lo.x + hi.x) * 0.5 + uz * (lo.y + hi.y) * 0.5,
+			"w": w, "d": d, "rect": absf(MapBuilder._signed_area(poly)) / maxf(w * d, 0.01)}
+
+
+## Transform that stretches a model of `size` over `lot` (from frame()), base at y0. The front
+## keeps its proportions (height scaled like the width) so floors don't squash.
+static func place(size: Vector3, lot: Dictionary, y0: float) -> Transform3D:
+	var ux: Vector2 = lot.ux
+	var uz: Vector2 = lot.uz
+	var c: Vector2 = lot.center
+	var kx: float = lot.w / size.x
+	var x3 := Vector3(ux.x, 0, ux.y) * kx
+	var kz: float = lot.d / size.z
+	var z3 := Vector3(uz.x, 0, uz.y) * kz
+	return Transform3D(Basis(x3, Vector3.UP * kx, z3), Vector3(c.x, y0, c.y))

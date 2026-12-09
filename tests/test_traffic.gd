@@ -118,6 +118,13 @@ func _initialize() -> void:
 			fs._build_cell(key)
 		print("  building models placed: %d %s" % [fs.stats.models, fs.model_spots])
 		check(fs.stats.models > 15, "building models placed on matching footprints (%d)" % fs.stats.models)
+		var used := {}
+		for f: Dictionary in fs.model_fits.values():
+			used[f.name] = true
+		var total := BuildingModels.models().size()
+		print("  main-street leftovers: %d, models used %d of %d" % [fs.stats.leftovers, used.size(), total])
+		check(fs.stats.leftovers > 20, "leftover models on 47th and Ashland (%d)" % fs.stats.leftovers)
+		check(used.size() >= total - 3, "nearly every building model is used (%d of %d)" % [used.size(), total])
 	print("done: %d failure(s)" % _failures)
 	quit(1 if _failures > 0 else 0)
 

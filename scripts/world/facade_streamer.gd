@@ -18,7 +18,7 @@ extends Node3D
 var map: MapBuilder
 var _cells := {} ## Vector2i -> Array of building indices
 var _live := {} ## Vector2i -> Node3D
-var _road_segs := [] ## [a, b, half_width, class]
+var _road_segs := [] ## [a, b, half_width, class, name]
 var _road_grid := {} ## Vector2i (32 m) -> Array of indices into _road_segs
 const ROAD_GRID := 32.0
 var _timer := 0.0
@@ -28,7 +28,7 @@ var _roof_mats := {}
 ## units, vents), plain (vertex colour only: chimneys, gable ends, stilts), silo (concrete
 ## silo walls) and iron (wrought-iron front fences, UV mapped).
 const ROOF_SURFACES := ["tar", "shingle", "metal", "plain", "silo", "iron"]
-var stats := {"cells": 0, "pieces": 0, "built": 0, "build_ms": 0.0, "worst_ms": 0.0, "models": 0}
+var stats := {"cells": 0, "pieces": 0, "built": 0, "build_ms": 0.0, "worst_ms": 0.0, "models": 0, "leftovers": 0}
 ## Put Garrison's whole-building models (BuildingModels) on footprints they fit.
 @export var use_models := true
 ## Building index -> {"name", "xf"} for buildings shown as a whole-building model. Those are
@@ -37,6 +37,10 @@ var stats := {"cells": 0, "pieces": 0, "built": 0, "build_ms": 0.0, "worst_ms": 
 var model_fits := {}
 ## Last placement (Transform3D) of each building model, for tests and screenshots.
 var model_spots := {}
+## Streets (map data names) whose buildings take the models that fit no real footprint.
+const MAIN_STREETS := ["W 47th St", "S Ashford Ave"]
+## How many lots each leftover model gets on the main streets.
+const LEFTOVER_COPIES := 2
 ## How far away building models are drawn.
 const MODEL_RANGE := 900.0
 var _first := true
@@ -63,7 +67,7 @@ func setup(p_map: MapBuilder) -> void:
 			continue
 		var line := MapBuilder._pts(r.pts)
 		for k in line.size() - 1:
-			_add_road_seg([line[k], line[k + 1], float(r.w) * 0.5, r.c])
+			_add_road_seg([line[k], line[k + 1], float(r.w) * 0.5, r.c, r.get("name", "")])
 	# Load every piece now (during map load) so streaming never stalls on a first use.
 	for st in FacadeBuilder.STYLES.values():
 		for v in st.values():
@@ -76,11 +80,61 @@ func setup(p_map: MapBuilder) -> void:
 		FacadeBuilder._piece(nm)
 	model_fits.clear()
 	if use_models:
+		var lots := {}
 		for i in map.data.buildings.size():
 			var fit := _dress(null, map.data.buildings[i], {}, true)
-			if not fit.is_empty():
+			if fit.has("lot"):
+				lots[i] = fit
+			elif not fit.is_empty():
 				model_fits[i] = fit
+		_place_leftovers(lots)
 		_place_models()
+
+
+## Garrison asked (2026-12-09) for the models that fit no real footprint to go on 47th and
+## Ashland. Each gets up to LEFTOVER_COPIES main-street lots, the ones whose frontage is
+## closest to its width, never next to another copy of itself. It is sized to the lot's
+## frontage and depth, with its height scaled like the width, so it can stand taller than
+## the real building.
+func _place_leftovers(lots: Dictionary) -> void:
+	var used := {}
+	for f: Dictionary in model_fits.values():
+		used[f.name] = true
+	var leftovers := BuildingModels.models().filter(func(m: Array) -> bool:
+		return not used.has(m[0]))
+	# widest first, so the wide lots go to the wide models
+	leftovers.sort_custom(func(a: Array, b: Array) -> bool: return (a[1] as Vector3).x > (b[1] as Vector3).x)
+	var spots := {} # model name -> Array of lot centres
+	for copy in LEFTOVER_COPIES:
+		for m: Array in leftovers:
+			var size: Vector3 = m[1]
+			var best_i := -1
+			var best_score := INF
+			for i: int in lots:
+				if model_fits.has(i):
+					continue
+				var lot: Dictionary = lots[i].lot
+				var kx: float = lot.w / size.x
+				var kz: float = lot.d / size.z
+				if kx < 0.6 or kx > 1.6 or kz < 0.4 or kz > 2.0:
+					continue
+				var corner_ok: bool = (m[0] in BuildingModels.CORNER) == bool(lots[i].corner)
+				var score := absf(log(kx)) + absf(log(kz)) * 0.3 + (0.0 if corner_ok else 0.4)
+				var c: Vector2 = lot.center
+				var near := false
+				for o: Vector2 in spots.get(m[0], []):
+					near = near or o.distance_to(c) < 60.0
+				if not near and score < best_score:
+					best_score = score
+					best_i = i
+			if best_i < 0:
+				continue
+			var lot: Dictionary = lots[best_i].lot
+			model_fits[best_i] = {"name": m[0], "xf": BuildingModels.place(size, lot, float(lots[best_i].y0))}
+			if not spots.has(m[0]):
+				spots[m[0]] = []
+			spots[m[0]].append(lot.center)
+			stats.leftovers += 1
 
 
 ## One MeshInstance3D per building model (few of them; each picks its own LOD and casts
@@ -364,6 +418,7 @@ func _dress(fb: FacadeBuilder, b: Dictionary, roofs: Dictionary, probe := false)
 	var best := -1
 	var best_d := INF
 	var arterial := false
+	var street := ""
 	for k in n:
 		var a := poly[k]
 		var e := poly[(k + 1) % n]
@@ -376,6 +431,7 @@ func _dress(fb: FacadeBuilder, b: Dictionary, roofs: Dictionary, probe := false)
 			best_d = hit[0]
 			best = k
 			arterial = hit[1] in ["secondary", "tertiary"]
+			street = hit[2]
 	if best >= 0:
 		fronts[best] = true
 	var biz: String = b.get("biz", "")
@@ -401,13 +457,21 @@ func _dress(fb: FacadeBuilder, b: Dictionary, roofs: Dictionary, probe := false)
 	var wall_h: float = maxf(float(b.eave) if gable else float(b.h), 2.6)
 	var style := _style(b, area, storefront, seed_i)
 	if probe:
-		if use_models and best >= 0 and not gable and k_ != "garage" and style != "industrial" and signs.is_empty():
+		if use_models and best >= 0 and not gable and k_ != "garage" and style != "industrial":
 			# Garrison's whole-building models replace the modular facade where one fits
 			var sides := 0
 			for f in fronts:
 				sides += 1 if f else 0
-			# a little taller than the lidar height so it covers the massing's roof edge
-			return BuildingModels.fit(poly, best, ccw, y0, float(b.h) + 0.15, sides >= 2, seed_i)
+			var fit := {}
+			if signs.is_empty():
+				# a little taller than the lidar height so it covers the massing's roof edge
+				fit = BuildingModels.fit(poly, best, ccw, y0, float(b.h) + 0.15, sides >= 2, seed_i)
+			if fit.is_empty() and street in MAIN_STREETS and best_d < 8.0:
+				# no close match, but on a main street: a candidate for the leftover models
+				var lot := BuildingModels.frame(poly, best, ccw)
+				if not lot.is_empty() and lot.rect > 0.7:
+					return {"lot": lot, "y0": y0, "corner": sides >= 2}
+			return fit
 		return {}
 	if style == "store" and not storefront:
 		storefront = true
@@ -453,6 +517,7 @@ static func _edge_out(poly: PackedVector2Array, k: int, ccw: bool) -> Vector2:
 func _nearest_road(p: Vector2, out: Vector2) -> Array:
 	var best := INF
 	var cls := ""
+	var nm := ""
 	var key := Vector2i(floori(p.x / ROAD_GRID), floori(p.y / ROAD_GRID))
 	for si in _road_grid.get(key, []):
 		var s: Array = _road_segs[si]
@@ -464,7 +529,8 @@ func _nearest_road(p: Vector2, out: Vector2) -> Array:
 		if dist < best and v.normalized().dot(out) > 0.6:
 			best = dist
 			cls = s[3]
-	return [best, cls]
+			nm = s[4]
+	return [best, cls, nm]
 
 
 ## Tar roof just under the parapet.
