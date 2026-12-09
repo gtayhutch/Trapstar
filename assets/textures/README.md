@@ -57,7 +57,21 @@ flat-roof houses, WaterTank on some commercial roofs, StorageTank over low stora
 
 ## trees/
 
-Placeholder textures for the procedural trees (`TreeGen`, `assets/shaders/tree.gdshader`).
-`leaf_atlas.png` is 2x2 cells of leaf clusters with alpha (broad, fine, oval, long), each with
-its stem at the bottom centre of the cell. `bark_albedo.png` and `bark_normal.png` tile, with
-the furrows running vertically. All VRAM compressed with mipmaps; the bark normal is RGTC.
+Garrison's tree art, packed by `tools/trees/process_tree_art.py` (kept outside the repo) from
+`art_source/textures/trees` and `art_source/textures/ground_and_streets`:
+- `leaf_atlas.webp`: 4x4 cells of 1024 px with alpha, in `TreeGen.Cell` order (honey locust,
+  locust b, silver maple, silver b, Norway maple, Norway b, elm, elm b, linden, Callery pear,
+  ash, tree of heaven, cottonwood, fallen leaves, lot weeds, privet). Each sprig's stem is at
+  the bottom centre of its cell. Colour is bled under the cut-outs so mipmaps don't fringe.
+- `bark_albedo.webp` / `bark_normal.webp`: Texture2DArray strips (5 vertical slices, in
+  `TreeGen.Bark` order: furrowed grey, shaggy maple, smooth young, deep cottonwood, city
+  grime). Normals are generated from luminance.
+- `tree_pit_dirt.webp`: soil in the sidewalk tree pits.
+
+Not used yet: privet (for yard hedges) and the root-crack sidewalk decal.
+
+## ../models/trees/
+
+Garrison's stump, dead ash, tree pit grate and hoop guard. Textures re-encoded to JPEG
+(1024 px, 2048 for the dead ash) to keep the repo small; the import embeds them as Basis.
+`TreePlanter` places them with the trees.

@@ -2,8 +2,8 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://30pujorhf6d8"
-path.s3tc="res://.godot/imported/bark_albedo.png-de206f3fcbaee5b023a5eeaff40e45ef.s3tc.ctex"
+uid="uid://lao80sfxuw1b"
+path.s3tc="res://.godot/imported/tree_pit_dirt.webp-b0bce34139183571c0cae30b2bb9a931.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
@@ -11,8 +11,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/textures/trees/bark_albedo.png"
-dest_files=["res://.godot/imported/bark_albedo.png-de206f3fcbaee5b023a5eeaff40e45ef.s3tc.ctex"]
+source_file="res://assets/textures/trees/tree_pit_dirt.webp"
+dest_files=["res://.godot/imported/tree_pit_dirt.webp-b0bce34139183571c0cae30b2bb9a931.s3tc.ctex"]
 
 [params]
 

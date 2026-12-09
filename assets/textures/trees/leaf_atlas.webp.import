@@ -2,8 +2,8 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://csxn6biwis54o"
-path.bptc="res://.godot/imported/leaf_atlas.png-c22d018057d24d0f1d4c794ede89dbea.bptc.ctex"
+uid="uid://b8qjo2tfku742"
+path.bptc="res://.godot/imported/leaf_atlas.webp-d5fa5ef2ecd9050bbfe9d9793eb6d44b.bptc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
@@ -11,8 +11,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/textures/trees/leaf_atlas.png"
-dest_files=["res://.godot/imported/leaf_atlas.png-c22d018057d24d0f1d4c794ede89dbea.bptc.ctex"]
+source_file="res://assets/textures/trees/leaf_atlas.webp"
+dest_files=["res://.godot/imported/leaf_atlas.webp-d5fa5ef2ecd9050bbfe9d9793eb6d44b.bptc.ctex"]
 
 [params]
 

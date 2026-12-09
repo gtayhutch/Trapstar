@@ -11,8 +11,8 @@ render_mode cull_disabled;
 global uniform vec3 tree_season;
 
 uniform sampler2D leaf_atlas : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
-uniform sampler2D bark_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D bark_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2DArray bark_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2DArray bark_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float ref_height = 12.0;
 uniform float wind_base = 0.05;
 uniform float wind_rain = 0.12;
@@ -21,11 +21,13 @@ uniform float translucency = 0.45;
 varying float v_leaf;
 varying vec4 v_col;
 varying vec4 v_tint;
+varying vec2 v_extra; // x = bark layer, y = card kind (0 crown, 1 fallen leaves, 2 weeds)
 
 void vertex() {
 	v_leaf = COLOR.a;
 	v_col = COLOR;
 	v_tint = INSTANCE_CUSTOM;
+	v_extra = UV2;
 	vec3 wp = MODEL_MATRIX[3].xyz;
 	float ph = dot(wp.xz, vec2(0.13, 0.21));
 	float strength = wind_base + wind_rain * weather_rain;
@@ -46,23 +48,31 @@ void fragment() {
 	// keep the authored normals on both sides (Godot flips them on back faces)
 	NORMAL = FRONT_FACING ? NORMAL : -NORMAL;
 	vec4 leaf = texture(leaf_atlas, UV);
-	vec3 bark = texture(bark_albedo, UV).rgb;
-	vec3 bark_n = texture(bark_normal, UV).rgb;
+	vec3 bark = texture(bark_albedo, vec3(UV, v_extra.x)).rgb;
+	vec3 bark_n = texture(bark_normal, vec3(UV, v_extra.x)).rgb;
 	if (v_leaf > 0.5) {
 		float rnd = v_col.b;
 		float rnd2 = fract(rnd * 7.31 + 0.17);
-		// leaves fall (and grow back) card by card
-		if (rnd > tree_season.x) {
-			discard;
+		float kind = v_extra.y;
+		// crown leaves fall (and grow back) card by card; fallen leaves pile up underneath
+		// as they drop and are gone once spring comes; weeds stay all year
+		if (kind < 0.5) {
+			if (rnd >= tree_season.x) {
+				discard;
+			}
+		} else if (kind < 1.5) {
+			if (rnd > (1.0 - tree_season.x) * (1.0 - tree_season.z) * 1.1) {
+				discard;
+			}
 		}
 		vec3 green = leaf.rgb * v_tint.rgb;
 		// fall colour: yellow -> orange -> red by species hue, each card turning on its own day
 		float hue = clamp(v_tint.a + (rnd2 - 0.5) * 0.35, 0.0, 1.0);
 		vec3 fall = hue < 0.5 ? mix(vec3(0.75, 0.55, 0.06), vec3(0.8, 0.3, 0.04), hue * 2.0)
 				: mix(vec3(0.8, 0.3, 0.04), vec3(0.55, 0.06, 0.05), hue * 2.0 - 1.0);
-		float lum = dot(leaf.rgb, vec3(0.3, 0.59, 0.11)) * 3.2;
+		float lum = dot(leaf.rgb, vec3(0.3, 0.59, 0.11)) * 2.4;
 		float turned = smoothstep(rnd2 - 0.15, rnd2 + 0.15, tree_season.y * 1.15);
-		vec3 col = mix(green, fall * lum, turned);
+		vec3 col = kind > 0.5 && kind < 1.5 ? leaf.rgb : mix(green, fall * lum, turned);
 		// spring: fresh yellow-green
 		col = mix(col, leaf.rgb * vec3(1.15, 1.3, 0.75), tree_season.z * 0.6);
 		ALBEDO = col * v_col.r;

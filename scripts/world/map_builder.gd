@@ -80,7 +80,8 @@ func build() -> void:
 		var holder := Node3D.new()
 		holder.name = "Trees"
 		add_child(holder)
-		TreePlanter.plant(holder, data.trees.v, build_collision and not Engine.is_editor_hint())
+		TreePlanter.plant(holder, data.trees.v, build_collision and not Engine.is_editor_hint(),
+				data.roads, street_kit)
 	if street_signs:
 		_build_signs()
 	if _use_facades():
