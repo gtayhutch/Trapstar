@@ -48,6 +48,14 @@ const VIEW_DISTANCES := [
 
 ## Global illumination (SDFGI) per level: rays per probe, frames to settle,
 ## frames to relight after the sun moves, half resolution.
+## Texture quality: the sharpest mip level streamed textures may load (0 is
+## full size, 1 half, 2 quarter) and the VRAM they may use together.
+const TEXTURE_LEVELS := [
+	{"min_lod": 2, "budget_mb": 1024},
+	{"min_lod": 1, "budget_mb": 2048},
+	{"min_lod": 0, "budget_mb": 4096},
+	{"min_lod": 0, "budget_mb": 8192},
+]
 const GI_LEVELS := [
 	{},
 	{"rays": RenderingServer.ENV_SDFGI_RAY_COUNT_32, "converge": RenderingServer.ENV_SDFGI_CONVERGE_IN_15_FRAMES,
@@ -65,21 +73,25 @@ const PRESETS := {
 		"msaa": 0, "screen_aa": ScreenAA.FXAA, "taa": false, "shadows": 1, "ssao": 0,
 		"ssil": false, "ssr": false, "glow": false, "fog": true, "volumetric_fog": false,
 		"view_distance": 0, "detail": 0, "anisotropic": 1, "weather": 0, "gi": 0,
+		"contact_shadows": false, "texture_quality": 0,
 	},
 	Preset.MEDIUM: {
 		"msaa": 0, "screen_aa": ScreenAA.SMAA, "taa": false, "shadows": 2, "ssao": 1,
 		"ssil": false, "ssr": false, "glow": true, "fog": true, "volumetric_fog": false,
 		"view_distance": 1, "detail": 1, "anisotropic": 2, "weather": 1, "gi": 0,
+		"contact_shadows": false, "texture_quality": 1,
 	},
 	Preset.HIGH: {
 		"msaa": 2, "screen_aa": ScreenAA.SMAA, "taa": false, "shadows": 3, "ssao": 3,
 		"ssil": true, "ssr": true, "glow": true, "fog": true, "volumetric_fog": false,
 		"view_distance": 2, "detail": 2, "anisotropic": 4, "weather": 2, "gi": 1,
+		"contact_shadows": true, "texture_quality": 2,
 	},
 	Preset.ULTRA: {
 		"msaa": 2, "screen_aa": ScreenAA.SMAA, "taa": false, "shadows": 4, "ssao": 4,
 		"ssil": true, "ssr": true, "glow": true, "fog": true, "volumetric_fog": true,
 		"view_distance": 3, "detail": 3, "anisotropic": 4, "weather": 3, "gi": 2,
+		"contact_shadows": true, "texture_quality": 3,
 	},
 }
 
@@ -131,6 +143,8 @@ const DEFAULTS := {
 		"anisotropic": 4,
 		"weather": 2,
 		"gi": 1,
+		"contact_shadows": true,
+		"texture_quality": 2,
 		"eye_adaptation": true,
 		"camera_fx": true,
 		"brightness": 1.0,
@@ -490,7 +504,6 @@ func _apply_graphics() -> void:
 		[RenderingServer.ENV_SSIL_QUALITY_LOW, RenderingServer.ENV_SSIL_QUALITY_LOW,
 		RenderingServer.ENV_SSIL_QUALITY_MEDIUM, RenderingServer.ENV_SSIL_QUALITY_HIGH,
 		RenderingServer.ENV_SSIL_QUALITY_ULTRA][fx_q], half, 0.5, 4, 50.0, 300.0)
-	RenderingServer.environment_set_ssr_roughness_quality(RenderingServer.ENV_SSR_ROUGHNESS_QUALITY_MEDIUM)
 	RenderingServer.environment_set_volumetric_fog_volume_size(64 if shadows < 4 else 128, 64)
 	RenderingServer.environment_set_volumetric_fog_filter_active(true)
 	var gi := clampi(int(gv.call("gi")), 0, GI_LEVELS.size() - 1)
@@ -517,10 +530,19 @@ func _apply_graphics() -> void:
 			env.volumetric_fog_anisotropy = 0.4
 			env.volumetric_fog_sky_affect = 0.0
 
+	# Texture streaming (Godot 4.8): only the mip levels the camera needs are in VRAM.
+	var tl: Dictionary = TEXTURE_LEVELS[clampi(int(gv.call("texture_quality")), 0, TEXTURE_LEVELS.size() - 1)]
+	if Engine.has_singleton(&"TextureStreaming"):
+		var ts := Engine.get_singleton(&"TextureStreaming")
+		ts.set(&"min_lod_override", int(tl.min_lod))
+		ts.set(&"memory_budget_mb_override", int(tl.budget_mb))
+
+	var contact := bool(gv.call("contact_shadows")) and shadows > 0
 	var scene := _current_scene()
 	if scene:
 		for light: DirectionalLight3D in scene.find_children("*", "DirectionalLight3D", true, false):
 			light.directional_shadow_max_distance = maxf(float(sl.distance), 1.0)
+			light.shadow_contact_shadows_allow = contact
 			if shadows == 0:
 				light.shadow_enabled = false
 	# GI level, eye adaptation, camera effects and soft sun edges live on the scene's SceneLook.

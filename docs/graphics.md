@@ -1,7 +1,7 @@
 # Graphics: the realism pass
 
 Goal: a grounded, late-2000s open-world look (wet streets, hazy distance, strong
-bounce light, filmic colour) on Godot 4.7 Forward+. Work happens in stages:
+bounce light, filmic colour) on Godot 4.8 Forward+. Work happens in stages:
 
 1. Lighting and post-processing (this file).
 2. Realistic buildings, props, cars and interiors in place of the Kenney and
@@ -37,6 +37,28 @@ and not part of presets. Old settings files get their preset re-applied once so
 they pick up GI.
 
 Test: `godot --headless --path . -s res://tests/test_scene_look.gd`.
+
+## Godot 4.8 features in use
+
+- **Texture streaming** (`rendering/textures/streaming/*`). Every 3D texture
+  with VRAM compression and mipmaps is imported as `Texture2D Streamed`
+  (importer `streamed_texture_2d`), so only the mip levels the camera needs sit
+  in VRAM. Custom shaders get this for free. The tree bark textures stay on the
+  plain importer because they use channel remaps and a size limit, which the
+  streamed importer doesn't have. New 3D textures should use the streamed
+  importer too. The *Texture quality* setting caps the sharpest mip and the
+  memory budget (`Settings.TEXTURE_LEVELS`: Low quarter size and 1 GB up to
+  Ultra full size and 8 GB).
+- **Contact shadows** (`rendering/lights_and_shadows/contact_shadow/enabled`).
+  Screen-space shadows for small contact detail on the sun and moon. The
+  *Contact shadows* setting (on in High and Ultra) switches
+  `shadow_contact_shadows_allow` on every DirectionalLight3D in the scene.
+- **Multi-bounce ambient occlusion**
+  (`rendering/lights_and_shadows/multi_bounce_occlusion/enabled`). SSAO no
+  longer over-darkens bright surfaces.
+- **Animated decals** are not used yet. They work through `DrawableTexture`
+  blits in 4.8, and are planned for puddle ripples, TV glow and sign flicker
+  once the flipbook art exists.
 
 ## Loading a game: warm-up and the startup hitch log
 
