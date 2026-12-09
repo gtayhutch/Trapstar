@@ -31,6 +31,7 @@ void fragment() {
 	float id = COLOR.a;
 	vec2 uv = world_pos.xz / tile;
 	ROUGHNESS = 0.95;
+	float gloss = 0.6; // how glossy rain can make it
 	if (id > 0.95) {
 		ALBEDO = COLOR.rgb;
 	} else if (id > 0.6) {
@@ -45,13 +46,16 @@ void fragment() {
 				* (id > 0.8 ? 1.0 : 0.4);
 		ALBEDO = mix(grass * mix(1.0, 0.92, m), texture(parkway_albedo, puv).rgb, wear);
 		NORMAL_MAP = mix(texture(grass_normal, uv).rgb, texture(parkway_normal, puv).rgb, wear);
+		gloss = mix(0.15, 0.4, wear);
 	} else if (id > 0.45) {
 		ALBEDO = texture(lot_albedo, uv).rgb;
 		NORMAL_MAP = texture(lot_normal, uv).rgb;
+		gloss = 0.85;
 	} else if (id > 0.35) {
 		vec2 wuv = world_pos.xz / 5.0;
 		ALBEDO = texture(weeds_albedo, wuv).rgb;
 		NORMAL_MAP = texture(weeds_normal, wuv).rgb;
+		gloss = 0.3;
 	} else if (id < 0.25) {
 		vec2 tuv = world_pos.xz / 5.0;
 		ALBEDO = texture(truck_albedo, tuv).rgb;
@@ -61,6 +65,7 @@ void fragment() {
 		ALBEDO = texture(gravel_albedo, g).rgb;
 		NORMAL_MAP = texture(gravel_normal, g).rgb;
 	}
-	// Grass soaks rain up, so fewer puddles there.
-	WEATHER_FRAGMENT(1.0, (id > 0.6 && id < 0.95) ? 0.35 : 1.0, 1.0)
+	// Grass soaks rain up, so far fewer puddles there; gravel drains a little too.
+	float pud_ok = (id > 0.6 && id < 0.95) ? 0.35 : ((id > 0.25 && id < 0.35) ? 0.6 : 1.0);
+	WEATHER_FRAGMENT_EX(1.0, pud_ok, 1.0, 0.0, gloss)
 }

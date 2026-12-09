@@ -10,8 +10,14 @@ uniform float width = 0.010;
 uniform float streak = 0.55;
 uniform float opacity = 0.42;
 
+// How much length and brightness vary from drop to drop (0 none).
+uniform float variety = 0.6;
+// Distance over which streaks thin out into the haze (the fog does the rest).
+uniform float fade_far = 22.0;
+
 varying vec3 wpos;
 varying float age;
+varying float seed;
 
 void vertex() {
 	vec3 c = MODEL_MATRIX[3].xyz;
@@ -20,8 +26,10 @@ void vertex() {
 	float dist = length(to_cam);
 	vec3 side = normalize(cross(axis, to_cam));
 	// Far streaks get wider so they don't shimmer below a pixel.
-	float w = width * (1.0 + dist * 0.06);
-	wpos = c + side * VERTEX.x * w + axis * VERTEX.y * streak;
+	seed = INSTANCE_CUSTOM.y;
+	float w = width * (1.0 + dist * 0.06) * mix(1.0, 0.6 + 0.8 * seed, variety);
+	float len = streak * mix(1.0, 0.55 + 0.9 * fract(seed * 7.13), variety);
+	wpos = c + side * VERTEX.x * w + axis * VERTEX.y * len;
 	VERTEX = (VIEW_MATRIX * vec4(wpos, 1.0)).xyz;
 	age = INSTANCE_CUSTOM.z;
 }
@@ -31,8 +39,13 @@ void fragment() {
 		discard;
 	}
 	float across = 1.0 - abs(UV.x * 2.0 - 1.0);
+	across *= across;
 	float dist = length(CAMERA_POSITION_WORLD - wpos);
 	float life = smoothstep(0.0, 0.08, age) * (1.0 - smoothstep(0.92, 1.0, age));
 	ALBEDO = weather_light.rgb;
-	ALPHA = opacity * across * (0.25 + 0.75 * UV.y) * life * smoothstep(0.5, 1.6, dist) * weather_light.a;
+	float bright = mix(1.0, 0.35 + 0.65 * fract(seed * 3.71), variety);
+	// Brightest in the middle of the streak, tapering at both ends like motion blur.
+	float along = smoothstep(0.0, 0.35, UV.y) * (1.0 - smoothstep(0.75, 1.0, UV.y) * 0.6);
+	ALPHA = opacity * bright * across * along * life * smoothstep(0.4, 1.2, dist)
+			* (1.0 - 0.6 * smoothstep(fade_far * 0.4, fade_far, dist)) * weather_light.a;
 }

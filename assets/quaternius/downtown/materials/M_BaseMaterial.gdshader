@@ -14,6 +14,11 @@ uniform float detail_normal_intensity : hint_range(0.0, 1.0) = 1.0;
 uniform float weather_porous : hint_range(0.0, 1.0) = 1.0;
 uniform float weather_puddles_ok : hint_range(0.0, 1.0) = 0.0;
 uniform float weather_snow_ok : hint_range(0.0, 1.0) = 1.0;
+// How glossy it can get when wet (1 pavement and stone, lower for dull surfaces).
+uniform float weather_gloss : hint_range(0.0, 1.0) = 1.0;
+// Ground only: 1 street asphalt (water runs to the curbs), 2 alley (centre drain).
+// Reads the gutter data GroundMesher writes into the vertex colour.
+uniform int weather_pool_mode = 0;
 #include "res://assets/shaders/weather.gdshaderinc"
 // Normal maps are imported as two-channel RGTC, so blue is rebuilt from red/green.
 vec3 unpack_normal(vec4 c) {
@@ -44,5 +49,6 @@ void fragment() {
     } else {
         NORMAL_MAP = texture(base_normal, uv).rgb;  // the renderer rebuilds z itself
     }
-    WEATHER_FRAGMENT(weather_porous, weather_puddles_ok, weather_snow_ok)
+    float wx_pool = weather_pool(COLOR, weather_pool_mode);
+    WEATHER_FRAGMENT_EX(weather_porous, weather_puddles_ok, weather_snow_ok, wx_pool, weather_gloss)
 }

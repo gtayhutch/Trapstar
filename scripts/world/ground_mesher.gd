@@ -85,16 +85,16 @@ func _collect_shapes() -> void:
 		var frame := _frame(line)
 		if street:
 			for poly in _outline(line, half, ends, i, true):
-				_add(Layer.ROAD, poly, Color.WHITE, frame[0], frame[1], StreetDresser.ASPHALT_TILE, -half)
+				_gutter(_add(Layer.ROAD, poly, Color.WHITE, frame[0], frame[1], StreetDresser.ASPHALT_TILE, -half), line, half)
 			var bh := half + MapBuilder.SIDEWALK
 			for poly in _outline(line, bh, ends, i, true, MapBuilder.SIDEWALK):
 				_add(Layer.WALK, poly, Color.WHITE, frame[0], frame[1], StreetDresser.SLAB, -half)
 				bands.append([poly, _rect(poly)])
 		else:
 			for poly in _outline(line, half, ends, i, false):
-				alley_polys.append([poly, frame])
+				alley_polys.append([poly, frame, line, half])
 	for f in _fillets():
-		_add(Layer.ROAD, f, Color.WHITE, Vector2.ZERO, Vector2(0, 1), StreetDresser.ASPHALT_TILE, 0.0)
+		_gutter(_add(Layer.ROAD, f, Color.WHITE, Vector2.ZERO, Vector2(0, 1), StreetDresser.ASPHALT_TILE, 0.0), PackedVector2Array(), 0.0)
 	for ap in alley_polys:
 		var poly: PackedVector2Array = ap[0]
 		var frame: Array = ap[1]
@@ -104,7 +104,7 @@ func _collect_shapes() -> void:
 				continue
 			for piece in Geometry2D.intersect_polygons(poly, b[0]):
 				_add(Layer.APRON, piece, Color.WHITE, frame[0], frame[1], StreetDresser.ASPHALT_TILE, 0.0)
-		_add(Layer.ALLEY, poly, Color.WHITE, frame[0], frame[1], StreetDresser.ASPHALT_TILE, 0.0)
+		_gutter(_add(Layer.ALLEY, poly, Color.WHITE, frame[0], frame[1], StreetDresser.ASPHALT_TILE, 0.0), ap[2], ap[3])
 	for r in map.data.rails:
 		var line := MapBuilder._pts(r.pts)
 		if line.size() < 2:
@@ -124,9 +124,9 @@ func _collect_shapes() -> void:
 			return lx < ly or (lx == ly and x < y))
 
 
-func _add(layer: int, poly: PackedVector2Array, col: Color, o: Vector2, d: Vector2, tile: float, u0: float) -> void:
+func _add(layer: int, poly: PackedVector2Array, col: Color, o: Vector2, d: Vector2, tile: float, u0: float) -> int:
 	if poly.size() < 3 or absf(_signed_area(poly)) < 0.01:
-		return
+		return -1
 	var idx := _shapes.size()
 	var rect := _rect(poly)
 	_shapes.append({"layer": layer, "poly": poly, "color": col, "o": o, "d": d, "tile": tile, "u0": u0, "rect": rect})
@@ -140,6 +140,37 @@ func _add(layer: int, poly: PackedVector2Array, col: Color, o: Vector2, d: Vecto
 			if not _cells.has(key):
 				_cells[key] = []
 			_cells[key].append(idx)
+	return idx
+
+
+## Remembers the centre line of a street or alley shape, so its vertices can carry
+## where they sit across it (the weather shader pools rain in gutters from that).
+## An empty line marks a curb-corner fillet, which is all gutter.
+func _gutter(idx: int, line: PackedVector2Array, half: float) -> void:
+	if idx >= 0:
+		_shapes[idx]["line"] = line
+		_shapes[idx]["half"] = half
+
+
+## Vertex colour for a street or alley vertex: r = half width / 20 m, a = side-to-side
+## position (-1 one edge, 0 centre, 1 other edge) as 0..1. g and b keep the kit's wear.
+## Signed, so it interpolates straight across the street. (weather_pool in weather.gdshaderinc)
+static func _gutter_color(shape: Dictionary, p: Vector2) -> Color:
+	var line: PackedVector2Array = shape.line
+	var half: float = shape.half
+	if line.size() < 2:
+		return Color(1.0 / 20.0, WEAR.g, WEAR.b, 0.975)
+	var best := INF
+	var lat := 0.0
+	for k in line.size() - 1:
+		var a := line[k]
+		var b := line[k + 1]
+		var q := Geometry2D.get_closest_point_to_segment(p, a, b)
+		var dist := q.distance_to(p)
+		if dist < best:
+			best = dist
+			lat = dist * signf((b - a).cross(p - a))
+	return Color(clampf(half / 20.0, 0.0, 0.98), WEAR.g, WEAR.b, clampf(lat / maxf(half, 0.1) * 0.5 + 0.5, 0.0, 1.0))
 
 
 static func _rect(poly: PackedVector2Array) -> Rect2:
@@ -503,6 +534,9 @@ func _emit_piece(job: GroundJob, poly: PackedVector2Array, si: int, col: Color) 
 	var cs := PackedColorArray()
 	cs.resize(count)
 	cs.fill(col)
+	if kit and shape.has("line"):
+		for k in count:
+			cs[k] = _gutter_color(shape, poly[k])
 	buf.c.append_array(cs)
 	for k in count:
 		buf.t.append_array(tw)
@@ -635,7 +669,7 @@ func _add_meshes(meshes: Dictionary) -> void:
 
 # ---------------------------------------------------------------- cache
 
-const VERSION := 1 ## bump when the meshing changes, to drop old caches
+const VERSION := 2 ## bump when the meshing changes, to drop old caches
 const CACHE_DIR := "user://cache/ground/"
 
 
@@ -694,4 +728,8 @@ func _material(key: String) -> Material:
 	if key == "MI_Asphalt":
 		mat = mat.duplicate()
 		mat.set_shader_parameter("color_tint", ASPHALT_TINT)
+		mat.set_shader_parameter("weather_pool_mode", 1)
+	elif key == "MI_AlleyGround":
+		mat = mat.duplicate()
+		mat.set_shader_parameter("weather_pool_mode", 2)
 	return mat

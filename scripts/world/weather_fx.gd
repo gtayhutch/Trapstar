@@ -25,6 +25,8 @@ const BUS := &"Weather"
 
 ## Per quality level (Low, Medium, High, Ultra).
 const RAIN_AMOUNT: Array[int] = [2000, 3500, 6000, 9000]
+## A dense layer of fine streaks close to the eye, which is where rain reads as rain.
+const RAIN_NEAR_AMOUNT: Array[int] = [500, 1100, 1800, 2800]
 const SNOW_AMOUNT: Array[int] = [1500, 2800, 5000, 7500]
 const SPLASH_AMOUNT: Array[int] = [0, 250, 500, 900]
 const COVER_RES: Array[int] = [256, 512, 512, 1024]
@@ -46,6 +48,9 @@ var _snow: GPUParticles3D
 var _splash: GPUParticles3D
 var _rain_mat: ShaderMaterial
 var _rain_draw: ShaderMaterial
+var _rain_near: GPUParticles3D
+var _rain_near_mat: ShaderMaterial
+var _rain_near_draw: ShaderMaterial
 var _snow_mat: ShaderMaterial
 var _cover_vp: SubViewport
 var _cover_cam: Camera3D
@@ -114,7 +119,18 @@ func _setup_particles() -> void:
 	_rain_mat = _fall_material(Vector3(1.0, -11.0, 0.4), 0.0, 16.0)
 	_rain_draw = ShaderMaterial.new()
 	_rain_draw.shader = RAIN_DRAW
+	_rain_draw.set_shader_parameter("opacity", 0.32)
 	_rain = _make_particles("Rain", _rain_mat, _quad(Vector2(1, 1)), _rain_draw, 1.6)
+	_rain_near_mat = _fall_material(Vector3(1.0, -11.0, 0.4), 0.0, 5.0)
+	_rain_near_mat.set_shader_parameter("top", 4.0)
+	_rain_near_mat.set_shader_parameter("bottom", -2.5)
+	_rain_near_draw = ShaderMaterial.new()
+	_rain_near_draw.shader = RAIN_DRAW
+	_rain_near_draw.set_shader_parameter("width", 0.0045)
+	_rain_near_draw.set_shader_parameter("streak", 0.42)
+	_rain_near_draw.set_shader_parameter("opacity", 0.2)
+	_rain_near_draw.set_shader_parameter("fade_far", 8.0)
+	_rain_near = _make_particles("RainNear", _rain_near_mat, _quad(Vector2(1, 1)), _rain_near_draw, 0.6)
 
 	_snow_mat = _fall_material(Vector3(0.4, -1.1, 0.2), 0.45, 14.0)
 	var snow_draw := ShaderMaterial.new()
@@ -126,10 +142,12 @@ func _setup_particles() -> void:
 	var ring := ShaderMaterial.new()
 	ring.shader = SPLASH_DRAW
 	ring.set_shader_parameter("mode", 0)
+	ring.set_shader_parameter("opacity", 0.32)
 	_splash = _make_particles("Splashes", splash_mat, _quad(Vector2(1, 1)), ring, 0.35)
 	var spray := ShaderMaterial.new()
 	spray.shader = SPLASH_DRAW
 	spray.set_shader_parameter("mode", 1)
+	spray.set_shader_parameter("opacity", 0.2)
 	var spray_mesh := _quad(Vector2(1, 1))
 	spray_mesh.material = spray
 	_splash.draw_passes = 2
@@ -177,8 +195,11 @@ func _update_particles(w: Node) -> void:
 	var rain_v := Vector3(wind.x, -11.0, wind.y)
 	_rain_mat.set_shader_parameter("fall_velocity", rain_v)
 	_rain_draw.set_shader_parameter("fall_dir", rain_v.normalized())
+	_rain_near_mat.set_shader_parameter("fall_velocity", rain_v)
+	_rain_near_draw.set_shader_parameter("fall_dir", rain_v.normalized())
 	_snow_mat.set_shader_parameter("fall_velocity", Vector3(wind.x * 0.5, -1.1, wind.y * 0.5))
 	_set_fall(_rain, w.rain)
+	_set_fall(_rain_near, w.rain)
 	_set_fall(_snow, w.snowfall)
 	_set_fall(_splash, w.rain if quality > 0 else 0.0)
 
@@ -430,6 +451,7 @@ func _on_setting_changed(section: String, key: String, _value: Variant) -> void:
 
 func _apply_quality() -> void:
 	_rain.amount = RAIN_AMOUNT[quality]
+	_rain_near.amount = RAIN_NEAR_AMOUNT[quality]
 	_snow.amount = SNOW_AMOUNT[quality]
 	_splash.amount = maxi(SPLASH_AMOUNT[quality], 1)
 	_splash.visible = SPLASH_AMOUNT[quality] > 0
