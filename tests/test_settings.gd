@@ -60,9 +60,15 @@ func _initialize() -> void:
 	check(bool(settings.get_value("graphics", "volumetric_fog")) and int(settings.get_value("graphics", "shadows")) == 4,
 		"Ultra preset turns on volumetric fog and ultra shadows")
 	check(int(settings.get_value("graphics", "gi")) == 2, "Ultra preset turns on high global illumination")
+	check(bool(settings.get_value("graphics", "contact_shadows")) and TextureStreaming.min_lod_override == 0,
+		"Ultra preset turns on contact shadows and full-size textures")
 	settings.set_value("graphics", "preset", settings.Preset.LOW)
 	check(int(settings.get_value("graphics", "gi")) == 0 and bool(settings.get_value("graphics", "camera_fx")),
 		"Low preset turns GI off but leaves camera effects as the player set them")
+	check(not bool(settings.get_value("graphics", "contact_shadows")) and int(settings.get_value("graphics", "texture_quality")) == 0,
+		"Low preset turns contact shadows off and texture quality down")
+	check(TextureStreaming.min_lod_override == 2 and TextureStreaming.memory_budget_mb_override == 1024,
+		"Low texture quality caps streamed textures at quarter size and 1 GB")
 	settings.set_value("graphics", "preset", settings.Preset.ULTRA)
 
 	# Rebinding swaps keys when they clash.

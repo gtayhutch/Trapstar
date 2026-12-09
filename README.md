@@ -4,8 +4,8 @@ A single player, low poly business sim with a grindy loop: produce, sell, earn, 
 
 ## Requirements
 
-- [Godot 4.7](https://godotengine.org/download) (standard build, GDScript)
-- Windows export templates for 4.7 (Editor > Manage Export Templates)
+- [Godot 4.8](https://godotengine.org/download) (standard build, GDScript; 4.8 RC 3 until 4.8 stable ships)
+- Windows export templates for 4.8 (Editor > Manage Export Templates)
 
 ## Getting started
 

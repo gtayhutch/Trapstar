@@ -199,12 +199,16 @@ func _build_graphics_rows() -> void:
 	_add_toggle(g, "TAA", "graphics", "taa",
 		func(): return int(Settings.get_value("graphics", "upscaler")) != Settings.Upscaler.FSR2,
 		"Temporal AA: smooths shimmering on fine detail and foliage, but softens the image a little. FSR 2.2 already includes it.")
+	_add_option(g, "Texture quality", ["Low", "Medium", "High", "Ultra"], [0, 1, 2, 3], "graphics", "texture_quality",
+		Callable(), "How sharp textures can get and how much video memory they may use. Textures stream in at the detail the camera needs, so Ultra only costs memory up close.")
 	_add_option(g, "Texture filtering", ["Off", "2x", "4x", "8x", "16x"], [0, 1, 2, 3, 4], "graphics", "anisotropic",
 		Callable(), "Anisotropic filtering keeps roads and walls sharp at grazing angles. Cheap on most GPUs.")
 
 	_add_header(g, "LIGHTING AND EFFECTS")
 	_add_option(g, "Shadows", ["Off", "Low", "Medium", "High", "Ultra"], [0, 1, 2, 3, 4], "graphics", "shadows",
 		Callable(), "Shadow sharpness and how far away shadows are drawn. One of the biggest costs.")
+	_add_toggle(g, "Contact shadows", "graphics", "contact_shadows", Callable(),
+		"Fine sun shadows where things touch the ground and walls (feet, curbs, bricks) that the normal shadows are too blurry to show.")
 	_add_option(g, "Ambient occlusion", ["Off", "Low", "Medium", "High", "Ultra"], [0, 1, 2, 3, 4], "graphics", "ssao",
 		Callable(), "SSAO: soft contact shadows in corners and under objects.")
 	_add_option(g, "Global illumination", ["Off", "Low", "High"], [0, 1, 2], "graphics", "gi",
