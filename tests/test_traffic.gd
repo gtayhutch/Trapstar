@@ -23,22 +23,29 @@ func _initialize() -> void:
 	for i in 30:
 		await physics_frame
 	var cam := level.get_viewport().get_camera_3d()
-	var police := 0
-	var garbage := 0
+	var count := {}
 	var start := {}
 	for v in ts.vehicles:
 		if not v.visible:
 			continue
-		if v.kind == "police":
-			police += 1
-		else:
-			garbage += 1
-			check(ts.road_class(v.road) == "alley", "garbage truck starts in an alley")
+		count[v.kind] = count.get(v.kind, 0) + 1
+		match v.kind:
+			"garbage":
+				check(ts.road_class(v.road) == "alley", "garbage truck starts in an alley")
+			"bus":
+				check(ts.road_class(v.road) in ["secondary", "tertiary"], "bus on a main street")
+			"ambulance", "fire":
+				check(v.lights_on == v.responding, "%s lights on only on a call" % v.kind)
 		var dc: float = v.global_position.distance_to(cam.global_position)
 		check(dc < ts.spawn_max + 40.0, "%s near the camera (%.0f m)" % [v.name, dc])
 		start[v] = [v.global_position, v.road]
-	check(police == ts.police_count, "police on patrol (%d)" % police)
-	check(garbage == 1, "garbage truck out at 9 AM")
+	check(count.get("police", 0) == ts.police_count, "police on patrol (%d)" % count.get("police", 0))
+	check(count.get("garbage", 0) == 1, "garbage truck out at 9 AM")
+	check(count.get("bus", 0) == ts.bus_count, "buses running (%d)" % count.get("bus", 0))
+	check(count.get("ambulance", 0) == 1 and count.get("fire", 0) == 1, "ambulance and fire truck out")
+	for v in ts.vehicles:
+		var mesh: Mesh = (v._mesh as MeshInstance3D).mesh
+		check(mesh != null and mesh.get_surface_count() > 0, "%s has its model" % v.kind)
 	var roads_seen := {}
 	var off_ground := 0
 	for i in 600:
@@ -82,6 +89,16 @@ func _initialize() -> void:
 	for mmi in holder.find_children("*", "MultiMeshInstance3D", true, false):
 		if mmi.multimesh.mesh.resource_path.ends_with("chicago_lantern_mesh.res") or mmi.multimesh.mesh.get_aabb().size.y > 5.0 and mmi.multimesh.mesh.get_aabb().size.y < 5.5:
 			sd_pieces += mmi.multimesh.instance_count
+	# a bus at a stop pulls over to the curb
+	for o in ts.vehicles:
+		if o.kind == "bus" and o.visible:
+			o.stop_timer = 10.0
+			for i in 90:
+				await physics_frame
+			var at: Array = ts.point_on(o.road, o.dist)
+			var off := Vector2(o.global_position.x, o.global_position.z).distance_to(at[0])
+			check(off > ts.road_half(o.road) - 2.5, "bus pulls in to the curb at a stop (%.1f m off center)" % off)
+			break
 	check(sd_pieces > 300, "Chicago lantern posts on the streets (%d)" % sd_pieces)
 	print("done: %d failure(s)" % _failures)
 	quit(1 if _failures > 0 else 0)

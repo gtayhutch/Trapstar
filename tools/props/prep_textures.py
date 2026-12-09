@@ -10,28 +10,42 @@ import sys, glob, os
 from PIL import Image
 
 src, dst = sys.argv[1], sys.argv[2]
-VEHICLES = {"chicago_pd_suv": "police_suv", "chicago_garbage_truck": "garbage_truck"}
+VEHICLES = {"chicago_pd_suv": "police_suv", "chicago_garbage_truck": "garbage_truck",
+            "chicago_ambulance": "ambulance", "chicago_bus": "bus", "chicago_fire_truck": "fire_truck"}
+## Tripo street props (models/street_objects/<folder>/*.fbm) -> assets/street/<name>/, 1024.
+PROPS = {"chicago_dumpster": "dumpster", "postoffice_box": "mailbox"}
 
 
 def fit(path, size, mode):
     return Image.open(path).convert(mode).resize((size, size), Image.LANCZOS)
 
 
-for folder, name in VEHICLES.items():
-    fbm = glob.glob(os.path.join(src, "city_of_chicago", folder, "*.fbm"))
+def tripo(fbm_glob, out, name, size):
+    """Albedo, Normal and ORM (AO white, roughness, metallic) from a Tripo .fbm folder.
+    A missing normal map is skipped; missing roughness/metallic become flat 0.8 / 0."""
+    fbm = glob.glob(fbm_glob)
     if not fbm:
-        print("skip (no textures)", folder)
-        continue
-    find = lambda kind: glob.glob(os.path.join(fbm[0], f"*_{kind}.png"))[0]
-    out = os.path.join(dst, "vehicles", name)
+        print("skip (no textures)", name)
+        return
+
+    def find(kind):
+        f = glob.glob(os.path.join(fbm[0], f"*_{kind}.png"))
+        return f[0] if f else None
     os.makedirs(out, exist_ok=True)
-    fit(find("basecolor"), 2048, "RGB").save(os.path.join(out, f"{name}_Albedo.png"), optimize=True)
-    fit(find("normal"), 2048, "RGB").save(os.path.join(out, f"{name}_Normal.png"), optimize=True)
-    rough = fit(find("roughness"), 2048, "L")
-    metal = fit(find("metallic"), 2048, "L")
+    fit(find("basecolor"), size, "RGB").save(os.path.join(out, f"{name}_Albedo.png"), optimize=True)
+    if find("normal"):
+        fit(find("normal"), size, "RGB").save(os.path.join(out, f"{name}_Normal.png"), optimize=True)
+    rough = fit(find("roughness"), size, "L") if find("roughness") else Image.new("L", (size, size), 204)
+    metal = fit(find("metallic"), size, "L") if find("metallic") else Image.new("L", (size, size), 0)
     ao = Image.new("L", rough.size, 255)
     Image.merge("RGB", (ao, rough, metal)).save(os.path.join(out, f"{name}_ORM.png"), optimize=True)
-    print("ok", name)
+    print("ok", name, "" if find("normal") else "(no normal map)", "" if find("roughness") else "(flat roughness)")
+
+
+for folder, name in VEHICLES.items():
+    tripo(os.path.join(src, "city_of_chicago", folder, "*.fbm"), os.path.join(dst, "vehicles", name), name, 2048)
+for folder, name in PROPS.items():
+    tripo(os.path.join(src, "street_objects", folder, "*.fbm"), os.path.join(dst, "street", name), name, 1024)
 
 tex = os.path.join(src, "street_objects", "chicago_street_lantern", "Textures")
 if os.path.isdir(tex):

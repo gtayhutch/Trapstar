@@ -15,6 +15,12 @@ extends SceneTree
 const VEHICLES := {
 	"police_suv": ["city_of_chicago/chicago_pd_suv", "res://assets/vehicles/police_suv/", 90.0, Vector3(2.0, 1.85, 5.05)],
 	"garbage_truck": ["city_of_chicago/chicago_garbage_truck", "res://assets/vehicles/garbage_truck/", 0.0, Vector3(2.55, 3.55, 9.0)],
+	"ambulance": ["city_of_chicago/chicago_ambulance", "res://assets/vehicles/ambulance/", 0.0, Vector3(2.4, 2.95, 7.0)],
+	"bus": ["city_of_chicago/chicago_bus", "res://assets/vehicles/bus/", 0.0, Vector3(2.6, 3.2, 11.0)],
+	"fire_truck": ["city_of_chicago/chicago_fire_truck", "res://assets/vehicles/fire_truck/", 0.0, Vector3(2.55, 3.45, 9.8)],
+	# street props: same treatment, front (door / lid opening) toward +Z
+	"dumpster": ["street_objects/chicago_dumpster", "res://assets/street/dumpster/", 0.0, Vector3(1.85, 1.3, 1.45)],
+	"mailbox": ["street_objects/postoffice_box", "res://assets/street/mailbox/", 0.0, Vector3(0.53, 1.25, 0.6)],
 }
 const LANTERN_SRC := "street_objects/chicago_street_lantern/Chicago_Street_Lantern.fbx"
 const LANTERN_OUT := "res://assets/street/chicago_lantern/"
@@ -33,7 +39,8 @@ func _init() -> void:
 			print("skip ", name)
 			continue
 		_vehicle(name, fbx, v[1], v[2], v[3])
-	_lantern(src.path_join(LANTERN_SRC))
+	if FileAccess.file_exists(src.path_join(LANTERN_SRC)):
+		_lantern(src.path_join(LANTERN_SRC))
 	quit()
 
 
@@ -101,8 +108,9 @@ func _save_mesh(arrays: Array, mat: Material, path: String) -> ArrayMesh:
 func _material(dir: String, name: String, emissive := false) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_texture = load(dir + name + "_Albedo.png")
-	m.normal_enabled = true
-	m.normal_texture = load(dir + name + "_Normal.png")
+	m.normal_enabled = ResourceLoader.exists(dir + name + "_Normal.png")
+	if m.normal_enabled:
+		m.normal_texture = load(dir + name + "_Normal.png")
 	m.orm_texture = null
 	var orm: Texture2D = load(dir + name + "_ORM.png")
 	m.ao_enabled = emissive # the lantern has a real AO map; Tripo's ORM has a blank AO
