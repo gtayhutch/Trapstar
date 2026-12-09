@@ -118,6 +118,7 @@ func _material(dir: String, name: String, emissive := false) -> StandardMaterial
 		m.emission_enabled = true
 		m.emission = Color.WHITE
 		m.emission_texture = load(dir + name + "_Emissive.png")
+		m.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY # glow only where the map is lit
 		m.emission_energy_multiplier = 0.0
 	ResourceSaver.save(m, dir + name + "_mat.tres")
 	return load(dir + name + "_mat.tres")
