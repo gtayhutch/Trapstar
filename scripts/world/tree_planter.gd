@@ -72,8 +72,8 @@ const MODELS := {
 }
 const PIT_DIRT := "res://assets/textures/trees/tree_pit_dirt.webp"
 const ARTERIAL := ["secondary", "tertiary"]
-## Top of the kit sidewalk slabs above the ground (StreetDresser).
-const SLAB_TOP := 0.25
+## How far trunks and stumps sink into the ground, so no gap shows on slopes.
+const SINK := 0.05
 ## Props this far from a chunk's centre are drawn (dead ash trees use VISIBLE_RANGE).
 const PROP_RANGE := 140.0
 
@@ -141,7 +141,10 @@ static func _curb_offset(grid: Dictionary, p: Vector2) -> Array:
 
 ## `trees` is the flat array data.trees.v: x, z, ground, height, crown radius per tree.
 ## `roads` (data.roads) lets street trees stand on the sidewalk with a pit, grate or guard.
-static func plant(parent: Node3D, trees: Array, collide: bool, roads: Array = [], sidewalk_slabs := true) -> int:
+## `ground_at(x, z)` gives the height of the visible ground (MapBuilder.ground_height); without
+## it the lidar ground stored with each tree is used.
+static func plant(parent: Node3D, trees: Array, collide: bool, roads: Array = [], pits := true,
+		ground_at := Callable()) -> int:
 	var batches := {} ## [chunk x, chunk z, mesh key base] -> Array of [Transform3D, Color]
 	var props := {} ## [chunk x, chunk z, model kind] -> Array of Transform3D
 	var bodies := {} ## Vector2i -> StaticBody3D
@@ -150,16 +153,17 @@ static func plant(parent: Node3D, trees: Array, collide: bool, roads: Array = []
 	for i in range(0, trees.size(), 5):
 		var x: float = trees[i]
 		var z: float = trees[i + 1]
-		var g: float = trees[i + 2]
+		var g: float = ground_at.call(x, z) if ground_at.is_valid() else float(trees[i + 2])
 		var h: float = clampf(trees[i + 3], 3.5, 30.0)
 		var r: float = trees[i + 4]
 		var seed_i := absi(hash(Vector2i(roundi(x * 10.0), roundi(z * 10.0))))
 		var ck := Vector2i(floori(x / CHUNK), floori(z / CHUNK))
 		var yaw := float(seed_i % 628) * 0.01
-		# street trees stand in a pit in the sidewalk slab
+		# street trees stand in a pit in the sidewalk; since the ground mesh (GroundMesher)
+		# the sidewalk is flush with the terrain, so every tree stands on the ground
 		var curb: Array = _curb_offset(grid, Vector2(x, z)) if not grid.is_empty() else [1e9, false]
 		var on_walk: bool = curb[0] > 0.2 and curb[0] < MapBuilder.SIDEWALK
-		var base := g + (SLAB_TOP if on_walk and sidewalk_slabs else -0.05)
+		var base := g - SINK
 		var roll := (seed_i / 31) % 100
 		var prop := ""
 		if roll < 2 and h < 9.0:
@@ -169,8 +173,8 @@ static func plant(parent: Node3D, trees: Array, collide: bool, roads: Array = []
 		if prop != "":
 			var ps := h / 10.0 if prop == "dead_ash" else 1.0 + float(seed_i % 5) * 0.08
 			_add(props, [ck.x, ck.y, prop], Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * ps), Vector3(x, base, z)))
-		if on_walk and sidewalk_slabs:
-			var pit := Transform3D(Basis(Vector3.UP, roundf(yaw / (PI * 0.5)) * PI * 0.5), Vector3(x, base + 0.012, z))
+		if on_walk and pits:
+			var pit := Transform3D(Basis(Vector3.UP, roundf(yaw / (PI * 0.5)) * PI * 0.5), Vector3(x, g + 0.012, z))
 			_add(props, [ck.x, ck.y, "pit"], pit)
 			if curb[1]:
 				_add(props, [ck.x, ck.y, "grate"], pit.translated(Vector3(0, -0.01, 0)))
