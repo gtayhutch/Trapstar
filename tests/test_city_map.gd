@@ -35,7 +35,7 @@ func _initialize() -> void:
 
 	# --- In the game scene with the tutorial running ---
 	saves.new_game(3)
-	profile.set_identity("Tester", profile.look)
+	profile.set_identity("Tester", profile.character_id, profile.outfit)
 	profile.start_tutorial()
 	profile.set_tutorial_step(1)
 	change_scene_to_file("res://scenes/game/game.tscn")

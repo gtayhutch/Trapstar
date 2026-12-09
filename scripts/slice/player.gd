@@ -1,6 +1,8 @@
 class_name Player
 extends CharacterBody3D
 ## Simple first person controller with a look-at interaction ray.
+## Carries the chosen character (PlayerProfile) as a shadow-only body, so the player
+## sees their own shadow walk, run and stand.
 
 signal prompt_changed(text: String)
 
@@ -25,6 +27,7 @@ var _invert_y := false
 var _current_target: Node = null
 var _last_prompt := ""
 var _step_travel := 0.0
+var _body: PlayerModel
 
 
 func _ready() -> void:
@@ -34,6 +37,19 @@ func _ready() -> void:
 	_apply_settings()
 	Settings.changed.connect(func(section, _key, _value): if section == "controls": _apply_settings())
 	capture_mouse()
+	_body = PlayerModel.new()
+	_body.name = "Body"
+	_body.shadow_only = true
+	_body.character_id = PlayerProfile.character_id
+	_body.outfit = PlayerProfile.outfit
+	_body.rotation.y = PI  # models face +Z, the player looks down -Z
+	add_child(_body)
+	PlayerProfile.profile_changed.connect(_on_profile_changed)
+
+
+func _on_profile_changed() -> void:
+	if _body and (_body.character_id != PlayerProfile.character_id or _body.outfit != PlayerProfile.outfit):
+		_body.show_outfit(PlayerProfile.character_id, PlayerProfile.outfit)
 
 
 func _apply_settings() -> void:
@@ -94,8 +110,22 @@ func _physics_process(delta: float) -> void:
 	velocity.z = dir.z * speed
 	move_and_slide()
 	_update_footsteps(delta)
+	_update_body(sprinting)
 
 	_update_target()
+
+
+func _update_body(sprinting: bool) -> void:
+	if _body == null:
+		return
+	var horizontal := Vector2(velocity.x, velocity.z).length()
+	if horizontal < 0.3:
+		_body.play(&"idle")
+		_body.set_speed(1.0)
+		return
+	var clip := &"run" if sprinting else &"walk"
+	_body.play(clip)
+	_body.set_speed(clampf(horizontal / _body.clip_speed(clip), 0.5, 3.0))
 
 
 func _update_footsteps(delta: float) -> void:

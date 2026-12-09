@@ -9,8 +9,12 @@ extends SceneTree
 ##
 ## Run from the repo: godot --headless -s res://tools/npcs/build_tripo.gd -- <models/npcs dir>
 ## Writes res://assets/npcs/<name>/<name>.scn
+##
+## Playable characters: add `--out res://assets/characters/ --all-clips` to keep every clip in
+## the export (names lowercased with spaces as underscores, greet_02 as greet; walk, run and
+## run_upstairs walk in place).
 
-const OUT := "res://assets/npcs/"
+const NPC_OUT := "res://assets/npcs/"
 ## Source clips: Kenney Animated Characters (CC0, T-pose humanoid with real proportions).
 const KD := "res://assets/kenney/characters/anims/"
 const CLIPS := {"walk": [KD + "walk.glb", "Walk"], "idle": [KD + "idle.glb", "Idle"], "run": [KD + "run.glb", "Run"]}
@@ -51,6 +55,9 @@ const PRE := "mixamorig_"
 const OWN_CLIPS := {"walk": ["walk", true], "wait": ["idle", true], "run": ["run", true], "greet_02": ["greet", false]}
 ## Measured from the source idle pose, the swing can be scaled: legs/hips by LEG_K, arms by ARM_K.
 ## ARM_DOWN turns the arms toward the body (degrees), for sources whose arms stick out.
+## --all-clips: which clips loop, and which have their forward travel taken out.
+const LOOPED := ["idle", "wait", "walk", "run", "run_upstairs", "look_around"]
+const IN_PLACE := ["walk", "run", "run_upstairs"]
 const LEG_K := 1.0
 const ARM_K := 1.0
 const ARM_DOWN := 10.0
@@ -58,11 +65,17 @@ const LEG_BONES := ["Hips", "LeftUpLeg", "LeftLeg", "LeftFoot", "RightUpLeg", "R
 const ARM_BONES := ["LeftShoulder", "LeftArm", "LeftForeArm", "LeftHand", "RightShoulder", "RightArm", "RightForeArm", "RightHand"]
 
 var _idle: Animation
+var OUT := NPC_OUT
+var _all_clips := false
 
 
 func _init() -> void:
 	var args := OS.get_cmdline_user_args()
 	var src_dir: String = args[0]
+	var i := args.find("--out")
+	if i >= 0:
+		OUT = args[i + 1]
+	_all_clips = args.has("--all-clips")
 	var qs: Skeleton3D
 	var anims := {}
 	for clip: String in CLIPS:
@@ -155,7 +168,19 @@ func _build(name: String, fbx: String, qs: Skeleton3D, anims: Dictionary) -> voi
 	if own:
 		source = "own clips"
 		var hips := PRE + "Hips"
-		for c: String in OWN_CLIPS:
+		if _all_clips:
+			for c: String in own.get_animation_list():
+				var clip_a: Animation = own.get_animation(c).duplicate(true)
+				var game_name := "greet" if c == "greet_02" else c.to_lower().replace(" ", "_")
+				clip_a.loop_mode = Animation.LOOP_LINEAR if game_name in LOOPED else Animation.LOOP_NONE
+				spikes += _fix_spikes(clip_a)
+				var d := _strip_root_motion(clip_a, "Skeleton3D:" + hips) if game_name in IN_PLACE else 0.0
+				if game_name == "walk":
+					walk_speed = d * s / clip_a.length
+				elif game_name == "run":
+					root.set_meta(&"run_speed", d * s / clip_a.length)
+				lib.add_animation(game_name, clip_a)
+		for c: String in ([] if _all_clips else OWN_CLIPS):
 			if not own.has_animation(c):
 				continue
 			var clip_a: Animation = own.get_animation(c).duplicate(true)
