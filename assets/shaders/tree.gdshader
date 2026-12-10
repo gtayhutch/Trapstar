@@ -41,15 +41,21 @@ void vertex() {
 		float f = COLOR.g * (0.04 + strength * 0.5);
 		float t = TIME * (3.0 + COLOR.b * 2.0) + COLOR.b * 6.283 + ph;
 		VERTEX += vec3(sin(t), sin(t * 1.3 + 1.0) * 0.6, cos(t * 0.9)) * f;
+		// Cards that are bare for the season (the same test as in fragment()) collapse to a
+		// point, so they cost nothing in the colour pass or the shadow cascades.
+		float kind = UV2.y;
+		float rnd = COLOR.b;
+		bool gone = kind < 0.5 ? rnd >= tree_season.x
+				: (kind < 1.5 ? rnd > (1.0 - tree_season.x) * (1.0 - tree_season.z) * 1.1 : false);
+		if (gone) {
+			VERTEX = vec3(0.0);
+		}
 	}
 }
 
 void fragment() {
 	// keep the authored normals on both sides (Godot flips them on back faces)
 	NORMAL = FRONT_FACING ? NORMAL : -NORMAL;
-	vec4 leaf = texture(leaf_atlas, UV);
-	vec3 bark = texture(bark_albedo, vec3(UV, v_extra.x)).rgb;
-	vec3 bark_n = texture(bark_normal, vec3(UV, v_extra.x)).rgb;
 	if (v_leaf > 0.5) {
 		float rnd = v_col.b;
 		float rnd2 = fract(rnd * 7.31 + 0.17);
@@ -65,6 +71,8 @@ void fragment() {
 				discard;
 			}
 		}
+		// Sample only after the season test: bare cards never touch the textures.
+		vec4 leaf = texture(leaf_atlas, UV);
 		vec3 green = leaf.rgb * v_tint.rgb;
 		// fall colour: yellow -> orange -> red by species hue, each card turning on its own day
 		float hue = clamp(v_tint.a + (rnd2 - 0.5) * 0.35, 0.0, 1.0);
@@ -72,7 +80,8 @@ void fragment() {
 				: mix(vec3(0.8, 0.3, 0.04), vec3(0.55, 0.06, 0.05), hue * 2.0 - 1.0);
 		float lum = dot(leaf.rgb, vec3(0.3, 0.59, 0.11)) * 2.4;
 		float turned = smoothstep(rnd2 - 0.15, rnd2 + 0.15, tree_season.y * 1.15);
-		vec3 col = kind > 0.5 && kind < 1.5 ? leaf.rgb : mix(green, fall * lum, turned);
+		// crown cards turn; fallen leaves are already brown in the atlas; weeds stay green
+		vec3 col = kind < 0.5 ? mix(green, fall * lum, turned) : (kind < 1.5 ? leaf.rgb : green);
 		// spring: fresh yellow-green
 		col = mix(col, leaf.rgb * vec3(1.15, 1.3, 0.75), tree_season.z * 0.6);
 		ALBEDO = col * v_col.r;
@@ -85,9 +94,9 @@ void fragment() {
 		SPECULAR = 0.15;
 		BACKLIGHT = ALBEDO * translucency;
 	} else {
-		ALBEDO = bark * v_col.rgb;
+		ALBEDO = texture(bark_albedo, vec3(UV, v_extra.x)).rgb * v_col.rgb;
 		ALPHA = 1.0;
-		NORMAL_MAP = bark_n;
+		NORMAL_MAP = texture(bark_normal, vec3(UV, v_extra.x)).rgb;
 		NORMAL_MAP_DEPTH = 1.2;
 		ROUGHNESS = 0.92;
 		SPECULAR = 0.25;

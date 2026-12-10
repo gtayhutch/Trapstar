@@ -6,10 +6,10 @@ render_mode blend_mix, depth_draw_opaque, depth_test_default, cull_back, diffuse
 varying vec3 var_tangent_view_dir;
 varying vec3 var_instance_pos;
 
-uniform sampler2D lit_interior_1 : source_color, filter_linear;
+uniform sampler2D lit_interior_1 : source_color, filter_linear_mipmap;
 uniform float depth : hint_range(0.0, 1.0) = 0.60000002384186;
-uniform sampler2D lit_interior_2 : source_color, filter_linear;
-uniform sampler2D dark_interior : source_color, filter_linear;
+uniform sampler2D lit_interior_2 : source_color, filter_linear_mipmap;
+uniform sampler2D dark_interior : source_color, filter_linear_mipmap;
 uniform float percentage_lit : hint_range(0.0, 1.0) = 0.41999998688698;
 uniform float manual_darkorLit : hint_range(0.0, 1.0) = 0.0;
 uniform float manual_interiortype : hint_range(0.0, 1.0) = 0.0;
@@ -17,7 +17,7 @@ uniform bool hasRandomWindows = true;
 uniform float percentage_variations : hint_range(0.0, 1.0) = 0.5;
 uniform float light_intensity : hint_range(0.0, 3.0) = 1.0;
 uniform float manual_curtain_type : hint_range(0.0, 3.0) = 0.0;
-uniform sampler2D curtain_texture : source_color, hint_default_black, filter_linear;
+uniform sampler2D curtain_texture : source_color, hint_default_black, filter_linear_mipmap;
 // Trapstar: glow of lit windows at night, set by DayNightCycle. 0 in daylight.
 uniform float night_glow : hint_range(0.0, 4.0) = 0.0;
 
@@ -31,15 +31,9 @@ void vertex() {
 
 
 // Input:16
-	mat4 n_out16p0 = MODELVIEW_MATRIX;
-
-
-	vec3 n_out6p0;
-// Expression:6
-	n_out6p0 = vec3(0.0, 0.0, 0.0);
-	{
-		n_out6p0 = (inverse(n_out16p0) * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
-	}
+	// Trapstar: camera position in model space with a 3x3 inverse instead of inverting the
+	// whole 4x4 MODELVIEW_MATRIX per vertex.
+	vec3 n_out6p0 = inverse(mat3(MODEL_MATRIX)) * (CAMERA_POSITION_WORLD - MODEL_MATRIX[3].xyz);
 
 
 // VectorOp:7
@@ -148,21 +142,6 @@ void fragment() {
 	}
 
 
-	vec4 n_out31p0;
-// Texture2D:31
-	n_out31p0 = texture(lit_interior_1, n_out11p0);
-
-
-	vec4 n_out32p0;
-// Texture2D:32
-	n_out32p0 = texture(lit_interior_2, n_out11p0);
-
-
-	vec4 n_out33p0;
-// Texture2D:33
-	n_out33p0 = texture(dark_interior, n_out11p0);
-
-
 // Input:15
 	vec3 n_out15p0 = var_instance_pos;
 
@@ -222,8 +201,19 @@ void fragment() {
 // Expression:34
 	n_out34p0 = vec3(0.0, 0.0, 0.0);
 	{
-		vec3 lit_col = mix(vec3(n_out31p0.xyz) * n_out23p0, vec3(n_out32p0.xyz) * n_out23p0, n_out29p1);
-		n_out34p0 = mix(vec3(n_out33p0.xyz), lit_col, n_out29p0);
+		// Trapstar: the room is picked per window (lit or dark, and which lit room), so
+		// read only that room's texture. The picks are 0 or 1 with random windows on;
+		// with manual sliders in between, blend as before.
+		if (n_out29p0 <= 0.0) {
+			n_out34p0 = texture(dark_interior, n_out11p0).rgb;
+		} else if (n_out29p0 >= 1.0 && n_out29p1 <= 0.0) {
+			n_out34p0 = texture(lit_interior_1, n_out11p0).rgb * n_out23p0;
+		} else if (n_out29p0 >= 1.0 && n_out29p1 >= 1.0) {
+			n_out34p0 = texture(lit_interior_2, n_out11p0).rgb * n_out23p0;
+		} else {
+			vec3 lit_col = mix(texture(lit_interior_1, n_out11p0).rgb, texture(lit_interior_2, n_out11p0).rgb, n_out29p1) * n_out23p0;
+			n_out34p0 = mix(texture(dark_interior, n_out11p0).rgb, lit_col, n_out29p0);
+		}
 	}
 
 

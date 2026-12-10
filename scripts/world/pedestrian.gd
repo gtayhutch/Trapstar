@@ -80,10 +80,11 @@ func spawn(p_lane: int, p_index: int, rng: RandomNumberGenerator) -> void:
 	visible = true
 	process_mode = Node.PROCESS_MODE_INHERIT
 	_shape.disabled = not collide
-	if rng.randf() < LOITER_CHANCE:
-		# stand by the building line, facing the street
+	var room: Vector2 = system.room_at(lane, k)
+	if rng.randf() < LOITER_CHANCE and room.x > 0.6:
+		# stand by the building line, facing the street (not inside a narrow sidewalk's wall)
 		var o: Vector2 = system.lanes[lane].o[k]
-		position = pts[k] + Vector3(o.x, 0, o.y) * 1.1
+		position = pts[k] + Vector3(o.x, 0, o.y) * minf(1.1, room.x - 0.4)
 		_face(Vector2(-o.x, -o.y))
 		wait = rng.randf_range(10.0, 45.0)
 	else:
@@ -161,7 +162,12 @@ func _target() -> Vector3:
 		return p
 	f = f.normalized()
 	var right := Vector2(-f.y, f.x)
-	return p + Vector3(right.x, 0, right.y) * PedestrianSystem.KEEP_RIGHT
+	# Keep right, but no further than the sidewalk allows on that side.
+	var room: Vector2 = system.room_at(lane, k)
+	var o: Vector2 = system.lanes[lane].o[k]
+	var limit := room.x if right.dot(o) > 0.0 else room.y
+	var keep := clampf(minf(PedestrianSystem.KEEP_RIGHT, limit - 0.35), 0.0, PedestrianSystem.KEEP_RIGHT)
+	return p + Vector3(right.x, 0, right.y) * keep
 
 
 func _arrive() -> void:

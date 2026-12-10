@@ -37,7 +37,8 @@ const HOURLY := [0.18, 0.12, 0.08, 0.06, 0.06, 0.1, 0.25, 0.5, 0.75, 0.7, 0.7, 0
 var map: MapBuilder
 ## Each lane: {"p": PackedVector3Array (x, surface y, z), "o": PackedVector2Array outward
 ## normals (away from the road, toward the buildings), "r": PackedByteArray, 1 where the
-## point is out on a crossing street}
+## point is out on a crossing street, "w": PackedVector2Array room from the lane point
+## toward the buildings (x) and toward the curb (y), in meters}
 var lanes: Array[Dictionary] = []
 var _links := {} ## lane * 65536 + index -> Array of Vector2i(lane, index)
 var _grid := {} ## Vector2i -> Array of Vector2i(lane, index)
@@ -47,6 +48,7 @@ var _rng := RandomNumberGenerator.new()
 var _first_fill := true
 var _created := 0
 var _frame := 0
+var _fill_stuck := 0 ## frames in a row the first fill made no progress
 var stats := {"lanes": 0, "points": 0, "links": 0, "active": 0, "spawned": 0}
 
 
@@ -60,7 +62,8 @@ func setup(p_map: MapBuilder) -> void:
 # ------------------------------------------------------------------ lanes
 
 func _build_lanes() -> void:
-	var sd := StreetDresser.new(map)
+	# Reuse the map's road index rather than building a second one.
+	var sd: StreetDresser = map.street_dresser if map.street_dresser else StreetDresser.new(map)
 	_index_buildings()
 	for ri in map.data.roads.size():
 		var r: Dictionary = map.data.roads[ri]
@@ -73,6 +76,7 @@ func _build_lanes() -> void:
 			var pts := PackedVector3Array()
 			var outs := PackedVector2Array()
 			var road := PackedByteArray()
+			var room_at := PackedVector2Array()
 			for k in line.size() - 1:
 				var a := line[k]
 				var b := line[k + 1]
@@ -91,19 +95,22 @@ func _build_lanes() -> void:
 					if room < 0.9:
 						# no sidewalk to speak of here: end the lane, start another past it
 						if pts.size() >= 2:
-							lanes.append({"p": pts, "o": outs, "r": road})
+							lanes.append({"p": pts, "o": outs, "r": road, "w": room_at})
 						pts = PackedVector3Array()
 						outs = PackedVector2Array()
 						road = PackedByteArray()
+						room_at = PackedVector2Array()
 						continue
-					var c := curb + nrm * minf(LANE_FROM_CURB, room * 0.5)
+					var from_curb := minf(LANE_FROM_CURB, room * 0.5)
+					var c := curb + nrm * from_curb
 					var on_road: bool = sd._on_other_road(c, ri, 0.3, false)
 					var y := map.ground_height(c.x, c.y) + (ROAD_TOP if on_road else SIDEWALK_TOP)
 					pts.append(Vector3(c.x, y, c.y))
 					outs.append(nrm)
 					road.append(1 if on_road else 0)
+					room_at.append(Vector2(room - from_curb, from_curb))
 			if pts.size() >= 2:
-				lanes.append({"p": pts, "o": outs, "r": road})
+				lanes.append({"p": pts, "o": outs, "r": road, "w": room_at})
 	# spatial grid and corner links
 	for li in lanes.size():
 		var pts: PackedVector3Array = lanes[li].p
@@ -140,6 +147,19 @@ func _build_lanes() -> void:
 	stats.lanes = lanes.size()
 	stats.points = n_pts
 	stats.links = n_links
+	# The building index is only needed while laying out lanes (thousands of polygons).
+	_bgrid.clear()
+	_bpolys.clear()
+
+
+func _exit_tree() -> void:
+	CrowdCharacter.clear_spares()
+
+
+## Room at a lane point: x toward the buildings, y toward the curb.
+func room_at(lane: int, index: int) -> Vector2:
+	var w: PackedVector2Array = lanes[lane].get("w", PackedVector2Array())
+	return w[index] if index < w.size() else Vector2(LANE_FROM_CURB, LANE_FROM_CURB)
 
 
 ## Buildings indexed by grid cell, for the wall clearance check.
@@ -227,6 +247,7 @@ func _process(delta: float) -> void:
 	# fill up to the target, a few per frame
 	var want := target_count()
 	var tries := 0
+	var before := _active.size()
 	while _active.size() < want and tries < 6:
 		if _pool.is_empty():
 			if _created >= max_count or tries >= 2:
@@ -236,18 +257,25 @@ func _process(delta: float) -> void:
 		_try_spawn(c2, 0.0 if _first_fill else spawn_min)
 	if _active.size() >= want or _created >= max_count and _pool.is_empty():
 		_first_fill = false
+	elif _first_fill:
+		# Few lane points in range (a spawn at the edge of the map): don't hold up the
+		# loading screen's warm-up waiting for a crowd that can't fit.
+		_fill_stuck = 0 if _active.size() > before else _fill_stuck + 1
+		if _fill_stuck > 120:
+			_first_fill = false
 	# when the crowd shrinks (night falls), send home people who are out of the way
 	if _active.size() > want and _frame % 30 == 0:
 		for i in _active.size():
 			if _active[i].flat_pos().distance_to(c2) > spawn_min:
 				_release(i)
 				break
-	# avoidance checks are cheap but don't need every frame
-	var check := _frame % 6 == 0
-	for p in _active:
+	# Avoidance checks don't need every frame: each person looks around every 6th frame,
+	# spread so a sixth of the crowd checks on any one frame.
+	for i in _active.size():
+		var p := _active[i]
 		var d := p.flat_pos().distance_to(c2)
 		var lod := d > anim_lod_distance
-		if check:
+		if (i + _frame) % 6 == 0:
 			p.sense(_active, player)
 		p.step(delta, lod, _frame % LOD_FRAMES == p.lod_phase)
 	stats.active = _active.size()

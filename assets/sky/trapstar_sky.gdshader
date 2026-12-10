@@ -212,13 +212,19 @@ float cloud_density_at(vec3 p, float h01, float detail) {
 	float cum = smoothstep(0.0, 0.09, h01) * smoothstep(1.0, 0.35, h01);
 	float strat = smoothstep(0.0, 0.05, h01) * smoothstep(1.0, 0.75, h01);
 	float prof = mix(cum, strat, cloud_stratus);
+	// Domed tops: coverage thins the higher parts of each cloud first.
+	float c = cov * mix(1.0, 0.82, h01 * (1.0 - cloud_stratus));
+	// The 3D noise can lift `base` at most to `prof`, and density needs base > 1 - c, so
+	// where the 2D coverage rules a cloud out, skip the 3D texture reads. Exact, not an
+	// approximation: the result would be 0 anyway.
+	if (c <= 0.0 || prof <= 1.0 - c) {
+		return 0.0;
+	}
 	vec3 q = vec3(wp.x, p.y, wp.y) / 7.5 + vec3(0.0, cloud_offset.x * 0.004, 0.0);
 	vec4 n = textureLod(cloud_noise_3d, q, 0.0);
 	float lf = n.g * 0.625 + n.b * 0.25 + n.a * 0.125;
 	float base = remap(n.r, -(1.0 - lf) * 0.55, 1.0, 0.0, 1.0);
 	base *= prof;
-	// Domed tops: coverage thins the higher parts of each cloud first.
-	float c = cov * mix(1.0, 0.82, h01 * (1.0 - cloud_stratus));
 	float d = clamp(remap(base, 1.0 - c, 1.0, 0.0, 1.0), 0.0, 1.0) * c;
 	if (detail > 0.01 && d > 0.0) {
 		vec4 dn = textureLod(cloud_noise_3d, q * 2.6 + vec3(0.17, 0.0, 0.41), 0.0);

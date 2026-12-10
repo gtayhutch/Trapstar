@@ -17,6 +17,10 @@ void vertex() {
 	wpos = c + (INV_VIEW_MATRIX[0].xyz * VERTEX.x + INV_VIEW_MATRIX[1].xyz * VERTEX.y) * s;
 	VERTEX = (VIEW_MATRIX * vec4(wpos, 1.0)).xyz;
 	age = INSTANCE_CUSTOM.z;
+	// A flake wholly under cover collapses to a point (see rain_drop.gdshader).
+	if (c.y + s + 0.05 < wx_cover_height_lod(c.xz)) {
+		VERTEX = vec3(0.0);
+	}
 }
 
 void fragment() {

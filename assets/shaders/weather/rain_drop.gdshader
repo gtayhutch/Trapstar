@@ -32,6 +32,11 @@ void vertex() {
 	wpos = c + side * VERTEX.x * w + axis * VERTEX.y * len;
 	VERTEX = (VIEW_MATRIX * vec4(wpos, 1.0)).xyz;
 	age = INSTANCE_CUSTOM.z;
+	// A streak wholly under a roof collapses to a point: no pixels to shade and discard.
+	// Streaks that cross the roof line still get cut per pixel in fragment().
+	if (c.y + abs(axis.y) * len * 0.5 + 0.05 < wx_cover_height_lod(c.xz)) {
+		VERTEX = vec3(0.0);
+	}
 }
 
 void fragment() {

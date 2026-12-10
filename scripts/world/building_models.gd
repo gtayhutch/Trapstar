@@ -26,7 +26,12 @@ static var _models: Array = [] ## [name, size]
 
 static func models() -> Array:
 	if _models.is_empty():
-		for f in DirAccess.get_files_at(DIR):
+		# Sorted: the listing order differs by OS, and fit() picks by index, so an unsorted
+		# list would put different buildings on the same lot on another PC.
+		# list_directory also sees exported (remapped) files.
+		var files := Array(ResourceLoader.list_directory(DIR))
+		files.sort()
+		for f: String in files:
 			if f.ends_with("_mesh.res"):
 				var name := f.trim_suffix("_mesh.res")
 				var mesh: Mesh = load(DIR + f)
@@ -66,7 +71,8 @@ static func fit(poly: PackedVector2Array, front: int, ccw: bool, y0: float, heig
 	if picks.is_empty():
 		return {}
 	var m: Array = picks[(seed_i / 3) % picks.size()]
-	return {"name": m[0], "xf": place(m[1], lot, y0)}
+	# "h": the model's real height (scaled like the width), for the collider to match.
+	return {"name": m[0], "xf": place(m[1], lot, y0), "h": (m[1] as Vector3).y * w / (m[1] as Vector3).x}
 
 
 ## The footprint seen from its street front: {ux, uz (unit vectors along and out of the front),

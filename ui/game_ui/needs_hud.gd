@@ -268,9 +268,14 @@ class NeedsBars:
 			_layout()
 		queue_redraw()
 
+	# Made once: _draw() runs every frame while a bar pulses.
+	var _bg_box := UiKit.box(Color(0.04, 0.04, 0.05, 0.72), 8)
+	var _track_box := UiKit.box(Color(1, 1, 1, 0.1), 4)
+	var _fill_box := UiKit.box(Color.WHITE, 4)
+
 	func _draw() -> void:
 		var font: Font = UiKit.FONT_BOLD
-		draw_style_box(UiKit.box(Color(0.04, 0.04, 0.05, 0.72), 8), Rect2(Vector2.ZERO, size))
+		draw_style_box(_bg_box, Rect2(Vector2.ZERO, size))
 		var t := Time.get_ticks_msec() / 1000.0
 		for i in Needs.STATS.size():
 			var stat: StringName = Needs.STATS[i]
@@ -291,10 +296,11 @@ class NeedsBars:
 				_draw_icon(stat, Vector2(PAD + 11, y + ROW_H * 0.5), 11.0, icon_c)
 			var bx := PAD + 32
 			var by := y + (ROW_H - BAR_H) * 0.5
-			draw_style_box(UiKit.box(Color(1, 1, 1, 0.1), 4), Rect2(bx, by, BAR_W, BAR_H))
+			draw_style_box(_track_box, Rect2(bx, by, BAR_W, BAR_H))
 			if v > 0.0:
 				var fill := c if not Needs.is_low(stat) else c.lerp(Color(1, 0.3, 0.25), 0.35 + pulse * 0.4)
-				draw_style_box(UiKit.box(fill, 4), Rect2(bx, by, maxf(BAR_W * v / Needs.MAX, 6.0), BAR_H))
+				_fill_box.bg_color = fill  # drawn right away, so one box serves every bar
+				draw_style_box(_fill_box, Rect2(bx, by, maxf(BAR_W * v / Needs.MAX, 6.0), BAR_H))
 			# Low line
 			var lx := bx + BAR_W * Needs.config.low / Needs.MAX
 			draw_line(Vector2(lx, by), Vector2(lx, by + BAR_H), Color(1, 1, 1, 0.3), 1.5)

@@ -177,8 +177,17 @@ static func _channel(c: int) -> Vector4:
 
 
 ## Which shader variant a material needs.
+## Whether the material has its own roughness / metallic map (an ORM texture counts).
+static func _has_rough_tex(m: BaseMaterial3D) -> bool:
+	return m.roughness_texture != null or (m is ORMMaterial3D and (m as ORMMaterial3D).orm_texture != null)
+
+
+static func _has_metal_tex(m: BaseMaterial3D) -> bool:
+	return m.metallic_texture != null or (m is ORMMaterial3D and (m as ORMMaterial3D).orm_texture != null)
+
+
 static func _shader_key(m: BaseMaterial3D) -> String:
-	return "%d|%d|%d|%d|%d|%d|%d|%d|%d" % [
+	return "%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d" % [int(_has_rough_tex(m)), int(_has_metal_tex(m)),
 		m.texture_filter, m.cull_mode, int(m.uv1_triplanar), int(m.uv1_world_triplanar),
 		int(m.normal_enabled), int(m.ao_enabled), int(m.vertex_color_use_as_albedo),
 		int(m.vertex_color_is_srgb), int(m.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR)]
@@ -207,6 +216,11 @@ static func _shader_code(m: BaseMaterial3D) -> String:
 			defs += "#define VCOLOR_SRGB\n"
 	if m.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR:
 		defs += "#define USE_SCISSOR\n"
+	# Unbound maps would sample a 1x1 white texture three times over (triplanar): skip them.
+	if _has_rough_tex(m):
+		defs += "#define USE_ROUGHNESS_TEX\n"
+	if _has_metal_tex(m):
+		defs += "#define USE_METALLIC_TEX\n"
 	return TEMPLATE.replace("{DEFS}", defs).replace("{FILTER}", f).replace("{CULL}", cull)
 
 
@@ -293,8 +307,16 @@ void fragment() {
 	albedo_tex *= COLOR;
 #endif
 	ALBEDO = albedo.rgb * albedo_tex.rgb;
+#ifdef USE_METALLIC_TEX
 	METALLIC = dot(TEX(texture_metallic), metallic_channel) * metallic;
+#else
+	METALLIC = metallic;
+#endif
+#ifdef USE_ROUGHNESS_TEX
 	ROUGHNESS = dot(TEX(texture_roughness), roughness_channel) * roughness;
+#else
+	ROUGHNESS = roughness;
+#endif
 	SPECULAR = specular;
 #ifdef USE_SCISSOR
 	ALPHA = albedo.a * albedo_tex.a;

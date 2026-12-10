@@ -57,6 +57,18 @@ float wx_cover_height(vec2 xz) {
 	return weather_cover_range.x + texture(weather_cover_map, uv).r * weather_cover_range.y;
 }
 
+// The same for vertex(): no derivatives there, so read the top mip.
+float wx_cover_height_lod(vec2 xz) {
+	if (weather_cover_rect.w <= 0.0) {
+		return -1e6;
+	}
+	vec2 uv = (xz - weather_cover_rect.xy) / weather_cover_rect.z;
+	if (uv.x <= 0.002 || uv.y <= 0.002 || uv.x >= 0.998 || uv.y >= 0.998) {
+		return -1e6;
+	}
+	return weather_cover_range.x + textureLod(weather_cover_map, uv, 0.0).r * weather_cover_range.y;
+}
+
 // 1 under open sky, 0 under cover. Walls look out along their normal, so a
 // facade gets wet unless something hangs over the pavement in front of it.
 float wx_exposure(vec3 wpos, vec3 wn) {
@@ -102,24 +114,33 @@ void weather_apply(vec3 wpos, vec3 wn, float porous, float puddles_ok, float sno
 	float flat_ground = smoothstep(0.93, 0.99, up);
 
 	// --- 1. Wet. High spots of a patch field dry first, so drying looks patchy.
-	float patches = wx_fbm(wpos.xz * 0.31 + vec2(7.3, 1.9));
-	float soak = clamp((weather_wet * 1.15 - patches * 0.45) / 0.55, 0.0, 1.0);
-	float streak = wx_noise(vec2((wpos.x + wpos.z) * 2.6, wpos.y * 0.25));
-	float wall_wet = mix(0.35 + 0.4 * streak, 1.0, up);
-	float w = clamp(soak * expo * wall_wet, 0.0, 1.0);
+	// The noise is skipped while only snow is falling.
+	float w = 0.0;
+	if (weather_wet > 0.002) {
+		float patches = wx_fbm(wpos.xz * 0.31 + vec2(7.3, 1.9));
+		float soak = clamp((weather_wet * 1.15 - patches * 0.45) / 0.55, 0.0, 1.0);
+		float streak = wx_noise(vec2((wpos.x + wpos.z) * 2.6, wpos.y * 0.25));
+		float wall_wet = mix(0.35 + 0.4 * streak, 1.0, up);
+		w = clamp(soak * expo * wall_wet, 0.0, 1.0);
+	}
 	float lum = dot(wx_albedo, vec3(0.3, 0.59, 0.11));
 
 	// --- 3 first (it feeds the wet ring). Low spots: ~11 m dips plus finer shape.
-	float low = (wx_fbm(wpos.xz * 0.09 + vec2(31.0, 17.0)) + 0.35 * wx_fbm(wpos.xz * 0.47 + 5.0)) / 1.35;
-	low += pool * 0.16;
-	// puddles_ok below 1 raises the bar (sidewalks drain to the street, grass soaks it up).
-	float level = mix(0.86, 0.66, weather_puddles) + (1.0 - puddles_ok) * 0.16;
+	// Only flat, open ground that may pool pays for the puddle noise (walls, roofs' edges,
+	// leaves and grass skip it).
 	float can_pool = step(0.001, puddles_ok) * flat_ground * expo * (1.0 - weather_snow)
 			* step(0.004, weather_puddles);
-	float pud = smoothstep(level, level + 0.018, low) * can_pool;
-	// Saturated, darker ground just around a puddle's edge.
-	float shore = smoothstep(level - 0.05, level, low) * can_pool;
-	w = max(w, shore * expo);
+	float pud = 0.0;
+	if (can_pool > 0.001) {
+		float low = (wx_fbm(wpos.xz * 0.09 + vec2(31.0, 17.0)) + 0.35 * wx_fbm(wpos.xz * 0.47 + 5.0)) / 1.35;
+		low += pool * 0.16;
+		// puddles_ok below 1 raises the bar (sidewalks drain to the street, grass soaks it up).
+		float level = mix(0.86, 0.66, weather_puddles) + (1.0 - puddles_ok) * 0.16;
+		pud = smoothstep(level, level + 0.018, low) * can_pool;
+		// Saturated, darker ground just around a puddle's edge.
+		float shore = smoothstep(level - 0.05, level, low) * can_pool;
+		w = max(w, shore * expo);
+	}
 
 	wx_albedo *= mix(1.0, 0.58, w * porous);
 	float wet_rough = mix(0.5, 0.3, up) + (wx_noise(wpos.xz * 5.3) - 0.5) * 0.12;
@@ -135,7 +156,8 @@ void weather_apply(vec3 wpos, vec3 wn, float porous, float puddles_ok, float sno
 	wx_albedo *= mix(1.0, 0.5, pud);
 	wx_rough = mix(wx_rough, 0.025, pud);
 	wx_metal = mix(wx_metal, 0.0, pud);
-	vec2 rip = weather_detail > 0.5 ? wx_ripples(wpos.xz, t) : vec2(0.0);
+	// Rain rings only on standing water while it rains.
+	vec2 rip = (weather_detail > 0.5 && pud > 0.001 && weather_rain > 0.001) ? wx_ripples(wpos.xz, t) : vec2(0.0);
 	vec3 puddle_n = normalize(vec3(rip * 0.22 * weather_rain, 1.0)) * 0.5 + 0.5;
 	wx_nmap = mix(wx_nmap, puddle_n, pud);
 	// Water films over the bumps of wet pavement a little.
