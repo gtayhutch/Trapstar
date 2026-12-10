@@ -141,12 +141,30 @@ func set_third_person(on: bool) -> void:
 		_body_yaw = rotation.y
 		_pivot = head.global_position
 		_arm = 0.0
+		# Third person allows less look-up/down than first person.
+		head.rotation.x = clampf(head.rotation.x, deg_to_rad(-70.0), deg_to_rad(55.0))
 	var view := Settings.CameraView.THIRD_PERSON if on else Settings.CameraView.FIRST_PERSON
 	if int(Settings.get_value("controls", "camera_view")) != view:
 		Settings.set_value("controls", "camera_view", view)
 		Settings.save()
 	_refresh_bodies()
 	view_changed.emit(on)
+
+
+## Moves the player somewhere new (home, a platform, a loaded save) without the
+## third-person camera sweeping across the city to catch up.
+func teleport(pos: Vector3, yaw: float = rotation.y) -> void:
+	global_position = pos
+	rotation.y = yaw
+	velocity = Vector3.ZERO
+	_prev_pos = pos
+	_body_yaw = yaw
+	_face = yaw
+	_pivot = head.global_position
+	_arm = 0.0
+	_place_bodies(pos)
+	if camera.top_level:
+		_update_camera(0.0, pos + head.position)
 
 
 func toggle_view() -> void:
@@ -353,11 +371,13 @@ func _free_fraction(from: Vector3, offset: Vector3) -> float:
 	q.transform = Transform3D(Basis.IDENTITY, from)
 	q.motion = offset
 	var exclude: Array[RID] = [get_rid()]
+	var last := 1.0
 	for i in 4:
 		q.exclude = exclude
 		var r := space.cast_motion(q)
 		if r.is_empty() or r[1] >= 1.0:
 			return 1.0
+		last = r[0]
 		var probe := PhysicsShapeQueryParameters3D.new()
 		probe.shape = _cam_shape
 		probe.exclude = exclude
@@ -372,7 +392,8 @@ func _free_fraction(from: Vector3, offset: Vector3) -> float:
 				blocked = true
 		if blocked:
 			return r[0]
-	return 1.0
+	# Still hitting people after four tries: stop at the last hit rather than clip through.
+	return last
 
 
 func _update_footsteps(delta: float) -> void:
@@ -385,7 +406,7 @@ func _update_footsteps(delta: float) -> void:
 	_step_travel += horizontal * delta
 	if _step_travel >= step_length:
 		_step_travel = 0.0
-		Sfx.play_ui(self, Sfx.FOOTSTEPS.pick_random(), -14.0)
+		Sfx.play_at(self, Sfx.FOOTSTEPS.pick_random(), -8.0)  # positional, with pitch jitter
 
 
 func _update_target() -> void:
@@ -394,8 +415,12 @@ func _update_target() -> void:
 	# within arm's length of the player.
 	var cam_back := camera.global_position.distance_to(head.global_position) if camera.top_level else 0.0
 	ray.target_position = Vector3(0, 0, -(interact_distance + cam_back))
+	ray.force_raycast_update()  # the camera moved this frame; don't act on last frame's hit
 	if not input_locked and ray.is_colliding():
-		var near := cam_back <= 0.01 or ray.get_collision_point().distance_to(head.global_position) <= interact_distance + 0.4
+		var hit := ray.get_collision_point()
+		var near := cam_back <= 0.01 or (hit.distance_to(head.global_position) <= interact_distance + 0.4
+				# and in front of the player, not between them and the camera
+				and (hit - head.global_position).dot(-camera.global_basis.z) > 0.0)
 		if near:
 			target = InteractionTarget.resolve(ray.get_collider())
 	if target != _current_target:

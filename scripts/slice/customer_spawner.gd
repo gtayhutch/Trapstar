@@ -39,6 +39,9 @@ var _timer: Timer
 
 
 const GROUP := &"customer_spawner"
+## A buyer from a phone deal heads to the meet spot once the player is this close
+## (meters), so a long walk over doesn't use up their patience.
+const SEND_DISTANCE := 100.0
 
 
 func _ready() -> void:
@@ -54,7 +57,11 @@ func _ready() -> void:
 func spawn_customer() -> void:
 	if not active or current != null:
 		return
-	var deal := Phone.next_pickup()
+	var deal := Phone.next_pickup(meet_place)
+	if not deal.is_empty() and not _player_near(SEND_DISTANCE):
+		# The texted buyer heads out once the player is close; keep the spot free for them.
+		_timer.start(3.0)
+		return
 	if deal.is_empty() and (not walk_ups or wanted_items.is_empty()):
 		return
 	var item_id: StringName
@@ -94,6 +101,17 @@ func _on_customer_finished(_c: Customer) -> void:
 
 ## A deal was just accepted: send that customer soon if the corner is free.
 func _on_deals_changed() -> void:
-	if active and current == null and not Phone.next_pickup().is_empty():
-		if _timer.is_stopped() or _timer.time_left > first_delay:
-			_timer.start(first_delay)
+	if not active or Phone.next_pickup(meet_place).is_empty():
+		return
+	if current != null and is_instance_valid(current) and current.deal_id == 0 \
+			and current.state != Customer.State.LEAVING:
+		current.leave()  # a walk-up makes way for the buyer you texted
+	elif current == null and (_timer.is_stopped() or _timer.time_left > first_delay):
+		_timer.start(first_delay)
+
+
+func _player_near(distance: float) -> bool:
+	var player := get_tree().get_first_node_in_group("player") as Node3D
+	if player == null or meet_point == null:
+		return true
+	return player.global_position.distance_to(meet_point.global_position) <= distance

@@ -55,6 +55,7 @@ func _initialize() -> void:
 	check(inv.count(&"dried_herb") == 1, "no double consume while working")
 	station._process(station.recipe.craft_seconds + 0.1)
 	check(station.state == READY, "station ready")
+	check(station.ready_qty == station.recipe.output_qty, "batch waits on the station")
 	station.interact(player)
 	check(inv.count(&"packaged_herb") == 1 and station.state == IDLE, "collected product")
 

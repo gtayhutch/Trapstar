@@ -61,7 +61,8 @@ func _arrived(then_state: State) -> void:
 
 
 func _process(delta: float) -> void:
-	if state == State.WAITING:
+	if state == State.WAITING and _player_within(40.0):
+		# Waits patiently until the player shows up nearby, then the clock runs.
 		patience -= delta
 		if patience <= 0.0:
 			_say("Forget it.")
@@ -71,6 +72,11 @@ func _process(delta: float) -> void:
 			leave()
 			return
 	_update_label()
+
+
+func _player_within(distance: float) -> bool:
+	var player := get_tree().get_first_node_in_group("player") as Node3D
+	return player == null or player.global_position.distance_to(global_position) <= distance
 
 
 func leave() -> void:

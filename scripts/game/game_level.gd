@@ -27,8 +27,7 @@ func _place_player() -> void:
 	var map := MapSite.find_map(get_tree())
 	var p := _spawn.global_position
 	var y := map.ground_height(p.x, p.z) if map else p.y
-	player.global_position = Vector3(p.x, y + 1.0, p.z)
-	player.rotation.y = _spawn.global_rotation.y
+	_move_player(player, Vector3(p.x, y + 1.0, p.z), _spawn.global_rotation.y)
 
 
 ## After passing out (see Needs), the player wakes up at home.
@@ -37,7 +36,7 @@ func send_player_home() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F5:
+	if event.is_action_pressed("quicksave") and not event.is_echo() and _can_quicksave():
 		var ok := SaveManager.save_game()
 		SliceUtil.toast(get_tree(), "Game saved." if ok else "Save failed.")
 
@@ -60,11 +59,22 @@ func load_save_data(data: Dictionary) -> void:
 	var p := Vector3(float(pos[0]), float(pos[1]), float(pos[2]))
 	if not p.is_finite() or p.y < -50.0:
 		return  # a bad save: leave the player at home
-	player.global_position = p + Vector3.UP * 0.05
-	player.rotation.y = float(data.get("yaw", player.rotation.y))
-	if player is CharacterBody3D:
-		(player as CharacterBody3D).velocity = Vector3.ZERO
+	_move_player(player, p + Vector3.UP * 0.05, float(data.get("yaw", player.rotation.y)))
 
 
 func reset_to_defaults() -> void:
 	_place_player()
+
+
+func _move_player(player: Node3D, pos: Vector3, yaw: float) -> void:
+	if player.has_method("teleport"):
+		player.teleport(pos, yaw)
+	else:
+		player.global_position = pos
+		player.rotation.y = yaw
+
+
+## Not from inside a menu, a shop or a fade (the player is locked then), nor mid-load.
+func _can_quicksave() -> bool:
+	var player := get_tree().get_first_node_in_group("player")
+	return not SceneRouter.is_busy() and (player == null or not player.get("input_locked"))

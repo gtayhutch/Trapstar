@@ -120,6 +120,73 @@ func _physics_process(delta: float) -> void:
 	service_time += delta
 	_update_trains(delta)
 	_update_gates()
+	_check_track_trap(delta)
+
+
+# ---------------------------------------------------------------- track rescue
+
+## Seconds the player may stand on the track deck before being helped back up.
+const TRACK_RESCUE_SECONDS := 4.0
+var _on_track_time := 0.0
+var _track_check := 0.0
+
+
+## The track deck sits 1.25 m below the platforms, more than the player can jump,
+## and railings fence it in. Someone who drops onto it is put back on the nearest
+## platform after a few seconds instead of being stuck for good.
+func _check_track_trap(delta: float) -> void:
+	_track_check -= delta
+	if _track_check > 0.0:
+		return
+	_track_check = 0.5
+	var player := get_tree().get_first_node_in_group("player") as Node3D if is_inside_tree() else null
+	var l := _line_under(player)
+	if l == null:
+		_on_track_time = 0.0
+		return
+	_on_track_time += 0.5
+	if _on_track_time < TRACK_RESCUE_SECONDS:
+		return
+	_on_track_time = 0.0
+	var s := l.project(Vector2(player.global_position.x, player.global_position.z))
+	var best: MetroData.Station = null
+	for st in data.stations_on(l.id):
+		if best == null or absf(st.s_center - s) < absf(best.s_center - s):
+			best = st
+	if best == null:
+		return
+	var p := l.offset_point(best.s_center, (best.lateral.x + best.lateral.y) * 0.5)
+	var to := to_global(Vector3(p.x, data.platform_y() + 0.1, p.y))
+	if player.has_method("teleport"):
+		player.teleport(to)
+	else:
+		player.global_position = to
+	SliceUtil.toast(get_tree(), "You climbed back up onto the %s platform." % best.name)
+
+
+## The line whose track deck the player is standing on (not riding, not on a platform), or null.
+func _line_under(player: Node3D) -> MetroData.Line:
+	if player == null or player_riding():
+		return null
+	if player is CharacterBody3D and not (player as CharacterBody3D).is_on_floor():
+		return null
+	var local := to_local(player.global_position)
+	var deck_top := data.rail_y - 0.25
+	if local.y < deck_top - 0.4 or local.y > data.platform_y() - 0.5:
+		return null
+	var p2 := Vector2(local.x, local.z)
+	for l: MetroData.Line in data.lines.values():
+		var s := l.project(p2)
+		if s <= 0.5 or s >= l.length - 0.5:
+			continue
+		var lat := (p2 - l.point_at(s)).dot(l.normal_at(s))
+		if lat < l.deck.x or lat > l.deck.y:
+			continue
+		var st := _platform_at(l, s)
+		if st and lat >= st.lateral.x and lat <= st.lateral.y:
+			continue  # on (or under) a platform, not on the tracks
+		return l
+	return null
 
 
 func _update_trains(_delta: float) -> void:

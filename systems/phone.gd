@@ -15,7 +15,9 @@ signal contacts_changed
 signal money_logged
 
 const OFFER_MINUTES := 60
-const PICKUP_MINUTES := 180
+## Game minutes (1 real second each) to get to the meet: enough to walk there from
+## anywhere in the neighborhood; the buyer only heads out once you're close.
+const PICKUP_MINUTES := 240
 const MAX_OPEN_DEALS := 3
 const MAX_THREAD := 60
 const MAX_MONEY_LOG := 30
@@ -276,9 +278,10 @@ func decline_deal(id: int) -> bool:
 
 
 ## Accepted deals no customer has been sent for yet, oldest first.
-func next_pickup() -> Dictionary:
+## The next accepted deal still waiting for its customer, at `place` when given.
+func next_pickup(place := "") -> Dictionary:
 	for d in deals:
-		if d.status == "accepted" and not d.get("sent", false):
+		if d.status == "accepted" and not d.get("sent", false) and (place == "" or d.get("place", "") == place):
 			return d
 	return {}
 

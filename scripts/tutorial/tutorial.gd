@@ -81,6 +81,7 @@ var _sub_text: Label
 var _lines: Array = []
 var _line_time := 0.0
 var _said_steps := {}
+var _bag_help_time := 0.0
 
 
 func _ready() -> void:
@@ -160,6 +161,7 @@ func _process(delta: float) -> void:
 		_go_to(step + 1, true)
 		guard += 1
 	_keep_customer_waiting()
+	_help_with_bags(delta)
 	_refresh_text()
 
 
@@ -254,6 +256,27 @@ func _on_cash_changed(_amount: int, delta: int, reason: String) -> void:
 	if delta > 0 and reason.begins_with("sale:"):
 		_sales += 1
 		PlayerProfile.tutorial_sales = _sales
+
+
+## The tutorial can't go on without baggies, and customers are held back, so a
+## player who spent their cash (or filled their pockets) at the store would be
+## stuck. The clerk fronts the baggies; full pockets get a nudge to drop something.
+func _help_with_bags(delta: float) -> void:
+	_bag_help_time -= delta
+	if STEPS[step] != &"buy_bags" or _store == null or not _near(_store) or _bag_help_time > 0.0:
+		return
+	var need := TARGET - _bag_units()
+	if need <= 0:
+		return
+	var short := not Economy.can_afford(_store.price_of(BAGS) * need)
+	var no_room := Inventory.space_for(BAGS) < need
+	if no_room:
+		_bag_help_time = 20.0
+		say("Clerk", "Your pockets are stuffed. Open them (I) and drop something you don't need.")
+	elif short:
+		_bag_help_time = 20.0
+		Inventory.add_item(BAGS, need)
+		say("Clerk", "Short on cash? Take these, first ones are on me.")
 
 
 # --- State checks ----------------------------------------------------------

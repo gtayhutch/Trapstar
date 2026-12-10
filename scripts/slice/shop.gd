@@ -35,6 +35,11 @@ func price_of(item_id: StringName) -> int:
 
 ## Attempts to buy `qty` of an item. Returns a message describing the result.
 func buy(item_id: StringName, qty := 1) -> String:
+	# Only charge for (and check cash against) what fits in the pockets.
+	qty = mini(qty, Inventory.space_for(item_id))
+	if qty <= 0:
+		Sfx.play_ui(self, Sfx.ERROR)
+		return "Your pockets are full."
 	var total := price_of(item_id) * qty
 	if not Economy.can_afford(total):
 		Sfx.play_ui(self, Sfx.ERROR)

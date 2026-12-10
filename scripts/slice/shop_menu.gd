@@ -12,7 +12,7 @@ var _status: Label
 
 
 func _init() -> void:
-	layer = 10
+	layer = 25  # above GameUI (20), below the sleep fade (40) and pause menu (100)
 	_panel = PanelContainer.new()
 	_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	_panel.custom_minimum_size = Vector2(520, 0)
@@ -55,6 +55,10 @@ func open(shop: Shop) -> void:
 	_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
 
 
+func _ready() -> void:
+	Needs.passed_out.connect(func(_r: StringName) -> void: close_menu())
+
+
 func close_menu() -> void:
 	if not visible:
 		return
@@ -72,6 +76,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _build_rows() -> void:
 	for child in _rows.get_children():
+		_rows.remove_child(child)  # now, so reset_size() doesn't count the old rows
 		child.queue_free()
 	for item_id: StringName in _shop.stock:
 		var row := HBoxContainer.new()
