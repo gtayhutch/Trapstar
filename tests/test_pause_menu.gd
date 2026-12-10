@@ -37,6 +37,7 @@ func _initialize() -> void:
 	await _seconds(2.5)
 	check(clock.minute_of_day == minute_before, "game time stops while paused")
 	check(pause.get_node("%StatusLabel").text.contains("Slot 2"), "status shows the current slot")
+	check(not pause.get_node("%StatusLabel").text.contains("$$"), "cash shows one dollar sign")
 
 	econ.add_cash(250)
 	pause.get_node("%SaveButton").pressed.emit()

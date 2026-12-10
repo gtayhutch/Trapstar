@@ -93,13 +93,16 @@ func get_day_fraction() -> float:
 
 func _tick() -> void:
 	minute_of_day = (minute_of_day + 1) % MINUTES_PER_DAY
-	minute_passed.emit(day, hour, minute)
-	if minute == 0:
-		hour_passed.emit(day, hour)
+	# Roll the day first, so every listener of this minute (Phone.now(), deal
+	# timers, the HUD) sees the new day at the rollover minute, never a moment
+	# that reads as 24 hours in the past.
 	if minute_of_day == config.day_rollover_hour * 60:
 		day_ended.emit(day)
 		day += 1
 		day_started.emit(day)
+	minute_passed.emit(day, hour, minute)
+	if minute == 0:
+		hour_passed.emit(day, hour)
 
 
 # --- Save ---

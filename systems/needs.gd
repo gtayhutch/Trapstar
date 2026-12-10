@@ -229,7 +229,9 @@ func is_bedtime() -> bool:
 
 
 ## Sleeps: skips game time while sleep refills. Returns the minutes slept.
-func sleep_now(minutes: int = -1) -> int:
+## announce false holds back sleep_finished (recover_from sends it once the
+## blackout penalties and top-ups are applied, so an autosave sees the final state).
+func sleep_now(minutes: int = -1, announce := true) -> int:
 	if minutes < 0:
 		minutes = planned_sleep_minutes()
 	sleeping = true
@@ -238,7 +240,8 @@ func sleep_now(minutes: int = -1) -> int:
 	sleeping = false
 	_check_levels()
 	changed.emit()
-	sleep_finished.emit(minutes)
+	if announce:
+		sleep_finished.emit(minutes)
 	return minutes
 
 
@@ -248,19 +251,20 @@ func recover_from(reason: StringName) -> String:
 		var lost := floori(Economy.cash * config.blackout_cash_loss)
 		if lost > 0:
 			Economy.spend_cash(lost, "blackout")
-		sleep_now(config.blackout_hours * 60)
+		var slept := sleep_now(config.blackout_hours * 60, false)
 		health = maxf(health, config.blackout_health)
 		food = maxf(food, config.low)
 		water = maxf(water, config.low)
 		_out = false
 		_check_levels()
 		changed.emit()
+		sleep_finished.emit(slept)
 		return "You blacked out. You woke up at home, %s lighter." % "$%d" % lost if lost > 0 \
 			else "You blacked out and woke up at home."
 	var lost2 := floori(Economy.cash * config.collapse_cash_loss)
 	if lost2 > 0:
 		Economy.spend_cash(lost2, "collapse")
-	sleep_now(planned_sleep_minutes())
+	var slept2 := sleep_now(planned_sleep_minutes(), false)
 	# Somebody got you home and fed: wake with enough to get going, so you don't
 	# keel over again a minute later.
 	health = maxf(health, config.blackout_health)
@@ -269,6 +273,7 @@ func recover_from(reason: StringName) -> String:
 	_out = false
 	_check_levels()
 	changed.emit()
+	sleep_finished.emit(slept2)
 	return "You collapsed from exhaustion. Somebody got you home, and %s went missing." % "$%d" % lost2 if lost2 > 0 \
 		else "You collapsed from exhaustion and woke up at home."
 

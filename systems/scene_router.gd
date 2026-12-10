@@ -115,8 +115,19 @@ func _change(path: String, gameplay: bool, before_load := Callable()) -> void:
 			path = MENU_SCENE
 			gameplay = false
 	var err := get_tree().change_scene_to_file(path)
+	if err != OK and path != MENU_SCENE:
+		# scene_changed never fires for a scene that failed to open: fall back to the menu.
+		push_error("SceneRouter: can't open %s (%s); back to the menu" % [path, error_string(err)])
+		path = MENU_SCENE
+		gameplay = false
+		err = get_tree().change_scene_to_file(path)
 	if err != OK:
 		push_error("SceneRouter: can't open %s (%s)" % [path, error_string(err)])
+		_loading_card.hide()
+		await _fade_to(0.0)
+		_fade_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_busy = false
+		return
 	await get_tree().scene_changed
 	if not gameplay:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -165,11 +176,14 @@ func _warm_up() -> void:
 	if cam and not _headless():
 		var saved := cam.global_transform
 		for i in WARMUP_HEADINGS:
+			if not is_instance_valid(cam):
+				break  # the scene was swapped out under the warm-up (quit to menu)
 			var yaw := saved.basis.get_euler().y + TAU * i / WARMUP_HEADINGS
 			cam.global_transform = Transform3D(Basis.from_euler(Vector3(-0.12, yaw, 0.0)), saved.origin)
 			for f in WARMUP_FRAMES_PER_HEADING:
 				await _next_drawn_frame()
-		cam.global_transform = saved
+		if is_instance_valid(cam):
+			cam.global_transform = saved
 	var quiet := 0
 	var last := pipeline_compilations()
 	var timed_out := false
@@ -275,12 +289,14 @@ func _build_loading_card() -> void:
 
 
 func _show_loading_card(gameplay: bool) -> void:
-	var pics: Array[Texture2D] = []
-	for i in range(1, 4):
-		var path := "res://assets/ui/menu/loading_%d.webp" % i
-		if ResourceLoader.exists(path):
-			pics.append(load(path))
-	_loading_card.visible = gameplay and not pics.is_empty()
+	# Only the picture that is shown gets loaded.
+	var pics: Array[String] = []
+	if gameplay:
+		for i in range(1, 4):
+			var path := "res://assets/ui/menu/loading_%d.webp" % i
+			if ResourceLoader.exists(path):
+				pics.append(path)
+	_loading_card.visible = not pics.is_empty()
 	if _loading_card.visible:
-		_loading_pic.texture = pics.pick_random()
+		_loading_pic.texture = load(pics.pick_random())
 		_loading_tip.text = Settings.keys(LOADING_TIPS.pick_random())

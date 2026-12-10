@@ -11,7 +11,9 @@ static var _is_test := -1
 static func is_test() -> bool:
 	if _is_test == -1:
 		_is_test = 0
-		for a in OS.get_cmdline_args():
+		for arg in OS.get_cmdline_args():
+			# Windows shells pass tests\\test_x.gd: compare with forward slashes.
+			var a: String = arg.replace("\\", "/")
 			if a.begins_with("res://tests/") or a.begins_with("tests/") or a.contains("/tests/test_"):
 				_is_test = 1
 		if "--test-data" in OS.get_cmdline_user_args():

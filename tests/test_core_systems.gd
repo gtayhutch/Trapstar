@@ -115,6 +115,17 @@ func _initialize() -> void:
 	var t2: int = phone.now()
 	check(t1 == t0 + 20 and t2 == t1 + 300, "phone time is steady across midnight and 4 AM (%d %d %d)" % [t0, t1, t2])
 	check(phone.stamp(t2).ends_with("5:10 AM"), "stamp shows the clock time (%s)" % phone.stamp(t2))
+	# Every minute tick sees phone time move forward, including the 4 AM one.
+	var stamps: Array = []
+	var on_min := func(_d: int, _h: int, _m: int) -> void: stamps.append(phone.now())
+	clock.advance_minutes(posmod(clock.config.day_rollover_hour * 60 - 2 - clock.minute_of_day, 1440))
+	clock.minute_passed.connect(on_min)
+	clock.advance_minutes(4)
+	clock.minute_passed.disconnect(on_min)
+	var steady := stamps.size() == 4
+	for i in range(1, stamps.size()):
+		steady = steady and stamps[i] == stamps[i - 1] + 1
+	check(steady, "phone time steps by one minute through the 4 AM rollover %s" % [stamps])
 
 	# Bad save data is cleaned up instead of crashing or making ghost slots.
 	inv.load_save_data({"slots": ["junk", ["packaged_herb", 0], ["packaged_herb", -3], ["packaged_herb", 99999], {"a": 1}]})

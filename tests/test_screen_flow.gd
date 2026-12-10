@@ -75,6 +75,12 @@ func _initialize() -> void:
 	await _wait_for_scene(router.game_scene())
 	check(econ.cash == 1734, "continue restores the save")
 
+	# A scene that can't be opened lands on the menu instead of hanging behind the fade.
+	router._change("res://scenes/does_not_exist.tscn", true)
+	await _wait_for_scene(router.MENU_SCENE)
+	await create_timer(router.fade_time + 0.2).timeout
+	check(not router.is_busy(), "router recovers from a scene that fails to open")
+
 	for s in saves.SLOT_COUNT:
 		saves.delete_save(s)
 	finish()
