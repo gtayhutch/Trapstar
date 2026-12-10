@@ -135,6 +135,7 @@ walk={
 3d_physics/layer_2="Player"
 3d_physics/layer_3="NPCs"
 3d_physics/layer_4="Vehicles"
+3d_physics/layer_5="Interact"
 
 [physics]
 

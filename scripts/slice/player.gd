@@ -76,6 +76,8 @@ func _ready() -> void:
 	add_to_group("player")
 	ray.target_position = Vector3(0, 0, -interact_distance)
 	ray.add_exception(self)
+	# Look-at targets are world props and people (customers, Dre, clerks).
+	ray.collision_mask = PhysicsLayers.WORLD | PhysicsLayers.NPCS | PhysicsLayers.INTERACT
 	_cam_shape.radius = camera_radius
 	_apply_settings()
 	Settings.changed.connect(_on_settings_changed)
@@ -165,6 +167,19 @@ func teleport(pos: Vector3, yaw: float = rotation.y) -> void:
 	_place_bodies(pos)
 	if camera.top_level:
 		_update_camera(0.0, pos + head.position)
+
+
+## Moves the player with something they stand in (a train car): the camera pivot and
+## the smoothing positions move too, so the third-person view doesn't trail behind.
+func carry(to: Vector3, turn := 0.0) -> void:
+	var shift := to - global_position
+	global_position = to
+	_prev_pos += shift
+	_pivot += shift
+	if turn != 0.0:
+		rotate_y(turn)
+		_body_yaw += turn
+		_face += turn
 
 
 func toggle_view() -> void:

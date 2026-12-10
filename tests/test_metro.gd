@@ -81,6 +81,8 @@ func _initialize() -> void:
 	await physics_frame
 	await physics_frame
 	check(gate.open, "gate opens once paid")
+	check(gate.collision_layer & player.ray.collision_mask and not (gate.collision_layer & player.collision_mask), "open gate: walk through, still lookable")
+	check(gate.get_prompt(player).begins_with("Fare paid"), "paid prompt shows")
 
 	# Walk from the street through the paid gate up the ramp to the platform.
 	var st = data.station("ashford")
