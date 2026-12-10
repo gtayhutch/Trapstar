@@ -62,6 +62,7 @@ func _ready() -> void:
 		timetables[l.id] = MetroTimetable.new(l, data)
 		_find_crossings(l)
 		_build_structure(l)
+	_road_cells.clear()  # only needed while placing columns
 	for st in data.stations:
 		_build_station(st)
 	if build_trains:
@@ -427,6 +428,46 @@ func _find_crossings(l: MetroData.Line) -> void:
 	_crossings[l.id] = out
 
 
+## Road segments by 32 m cell, for keeping columns out of the roadway: [a, b, half width].
+var _road_cells := {}
+## Where every column stands (x, ground y, z), for tests and the map.
+var columns: Array[Vector3] = []
+
+
+func _in_roadway(p: Vector2) -> bool:
+	if _road_cells.is_empty() and _map and not _map.data.is_empty():
+		for r in _map.data.roads:
+			if r.c == "pedestrian":
+				continue
+			var pts: PackedVector2Array = MapBuilder._pts(r.pts)
+			var half := float(r.w) * 0.5
+			for i in pts.size() - 1:
+				var lo := pts[i].min(pts[i + 1]) - Vector2.ONE * half
+				var hi := pts[i].max(pts[i + 1]) + Vector2.ONE * half
+				for gz in range(floori(lo.y / 32.0), floori(hi.y / 32.0) + 1):
+					for gx in range(floori(lo.x / 32.0), floori(hi.x / 32.0) + 1):
+						var key := Vector2i(gx, gz)
+						if not _road_cells.has(key):
+							_road_cells[key] = []
+						_road_cells[key].append([pts[i], pts[i + 1], half])
+	for seg: Array in _road_cells.get(Vector2i(floori(p.x / 32.0), floori(p.y / 32.0)), []):
+		if Geometry2D.get_closest_point_to_segment(p, seg[0], seg[1]).distance_to(p) < float(seg[2]):
+			return true
+	return false
+
+
+## Lateral offset for a column at s: `lateral` unless that stands in a roadway (a line that
+## runs up a street), in which case it moves out past the curb, like the L over a street.
+## NAN if there's no curb within 12 m.
+func _column_lateral(l: MetroData.Line, s: float, lateral: float, outward: float) -> float:
+	var lat := lateral
+	for i in 24:
+		if not _in_roadway(l.offset_point(s, lat)):
+			return lat if i == 0 else lat + outward * 0.4  # a little clear of the curb
+		lat += outward * 0.5
+	return NAN  # roadway all the way out (a crossing street): no column here
+
+
 func _on_street(l: MetroData.Line, s: float, margin := 0.0) -> bool:
 	for c in _crossings.get(l.id, []):
 		if absf(s - float(c[0])) < float(c[1]) + margin:
@@ -556,9 +597,16 @@ func _build_structure(l: MetroData.Line) -> void:
 			n_col += 1
 			var ch: Chunk = chunks.get(int(cs / CHUNK), chunks.values()[0])
 			var in_hole := _ramp_hole(l, cs) != null
-			for e in [l.deck.x + 0.35, l.deck.y - 0.35]:
+			for e0 in [l.deck.x + 0.35, l.deck.y - 0.35]:
+				var e := _column_lateral(l, cs, e0, signf(e0 - deck_mid))
+				if is_nan(e):
+					continue
+				if not is_equal_approx(e, e0):
+					# a beam out from the deck to a column standing past the curb
+					ch.add("girder", _frame(l, cs, (e + e0) * 0.5, deck_top - 1.5), Vector3(0.5, 0.6, absf(e - e0) + 0.6), true)
 				var p := l.offset_point(cs, e)
 				var gy := ground(p.x, p.y) - 0.3
+				columns.append(Vector3(p.x, gy + 0.3, p.y))
 				var top := deck_top - 1.2
 				var h := maxf(0.5, top - gy)
 				ch.add("girder", _frame(l, cs, e, gy + h * 0.5), Vector3(0.55, h, 0.55), true)

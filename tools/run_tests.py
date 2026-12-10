@@ -82,7 +82,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("tests", nargs="*")
     ap.add_argument("--godot")
-    ap.add_argument("--timeout", type=int, default=900, help="seconds per test (default 900)")
+    ap.add_argument("--timeout", type=int, default=400, help="seconds per test (default 400)")
     args = ap.parse_args()
     godot = find_godot(args.godot)
     os.makedirs(LOG_DIR, exist_ok=True)

@@ -564,19 +564,6 @@ func _uv(shape: Dictionary, p: Vector2) -> Vector2:
 	return Vector2(q.dot(Vector2(-d.y, d.x)) - float(shape.u0), q.dot(d)) / tile
 
 
-## True if p-q lies on an edge of the current terrain triangle.
-static func _on_tri_edge(job: GroundJob, p: Vector2, q: Vector2) -> bool:
-	var tri: PackedVector2Array = job.plane[0]
-	for k in 3:
-		var a := tri[k]
-		var b := tri[(k + 1) % 3]
-		var ab := b - a
-		var l := ab.length()
-		if absf(ab.cross(p - a)) / l < 0.002 and absf(ab.cross(q - a)) / l < 0.002:
-			return true
-	return false
-
-
 ## Curb faces along the edges of a sunken piece where the neighbouring ground is higher.
 func _walls(job: GroundJob, poly: PackedVector2Array, v: PackedVector3Array, layer: int) -> void:
 	var n := poly.size()
@@ -588,8 +575,9 @@ func _walls(job: GroundJob, poly: PackedVector2Array, v: PackedVector3Array, lay
 		var length := e.length()
 		if length < 0.01:
 			continue
-		if _on_tri_edge(job, p, q):
-			continue # the next terrain triangle carries on the same surface
+		# (No skip for edges on a terrain triangle's edge: a curb that runs exactly along a
+		# grid line would lose its face. The layer probe below already skips edges where the
+		# next triangle carries on the same surface.)
 		var out := Vector2(e.y, -e.x) / length if ccw else Vector2(-e.y, e.x) / length
 		var probe := (p + q) * 0.5 + out * PROBE
 		var nl := layer_at(probe)
@@ -665,11 +653,52 @@ func _add_meshes(meshes: Dictionary) -> void:
 		mi.mesh = mesh
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		map.add_child(mi)
+		if map.build_collision and not Engine.is_editor_hint():
+			var body := StaticBody3D.new()
+			body.name = "Body"
+			var cs := CollisionShape3D.new()
+			var shape := ConcavePolygonShape3D.new()
+			shape.set_faces(collision_faces(mesh))
+			cs.shape = shape
+			body.add_child(cs)
+			mi.add_child(body)
+
+
+## How far a curb's foot is pulled out into the street in the collision, so the 14 cm step
+## becomes a ramp a walking capsule rides up (0.14 m over 0.35 m is about 22 degrees).
+const CURB_RAMP := 0.35
+
+
+## The ground's collision: the drawn surface itself (so feet, wheels and rays meet the asphalt
+## where it is drawn), except that the vertical curb faces lean out into ramps.
+static func collision_faces(mesh: ArrayMesh) -> PackedVector3Array:
+	var faces := PackedVector3Array()
+	for si in mesh.get_surface_count():
+		var arr := mesh.surface_get_arrays(si)
+		var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var norms: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+		var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+		var count := idx.size() if not idx.is_empty() else verts.size()
+		for t in range(0, count, 3):
+			var ids := [idx[t], idx[t + 1], idx[t + 2]] if not idx.is_empty() else [t, t + 1, t + 2]
+			var tri := [verts[ids[0]], verts[ids[1]], verts[ids[2]]]
+			var n: Vector3 = norms[ids[0]]
+			if absf(n.y) < 0.2:
+				# a curb face: its normal points to the street side; move the bottom edge out
+				var top := maxf(tri[0].y, maxf(tri[1].y, tri[2].y))
+				var out := Vector3(n.x, 0, n.z).normalized() * CURB_RAMP
+				for k in 3:
+					if tri[k].y < top - 0.05:
+						tri[k] += out
+			faces.append(tri[0])
+			faces.append(tri[1])
+			faces.append(tri[2])
+	return faces
 
 
 # ---------------------------------------------------------------- cache
 
-const VERSION := 2 ## bump when the meshing changes, to drop old caches
+const VERSION := 3 ## bump when the meshing changes, to drop old caches
 const CACHE_DIR := "user://cache/ground/"
 
 

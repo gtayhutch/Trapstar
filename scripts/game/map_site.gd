@@ -86,6 +86,7 @@ static func drop_to_floor(node: Node3D) -> void:
 	var p := node.global_position
 	var q := PhysicsRayQueryParameters3D.create(p + Vector3.UP * 20.0, p + Vector3.DOWN * 20.0)
 	q.collide_with_areas = false
+	q.collision_mask = PhysicsLayers.WORLD  # the ground, not whoever stands on it
 	var hit := space.intersect_ray(q)
 	if not hit.is_empty():
 		node.global_position.y = hit.position.y

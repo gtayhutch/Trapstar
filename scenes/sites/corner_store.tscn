@@ -104,7 +104,8 @@ size = Vector3(7.3, 8.65, 22.6)
 [node name="CornerStore" type="Node3D" unique_id=152523491]
 script = ExtResource("1_bc6es")
 map_id = "store"
-clear_size = Vector2(7, 6)
+clear_size = Vector2(7.4, 29)
+clear_offset = Vector2(0, -11.5)
 
 [node name="Floor" type="StaticBody3D" parent="." unique_id=904021442]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.05, 0)
@@ -470,7 +471,7 @@ transform = Transform3D(0.9848077, 0, -0.17364818, 0, 1, 0, 0.17364818, 0, 0.984
 [node name="Model" type="Node3D" parent="Shop/Counter/CandyB" unique_id=1711027807 instance=ExtResource("11_63vun")]
 transform = Transform3D(0.6, 0, 0, 0, 0.6, 0, 0, 0, 0.6, 0, 0, 0)
 
-[node name="Clerk" type="StaticBody3D" parent="Shop" unique_id=493012155]
+[node name="Clerk" type="StaticBody3D" parent="Shop" groups=["camera_ignore"] unique_id=493012155]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.85, -1)
 
 [node name="Mesh" type="MeshInstance3D" parent="Shop/Clerk" unique_id=439285646]

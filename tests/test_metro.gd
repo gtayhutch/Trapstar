@@ -51,24 +51,16 @@ func _initialize() -> void:
 	var cols := 0
 	var solid := 0
 	var on_road: Array[String] = []
-	for l in data.lines.values():
-		var cs: float = metro.COLUMN_STEP * 0.5
-		while cs < l.length:
-			if not metro._on_street(l, cs, 0.8):
-				for e in [l.deck.x + 0.35, l.deck.y - 0.35]:
-					var p2: Vector2 = l.offset_point(cs, e)
-					var g: Vector3 = metro.to_global(Vector3(p2.x, 0.0, p2.y))
-					var knee := Vector3(g.x, map.ground_height(g.x, g.z) + 1.0, g.z)
-					cols += 1
-					var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(knee + Vector3(2.0, 0, 0), knee))
-					if not hit.is_empty() and Vector2(hit.position.x - knee.x, hit.position.z - knee.z).length() < 0.8:
-						solid += 1
-					var road := _road_at(map, Vector2(g.x, g.z))
-					# TODO(world pass): the Packers shuttle runs up Rosine and its columns stand
-					# in the roadway; check it too once they move to the curbs.
-					if road != "" and l.id != "packers":
-						on_road.append("%s@%.0f %s" % [l.id, cs, road])
-			cs += metro.COLUMN_STEP
+	for c: Vector3 in metro.columns:
+		var g: Vector3 = metro.to_global(c)
+		var knee := Vector3(g.x, map.ground_height(g.x, g.z) + 1.0, g.z)
+		cols += 1
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(knee + Vector3(2.0, 0, 0), knee))
+		if not hit.is_empty() and Vector2(hit.position.x - knee.x, hit.position.z - knee.z).length() < 0.8:
+			solid += 1
+		var road := _road_at(map, Vector2(g.x, g.z))
+		if road != "":
+			on_road.append("(%.0f, %.0f) %s" % [g.x, g.z, road])
 	check(cols > 40, "columns placed (%d)" % cols)
 	check(solid >= cols * 0.95, "columns are solid at the ground (%d of %d)" % [solid, cols])
 	check(on_road.is_empty(), "no column stands in a roadway %s" % [on_road.slice(0, 5)])

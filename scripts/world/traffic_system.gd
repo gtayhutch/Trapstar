@@ -111,8 +111,11 @@ func _build_network() -> void:
 				var hit := _meet(s, t)
 				if hit.is_empty():
 					continue
+				# keyed the same whichever road came first, so a crossing is linked once
 				var pair := Vector2i(mini(s.x, t.x), maxi(s.x, t.x))
-				var where := Vector2i(roundi(hit[0] / 4.0), roundi(hit[1] / 4.0))
+				var on_lo: float = hit[0] if s.x < t.x else hit[1]
+				var on_hi: float = hit[1] if s.x < t.x else hit[0]
+				var where := Vector2i(roundi(on_lo / 4.0), roundi(on_hi / 4.0))
 				var id := "%d_%d_%d_%d" % [pair.x, pair.y, where.x, where.y]
 				if seen.has(id):
 					continue
@@ -197,8 +200,10 @@ func advance(v: Vehicle, step: float) -> void:
 	var new := old + step * v.dirn
 	var allowed: Array = v.cfg.roads
 	var length := road_length(v.road)
-	# crossings passed on the way
-	for l: Array in _links[v.road]:
+	# crossings passed on the way, in the order they come (links are sorted by distance)
+	var links: Array = _links[v.road]
+	for li in links.size():
+		var l: Array = links[li] if v.dirn > 0.0 else links[links.size() - 1 - li]
 		var at: float = l[0]
 		var passed := (at > old and at <= new) if v.dirn > 0.0 else (at < old and at >= new)
 		if not passed:
@@ -265,8 +270,12 @@ func clear_ahead(v: Vehicle) -> float:
 			if ped.global_position.distance_squared_to(p) < 900.0:
 				others.append(ped.global_position)
 	for o in vehicles:
-		if o != v and o.visible:
-			others.append(o.global_position - o.global_basis.z * (o.cfg.size as Vector3).z * 0.5)
+		if o != v and o.visible and o.global_position.distance_squared_to(p) < 1600.0:
+			# rear, middle and front: a car crossing ahead blocks along its whole length
+			var hl: float = (o.cfg.size as Vector3).z * 0.5
+			others.append(o.global_position - o.global_basis.z * hl)
+			others.append(o.global_position)
+			others.append(o.global_position + o.global_basis.z * hl)
 	for q in others:
 		var rel := q - p
 		var ahead := rel.dot(fwd) - half_len
@@ -331,6 +340,12 @@ func _spawn_near(v: Vehicle, cp: Vector3) -> bool:
 		var dd := Vector2(cp.x, cp.z).distance_to(p)
 		if dd < spawn_min or dd > spawn_max:
 			continue
+		var taken := false
+		for o in vehicles:
+			if o != v and o.visible and Vector2(o.global_position.x, o.global_position.z).distance_to(p) < 15.0:
+				taken = true
+		if taken:
+			continue  # another vehicle is already there
 		v.process_mode = Node.PROCESS_MODE_INHERIT
 		v.place(r, d, 1.0 if _rng.randf() < 0.5 else -1.0)
 		v.visible = true

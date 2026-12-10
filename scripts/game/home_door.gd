@@ -65,6 +65,7 @@ func _find_wall() -> void:
 	for dir in [global_basis.x, -global_basis.x]:
 		var q := PhysicsRayQueryParameters3D.create(origin, origin + dir * search_distance)
 		q.collide_with_areas = false
+		q.collision_mask = PhysicsLayers.WORLD  # walls, not a passing car or person
 		q.exclude = skip
 		var hit := space.intersect_ray(q)
 		if hit.is_empty():
@@ -82,6 +83,7 @@ func _find_wall() -> void:
 	# Floor height a step out from the wall (straight down the wall face could hit a cornice).
 	var out := p + n * 0.8
 	var fq := PhysicsRayQueryParameters3D.create(Vector3(out.x, origin.y + 3.0, out.z), Vector3(out.x, origin.y - 10.0, out.z))
+	fq.collision_mask = PhysicsLayers.WORLD
 	fq.exclude = skip
 	var floor_hit := space.intersect_ray(fq)
 	var y: float = floor_hit.position.y if not floor_hit.is_empty() else global_position.y
