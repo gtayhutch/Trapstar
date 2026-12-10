@@ -390,6 +390,8 @@ func _free_fraction(from: Vector3, offset: Vector3) -> float:
 	q.shape = _cam_shape
 	q.transform = Transform3D(Basis.IDENTITY, from)
 	q.motion = offset
+	# Walls and cars stop the camera; people and walk-through things (an open gate) don't.
+	q.collision_mask = PhysicsLayers.WORLD | PhysicsLayers.VEHICLES
 	var exclude: Array[RID] = [get_rid()]
 	var last := 1.0
 	for i in 4:
@@ -400,6 +402,7 @@ func _free_fraction(from: Vector3, offset: Vector3) -> float:
 		last = r[0]
 		var probe := PhysicsShapeQueryParameters3D.new()
 		probe.shape = _cam_shape
+		probe.collision_mask = q.collision_mask
 		probe.exclude = exclude
 		probe.transform = Transform3D(Basis.IDENTITY, from + offset * r[1])
 		var hits := space.intersect_shape(probe, 8)

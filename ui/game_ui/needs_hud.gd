@@ -184,6 +184,8 @@ func _lock_player() -> Node:
 	var ui := get_node_or_null("/root/GameUI")
 	if ui and ui.has_method("close"):
 		ui.close()
+	# A shop counter hands movement back when it closes, so close it before locking.
+	get_tree().call_group(&"shop_menu", &"close_menu")
 	var p := get_tree().get_first_node_in_group("player")
 	if p and p.has_method("set_input_locked") and not p.input_locked:
 		p.set_input_locked(true)

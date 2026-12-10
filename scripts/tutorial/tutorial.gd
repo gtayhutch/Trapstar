@@ -93,6 +93,7 @@ func _ready() -> void:
 	_build_subtitle()
 	_build_marker.call_deferred()
 	Economy.cash_changed.connect(_on_cash_changed)
+	set_process(false)  # nothing to run until the parts are found
 	_start.call_deferred()
 
 
@@ -102,7 +103,10 @@ func _start() -> void:
 	var router := get_node_or_null("/root/SceneRouter")
 	if router and router.is_busy():
 		await router.scene_changed
+	if not is_inside_tree():
+		return  # left the game while it was loading
 	_find_parts()
+	set_process(true)
 
 
 func _find_parts() -> void:

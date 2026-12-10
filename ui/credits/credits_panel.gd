@@ -57,6 +57,14 @@ func _ready() -> void:
 	_back.custom_minimum_size = Vector2(160, 48)
 	_back.size_flags_horizontal = Control.SIZE_SHRINK_END
 	_back.pressed.connect(close)
+	# The only thing to focus here: keep Tab and the arrows from reaching the menu behind.
+	var self_path := NodePath(".")
+	_back.focus_neighbor_left = self_path
+	_back.focus_neighbor_right = self_path
+	_back.focus_neighbor_top = self_path
+	_back.focus_neighbor_bottom = self_path
+	_back.focus_next = self_path
+	_back.focus_previous = self_path
 	v.add_child(_back)
 
 

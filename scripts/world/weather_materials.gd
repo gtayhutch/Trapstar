@@ -156,6 +156,11 @@ static func _to_shader_material(m: BaseMaterial3D) -> ShaderMaterial:
 	if m is ORMMaterial3D:
 		# One packed texture: occlusion in R, roughness in G, metallic in B.
 		var orm: Texture2D = (m as ORMMaterial3D).orm_texture
+		if orm:
+			# Godot's ORM shader uses the packed values as they are (no metallic/roughness
+			# multiplier), so don't scale them by the material's unused 0.0 metallic.
+			sm.set_shader_parameter("metallic", 1.0)
+			sm.set_shader_parameter("roughness", 1.0)
 		sm.set_shader_parameter("texture_roughness", orm)
 		sm.set_shader_parameter("roughness_channel", Vector4(0, 1, 0, 0))
 		sm.set_shader_parameter("texture_metallic", orm)
@@ -341,7 +346,7 @@ void fragment() {
 static func _porosity(m: BaseMaterial3D) -> float:
 	if m.has_meta(&"weather_porous"):
 		return float(m.get_meta(&"weather_porous"))
-	var metal := m.metallic if m.metallic_texture == null else 0.5
+	var metal := m.metallic if not _has_metal_tex(m) else 0.5
 	return clampf(1.0 - metal * 0.7, 0.2, 1.0) * (0.6 if m.roughness < 0.3 else 1.0)
 
 

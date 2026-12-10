@@ -78,7 +78,11 @@ func _input(event: InputEvent) -> void:
 		# Left click on the button being rebound binds the left button (so it can be
 		# put back); a left click anywhere else just stops listening and goes through.
 		var b: Button = _bind_buttons.get(listening_action)
-		if b and b.get_global_rect().has_point(event.position):
+		if b and event.double_click and _visible_rect(b).has_point(event.position):
+			# The second half of the double click that started listening: not a choice.
+			get_viewport().set_input_as_handled()
+			return
+		if b and _visible_rect(b).has_point(event.position):
 			var m := InputEventMouseButton.new()
 			m.button_index = MOUSE_BUTTON_LEFT
 			chosen = m
@@ -86,7 +90,7 @@ func _input(event: InputEvent) -> void:
 			_stop_listening()
 			return
 	elif event is InputEventMouseButton and event.pressed and event.button_index not in [
-			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN, MOUSE_BUTTON_WHEEL_LEFT, MOUSE_BUTTON_WHEEL_RIGHT]:
 		var m := InputEventMouseButton.new()
 		m.button_index = event.button_index
 		chosen = m
@@ -100,13 +104,24 @@ func _input(event: InputEvent) -> void:
 				Settings.REBINDABLE[swapped], Settings.event_label(Settings.get_binding(swapped))]
 
 
+## The part of a control that is on screen: its rect cut down to any scroll view it sits in.
+func _visible_rect(c: Control) -> Rect2:
+	var r := c.get_global_rect()
+	var n := c.get_parent()
+	while n:
+		if n is ScrollContainer:
+			r = r.intersection((n as ScrollContainer).get_global_rect())
+		n = n.get_parent()
+	return r
+
+
 ## Starts waiting for a key for action. Exposed for tests.
 func start_listening(action: StringName) -> void:
 	_stop_listening()
 	listening_action = action
 	var b: Button = _bind_buttons[action]
 	b.text = "Press a key..."
-	_hint_label.text = "Press a key or mouse button. Esc cancels."
+	_hint_label.text = "Press a key or mouse button (click this button again for the left button). Esc cancels."
 
 
 func _stop_listening() -> void:
