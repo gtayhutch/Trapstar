@@ -487,16 +487,18 @@ const LAYER_MAT := {Layer.ROAD: "MI_Asphalt", Layer.APRON: "MI_AlleyGround", Lay
 
 ## Emits one flat piece lying inside the job's terrain triangle.
 func _emit_piece(job: GroundJob, poly: PackedVector2Array, si: int, col: Color) -> void:
-	var count := poly.size()
-	if count < 3:
+	if poly.size() < 3:
 		return
 	var idx: PackedInt32Array
-	if count == 3:
+	if poly.size() == 3:
 		idx = PackedInt32Array([0, 1, 2])
 	else:
-		idx = Geometry2D.triangulate_polygon(poly)
+		var tri := _triangulate(poly)
+		poly = tri[0]
+		idx = tri[1]
 		if idx.is_empty():
 			return
+	var count := poly.size()
 	var layer: int = Layer.YARD if si < 0 else int(_shapes[si].layer)
 	var mat_key: String = LAYER_MAT.get(layer, "ground")
 	var buf := _buf(job, mat_key)
@@ -517,9 +519,14 @@ func _emit_piece(job: GroundJob, poly: PackedVector2Array, si: int, col: Color) 
 	# flat piece: one normal and tangent for all of it
 	var nrm := Vector3(-float(job.plane[2]), 1.0, -float(job.plane[3])).normalized()
 	if not flat:
-		var a := buf.v[start + idx[0]]
-		nrm = (buf.v[start + idx[1]] - a).cross(buf.v[start + idx[2]] - a)
-		nrm = (nrm * signf(nrm.y)).normalized() if nrm.length_squared() > 1e-12 else Vector3.UP
+		# sloped apron: the area-weighted normal of all its triangles (one sliver triangle
+		# alone can point anywhere, and a sideways normal reads as a curb face)
+		nrm = Vector3.ZERO
+		for t in range(0, idx.size(), 3):
+			var a := buf.v[start + idx[t]]
+			var tn := (buf.v[start + idx[t + 1]] - a).cross(buf.v[start + idx[t + 2]] - a)
+			nrm += tn * signf(tn.y)
+		nrm = nrm.normalized() if nrm.length_squared() > 1e-12 else Vector3.UP
 	var tan_dir := Vector3.RIGHT
 	var along := Vector3.BACK
 	if kit:
@@ -559,6 +566,52 @@ func _emit_piece(job: GroundJob, poly: PackedVector2Array, si: int, col: Color) 
 	if layer == Layer.ROAD or layer == Layer.APRON:
 		var vs := buf.v.slice(start, start + count)
 		_walls(job, poly, vs, layer)
+
+
+## Triangles for a cut piece, as [points, indices]. Geometry2D.triangulate_polygon (ear
+## clipping) gives up on the pieces the clipper sometimes returns: repeated or collinear
+## points, or an outline that touches itself. A dropped piece was a hole in the ground with
+## no collision (the player fell through), so this falls back step by step.
+static func _triangulate(poly: PackedVector2Array) -> Array:
+	var idx := Geometry2D.triangulate_polygon(poly)
+	if not idx.is_empty():
+		return [poly, idx]
+	# 1. drop repeated and collinear points, then try again
+	var clean := _clean(poly)
+	if clean.size() < 3:
+		return [poly, PackedInt32Array()]
+	idx = Geometry2D.triangulate_polygon(clean)
+	if not idx.is_empty():
+		return [clean, idx]
+	# 2. Delaunay over the outline, keeping the triangles that lie inside it
+	var del := Geometry2D.triangulate_delaunay(clean)
+	for t in range(0, del.size(), 3):
+		var c := (clean[del[t]] + clean[del[t + 1]] + clean[del[t + 2]]) / 3.0
+		if Geometry2D.is_point_in_polygon(c, clean):
+			idx.append_array([del[t], del[t + 1], del[t + 2]])
+	return [clean, idx]
+
+
+## The polygon without repeated points or points on a straight run.
+static func _clean(poly: PackedVector2Array) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for p in poly:
+		if out.is_empty() or out[out.size() - 1].distance_squared_to(p) > 1e-8:
+			out.append(p)
+	if out.size() > 1 and out[0].distance_squared_to(out[out.size() - 1]) <= 1e-8:
+		out.remove_at(out.size() - 1)
+	var changed := true
+	while changed and out.size() > 3:
+		changed = false
+		for k in out.size():
+			var a := out[(k + out.size() - 1) % out.size()]
+			var b := out[k]
+			var c := out[(k + 1) % out.size()]
+			if absf((b - a).cross(c - b)) <= 1e-6 * maxf((c - a).length(), 1e-3):
+				out.remove_at(k)
+				changed = true
+				break
+	return out
 
 
 func _uv(shape: Dictionary, p: Vector2) -> Vector2:
@@ -707,7 +760,7 @@ static func collision_faces(mesh: ArrayMesh) -> PackedVector3Array:
 
 # ---------------------------------------------------------------- cache
 
-const VERSION := 3 ## bump when the meshing changes, to drop old caches
+const VERSION := 4 ## bump when the meshing changes, to drop old caches
 const CACHE_DIR := "user://cache/ground/"
 
 
