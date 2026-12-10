@@ -26,6 +26,18 @@ func _initialize() -> void:
 	check(menu.get_node("%LoadGameButton").disabled, "load disabled with no saves")
 
 	# New game in slot 2 (index 1).
+	# Credits list every attribution the licences require.
+	menu.get_node("%CreditsButton").pressed.emit()
+	var credits = menu._credits
+	check(credits.visible, "credits open")
+	var all_text := JSON.stringify(credits.sections())
+	for who in ["OpenStreetMap", "USGS", "City of Chicago", "99.Miles", "gloriosa", "Daniel Zhabotinsky",
+			"f90", "fredbear1211", "hamma085", "bgrondeau", "obscure music", "OGA-BY"]:
+		check(all_text.contains(who), "credits name %s" % who)
+	credits.close()
+	check(not credits.visible, "credits close")
+	check(menu.get_node("%Subtitle").text.begins_with(load("res://scripts/map/map_names.gd").neighborhood().to_upper()), "menu subtitle uses the map's neighborhood name")
+
 	menu.get_node("%NewGameButton").pressed.emit()
 	check(menu.get_node("%SlotPanel").visible, "slot panel opens")
 	check(menu.get_node("%SlotList").get_child_count() == saves.SLOT_COUNT, "one row per slot")

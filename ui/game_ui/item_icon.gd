@@ -70,7 +70,7 @@ func _draw() -> void:
 			var pts := PackedVector2Array()
 			for i in 17:
 				var t := float(i) / 16.0
-				pts.append(p.call(0.5 + sin(t * PI) * 0.26 * (1.0 if i < 9 else 1.0), 0.12 + t * 0.7))
+				pts.append(p.call(0.5 + sin(t * PI) * 0.26, 0.12 + t * 0.7))
 			for i in range(16, -1, -1):
 				var t := float(i) / 16.0
 				pts.append(p.call(0.5 - sin(t * PI) * 0.26, 0.12 + t * 0.7))

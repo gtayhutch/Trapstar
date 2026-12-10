@@ -65,6 +65,14 @@ func _initialize() -> void:
 	check(w._sim.snow_cover < 0.05, "snow melted (%.2f)" % w._sim.snow_cover)
 	w.set_forced(-1)
 
+	# Settle (F10) on dry weather dries everything at once.
+	w.set_forced(w.Kind.RAIN)
+	w.settle()
+	w.set_forced(w.Kind.CLEAR)
+	w.settle()
+	check(w._sim.wetness == 0.0 and w._sim.puddles == 0.0 and w._sim.snow_cover == 0.0, "settle on clear dries out")
+	w.set_forced(-1)
+
 	# Material layer: a plain prop material converts, glass and lamps don't.
 	var wm = load("res://scripts/world/weather_materials.gd")
 	var plain := StandardMaterial3D.new()

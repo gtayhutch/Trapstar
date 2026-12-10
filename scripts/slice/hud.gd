@@ -57,7 +57,7 @@ func _on_prompt_changed(text: String) -> void:
 	var has_key := text.begins_with(KEY_TAG)
 	_prompt_icon.visible = has_key
 	if _prompt_key:
-		_prompt_key.text = _action_key("interact")
+		_set_key_text(_action_key("interact"))
 	_prompt.text = text.substr(KEY_TAG.length()) if has_key else text
 	_prompt_row.visible = text != ""
 
@@ -178,9 +178,12 @@ func _icon_row(art: String, tint: bool) -> HBoxContainer:
 	return row
 
 
+## Long names like "Right Mouse" get a smaller font so they stay on the keycap.
+func _set_key_text(key: String) -> void:
+	_prompt_key.text = key
+	_prompt_key.add_theme_font_size_override("font_size", 24 if key.length() <= 3 else (15 if key.length() <= 6 else 10))
+
+
+## The key or button bound to an action, as Settings shows it (mouse rebinds too).
 static func _action_key(action: String) -> String:
-	for e in InputMap.action_get_events(action):
-		if e is InputEventKey:
-			var code: int = e.physical_keycode if e.physical_keycode != 0 else e.keycode
-			return OS.get_keycode_string(code).left(3)
-	return "E"
+	return Settings.event_label(Settings.get_binding(StringName(action)))

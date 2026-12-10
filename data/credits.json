@@ -1,0 +1,46 @@
+{
+  "_note": "Shown on the Credits screen (main menu). Keep in step with assets/buildings/CREDITS.md, assets/audio/music/README.md and docs/map_data.md. Licences that require attribution must stay listed here.",
+  "sections": [
+    {
+      "title": "Map data",
+      "lines": [
+        "Map data © OpenStreetMap contributors, available under the Open Database License (ODbL), via Overture Maps Foundation.",
+        "Elevation and building heights derived from USGS 3D Elevation Program lidar.",
+        "Building and business data from the City of Chicago Data Portal. Places data from Overture Maps Foundation (CDLA Permissive 2.0)."
+      ]
+    },
+    {
+      "title": "Building and street models (CC BY 4.0)",
+      "note": "Used under the Creative Commons Attribution 4.0 license, creativecommons.org/licenses/by/4.0. Resized, merged and re-textured for the game.",
+      "lines": [
+        "\"Chicago buildings\" and \"Realistic chicago buildings\" by 99.Miles",
+        "\"Apartment building 07\" by gloriosa",
+        "\"Brownstone Building Set - Low poly model\" by Daniel Zhabotinsky",
+        "\"CHICAGO BUILDING\" by f90",
+        "\"City Apartment Building\" by fredbear1211",
+        "\"Midwestern Apartment 1\" by hamma085",
+        "\"Stop Sign (weathered)\" by bgrondeau",
+        "All from sketchfab.com"
+      ]
+    },
+    {
+      "title": "Music",
+      "lines": [
+        "Menu theme: \"ambient trap song (instrumental)\" by obscure music, OGA-BY 3.0, opengameart.org"
+      ]
+    },
+    {
+      "title": "Free assets (CC0)",
+      "lines": [
+        "Kenney (kenney.nl): city kits, car kit, furniture, food, survival, characters, UI and sound effects",
+        "Quaternius (quaternius.com): downtown buildings and townspeople"
+      ]
+    },
+    {
+      "title": "Made with",
+      "lines": [
+        "Godot Engine (godotengine.org), MIT license. Jolt Physics, MIT license."
+      ]
+    }
+  ]
+}

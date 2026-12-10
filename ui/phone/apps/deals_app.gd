@@ -1,8 +1,6 @@
 extends PhoneApp
 ## Deals: order requests waiting on an answer, accepted meetups, and history.
 
-const MessagesApp := preload("res://ui/phone/apps/messages_app.gd")
-
 
 func _init() -> void:
 	super()
@@ -60,8 +58,7 @@ func _card(d: Dictionary) -> Control:
 			var btns := UiKit.hbox(8)
 			var yes := UiKit.flat_button("Accept", Color(0.25, 0.6, 0.3), 17)
 			yes.pressed.connect(func() -> void:
-				Phone.accept_deal(int(d.id))
-				Sfx.play_ui(self, Sfx.BUY, -10.0))
+				Sfx.play_ui(self, Sfx.BUY if Phone.accept_deal(int(d.id)) else Sfx.ERROR, -10.0))
 			var no := UiKit.flat_button("Decline", Color(0.35, 0.35, 0.37), 17)
 			no.pressed.connect(func() -> void: Phone.decline_deal(int(d.id)))
 			var chat := UiKit.flat_button("Chat", Color(0.25, 0.4, 0.65), 17)

@@ -126,6 +126,15 @@ theme_type_variation = &"MenuButtonFlat"
 text = "Settings"
 alignment = 0
 
+[node name="CreditsButton" type="Button" parent="Left/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(380, 60)
+layout_mode = 2
+size_flags_horizontal = 0
+theme_type_variation = &"MenuButtonFlat"
+text = "Credits"
+alignment = 0
+
 [node name="QuitButton" type="Button" parent="Left/Buttons"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(380, 60)

@@ -105,6 +105,11 @@ func _exit_tree() -> void:
 	# nothing samples a freed texture after the level is gone.
 	RenderingServer.global_shader_parameter_set(&"weather_cover_rect", Vector4.ZERO)
 	RenderingServer.global_shader_parameter_set(&"weather_cover_map", null)
+	if get_tree().node_added.is_connected(_on_node_added):
+		get_tree().node_added.disconnect(_on_node_added)
+	var settings := get_node_or_null("/root/Settings")
+	if settings and settings.changed.is_connected(_on_setting_changed):
+		settings.changed.disconnect(_on_setting_changed)
 
 
 func _physics_process(delta: float) -> void:
@@ -430,7 +435,9 @@ func _update_lightning(delta: float, w: Node) -> void:
 	if w.storm > 0.6 and not paused:
 		var cfg: WeatherConfig = w.config
 		var rate := cfg.lightning_per_minute if cfg else 0.3
-		if randf() < rate * delta:
+		# One game minute is one real second at time scale 1.
+		var minutes: float = delta * (clock.time_scale if clock else 1.0)
+		if randf() < rate * minutes:
 			strike()
 	if _flash_timer > 0.0:
 		_flash_timer -= delta

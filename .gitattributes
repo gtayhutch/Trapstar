@@ -15,3 +15,8 @@
 *.otf binary
 *.exe binary
 *.pck binary
+*.res binary
+*.scn binary
+*.ctex binary
+*.exr binary
+*.hdr binary

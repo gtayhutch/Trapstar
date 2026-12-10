@@ -394,10 +394,14 @@ func _refresh_text() -> void:
 	if _title == null:
 		return
 	var o := _objective()
-	_title.text = o[0]
-	_body.text = o[1]
+	if _title.text != o[0]:
+		_title.text = o[0]
+	if _body.text != o[1]:
+		_body.text = o[1]
 	var shown := mini(step + 1, STEPS.size() - 1)
-	_counter.text = "TUTORIAL COMPLETE" if STEPS[step] == &"done" else "TUTORIAL  %d / %d" % [shown, STEPS.size() - 1]
+	var counter := "TUTORIAL COMPLETE" if STEPS[step] == &"done" else "TUTORIAL  %d / %d" % [shown, STEPS.size() - 1]
+	if _counter.text != counter:
+		_counter.text = counter
 
 
 func _update_tip(delta: float) -> void:
@@ -423,6 +427,13 @@ func say(speaker: String, text: String) -> void:
 		_show_line()
 
 
+## A line the plug sends by text: shown as a subtitle and kept in the phone's
+## thread with them (no banner, the subtitle already shows it).
+func text(speaker: String, line: String) -> void:
+	say(speaker, line)
+	Phone.receive(Phone.SUPPLIER_ID, line, 0, false)
+
+
 func _say_for_step(id: StringName) -> void:
 	if _said_steps.has(id):
 		return
@@ -431,19 +442,23 @@ func _say_for_step(id: StringName) -> void:
 	var text_from := "%s  (TEXT)" % plug
 	match id:
 		&"plug":
-			say(text_from, "You up? Come see me. Alley off Pauline, north of 47th. Bring cash.")
+			text(text_from, "You up? Come see me. Alley off Pauline, north of 47th. Bring cash.")
 		&"buy_herb":
 			say(plug, "So you're %s. My cousin says you're good for it. Take three to start." % PlayerProfile.display_name)
 		&"store":
-			say(plug, "Don't walk around with it loose. Get baggies at the food mart on 47th, by Ashford.")
+			if _store == _plug:
+				# Small test levels have one shop that sells both.
+				say(plug, "Don't walk around with it loose. I got baggies too.")
+			else:
+				say(plug, "Don't walk around with it loose. Get baggies at the food mart on 47th, by Ashford.")
 		&"buy_bags":
 			say("CLERK", "Help you?")
 		&"hideout":
-			say(text_from, "Bag it up at your garage. Alley between Justina and Laughlin. Keep the door down.")
+			text(text_from, "Bag it up at your garage. Alley between Justina and Laughlin. Keep the door down.")
 		&"corner":
-			say(text_from, "Laughlin and 50th. I told some people you'd be out there.")
+			text(text_from, "Laughlin and 50th. I told some people you'd be out there.")
 		&"done":
-			say(text_from, "Heard you moved it all. Come see me when you're dry. Same alley.")
+			text(text_from, "Heard you moved it all. Come see me when you're dry. Same alley.")
 
 
 func _show_line() -> void:
@@ -784,7 +799,7 @@ func _show_intro() -> void:
 	v.grow_vertical = Control.GROW_DIRECTION_BOTH
 	card.add_child(v)
 	for line in [
-		["BACK OF THE YARDS", &"TitleLabel", 96],
+		[MapNames.neighborhood().to_upper(), &"TitleLabel", 96],
 		["Day %d,  %s" % [GameClock.day, GameClock.get_time_string()], &"AccentLabel", 30],
 		[PlayerProfile.display_name, &"DimLabel", 26],
 	]:

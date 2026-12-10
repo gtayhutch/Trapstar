@@ -3,8 +3,6 @@ extends Control
 ## Full pockets view (I key): every slot, drag to rearrange, right-click to
 ## split a stack, and details for the hovered or picked item.
 
-signal close_requested
-
 const SLOT_SIZE := 100.0
 
 var _grid: GridContainer

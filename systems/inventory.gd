@@ -228,15 +228,18 @@ func load_save_data(data: Dictionary) -> void:
 	slots.clear()
 	for i in config.slot_count:
 		slots.append({})
-	var saved: Array = data.get("slots", [])
+	var saved: Array = data.get("slots") if data.get("slots") is Array else []
 	for i in mini(saved.size(), slots.size()):
-		var entry: Array = saved[i]
-		if entry.size() != 2:
+		if not saved[i] is Array or (saved[i] as Array).size() != 2:
 			continue
-		var id := StringName(entry[0])
+		var entry: Array = saved[i]
+		var id := StringName(str(entry[0]))
 		if not ItemDB.has_item(id):
 			push_warning("Inventory: dropping unknown item '%s' from save" % id)
 			continue
-		slots[i] = {"id": id, "qty": int(entry[1])}
+		var qty := int(entry[1]) if (entry[1] is int or entry[1] is float) else 0
+		if qty <= 0:
+			continue
+		slots[i] = {"id": id, "qty": mini(qty, ItemDB.get_item(id).max_stack)}
 	selected = int(data.get("selected", 0))
 	inventory_changed.emit()

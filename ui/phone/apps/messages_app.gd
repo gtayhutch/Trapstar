@@ -114,8 +114,7 @@ func _deal_card(d: Dictionary) -> Control:
 			var yes := UiKit.flat_button("Accept", Color(0.25, 0.6, 0.3))
 			yes.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			yes.pressed.connect(func() -> void:
-				Phone.accept_deal(int(d.id))
-				Sfx.play_ui(self, Sfx.BUY, -10.0))
+				Sfx.play_ui(self, Sfx.BUY if Phone.accept_deal(int(d.id)) else Sfx.ERROR, -10.0))
 			var no := UiKit.flat_button("Decline", Color(0.35, 0.35, 0.37))
 			no.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			no.pressed.connect(func() -> void: Phone.decline_deal(int(d.id)))

@@ -27,7 +27,7 @@ func _ready() -> void:
 
 
 func can_afford(amount: int) -> bool:
-	return amount <= cash
+	return amount >= 0 and amount <= cash
 
 
 ## Adds cash. Returns the amount actually added (may be less if cash_cap is set).
@@ -98,8 +98,8 @@ func get_save_data() -> Dictionary:
 
 
 func load_save_data(data: Dictionary) -> void:
-	cash = int(data.get("cash", config.starting_cash))
-	bank = int(data.get("bank", config.starting_bank))
+	cash = maxi(int(data.get("cash", config.starting_cash)), 0)
+	bank = maxi(int(data.get("bank", config.starting_bank)), 0)
 	earned_today = int(data.get("earned_today", 0))
 	spent_today = int(data.get("spent_today", 0))
 	cash_changed.emit(cash, 0, "load")

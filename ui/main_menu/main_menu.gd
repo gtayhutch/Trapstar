@@ -1,5 +1,5 @@
 extends Control
-## Main menu: Continue, New Game, Load Game, Settings, Quit.
+## Main menu: Continue, New Game, Load Game, Settings, Credits, Quit.
 ## New Game and Load Game both open the slot panel on the right.
 ## Art and music come from UiArt paths; with none present the backdrop shader
 ## paints a placeholder skyline and the title is drawn in text.
@@ -10,6 +10,7 @@ enum PanelMode { NONE, NEW_GAME, LOAD_GAME }
 @onready var _new_button: Button = %NewGameButton
 @onready var _load_button: Button = %LoadGameButton
 @onready var _settings_button: Button = %SettingsButton
+@onready var _credits_button: Button = %CreditsButton
 @onready var _quit_button: Button = %QuitButton
 @onready var _version_label: Label = %VersionLabel
 @onready var _slot_panel: Control = %SlotPanel
@@ -28,15 +29,21 @@ enum PanelMode { NONE, NEW_GAME, LOAD_GAME }
 
 var _mode := PanelMode.NONE
 var _pending: Callable
+var _credits: CreditsPanel
 
 
 func _ready() -> void:
 	_version_label.text = "v%s" % ProjectSettings.get_setting("application/config/version", "0.0.0")
+	%Subtitle.text = "%s  ·  CHICAGO" % MapNames.neighborhood().to_upper()
 	_continue_button.pressed.connect(_on_continue)
 	_new_button.pressed.connect(_open_slots.bind(PanelMode.NEW_GAME))
 	_load_button.pressed.connect(_open_slots.bind(PanelMode.LOAD_GAME))
 	_settings_button.pressed.connect(_open_settings)
 	_settings.closed.connect(func(): _settings_button.grab_focus())
+	_credits = CreditsPanel.new()
+	add_child(_credits)
+	_credits_button.pressed.connect(_open_credits)
+	_credits.closed.connect(func(): _credits_button.grab_focus())
 	_quit_button.pressed.connect(SceneRouter.quit_game)
 	_back_button.pressed.connect(_close_slots)
 	_slot_list.slot_chosen.connect(_on_slot_chosen)
@@ -96,6 +103,11 @@ func _play_intro() -> void:
 		var drift := create_tween().set_loops().set_trans(Tween.TRANS_SINE)
 		drift.tween_property(_background, "scale", Vector2.ONE * 1.06, 30.0)
 		drift.tween_property(_background, "scale", Vector2.ONE, 30.0)
+
+
+func _open_credits() -> void:
+	_close_slots()
+	_credits.open()
 
 
 func _open_settings() -> void:
