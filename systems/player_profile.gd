@@ -22,6 +22,8 @@ var created := false
 ## Character Select turns it on for new games.
 var tutorial_done := true
 var tutorial_step := 0
+## Sales made during the tutorial, kept so a reload mid-tutorial counts them.
+var tutorial_sales := 0
 
 
 func _ready() -> void:
@@ -50,6 +52,7 @@ func set_identity(new_name: String, new_character: String, new_outfit: int) -> v
 func start_tutorial() -> void:
 	tutorial_done = false
 	tutorial_step = 0
+	tutorial_sales = 0
 	tutorial_changed.emit(tutorial_step, tutorial_done)
 
 
@@ -75,6 +78,7 @@ func get_save_data() -> Dictionary:
 		"created": created,
 		"tutorial_done": tutorial_done,
 		"tutorial_step": tutorial_step,
+		"tutorial_sales": tutorial_sales,
 	}
 
 
@@ -85,6 +89,7 @@ func load_save_data(data: Dictionary) -> void:
 	created = bool(data.get("created", true))
 	tutorial_done = bool(data.get("tutorial_done", true))
 	tutorial_step = int(data.get("tutorial_step", 0))
+	tutorial_sales = int(data.get("tutorial_sales", 0))
 	profile_changed.emit()
 
 
@@ -94,6 +99,7 @@ func reset_to_defaults() -> void:
 	created = false
 	tutorial_done = true
 	tutorial_step = 0
+	tutorial_sales = 0
 	profile_changed.emit()
 
 

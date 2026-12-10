@@ -104,6 +104,8 @@ func _ready() -> void:
 	collision_mask = 0
 	_mesh = MeshInstance3D.new()
 	_mesh.mesh = load(cfg.mesh)
+	# Traffic keeps moving, so it stays out of the weather cover map (no dry ghosts).
+	_mesh.layers = WeatherFX.NO_COVER_LAYER
 	add_child(_mesh)
 	var size: Vector3 = cfg.size
 	var shape := CollisionShape3D.new()

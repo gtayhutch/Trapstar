@@ -93,7 +93,7 @@ func _sync_visibility() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if not _root.visible or get_tree().paused or SceneRouter.is_busy():
+	if not _root.visible or get_tree().paused or SceneRouter.is_busy() or needs.is_busy():
 		return
 	if event.is_action_pressed("phone"):
 		get_viewport().set_input_as_handled()

@@ -68,18 +68,19 @@ func _collect_tutorial(tree: SceneTree) -> void:
 
 func _collect_deals(tree: SceneTree) -> void:
 	var phone := tree.root.get_node_or_null("Phone")
-	if phone == null or tree.current_scene == null:
+	if phone == null:
 		return
+	var accepted: Array = phone.open_deals().filter(func(d: Dictionary) -> bool: return d.status == "accepted")
+	if accepted.is_empty():
+		return  # runs every frame for the minimap: skip the lookups when there's nothing to show
 	var spots := {}
 	var first: Node3D = null
-	for s in tree.current_scene.find_children("*", "CustomerSpawner", true, false):
+	for s in tree.get_nodes_in_group(CustomerSpawner.GROUP):
 		if s.meet_point:
 			spots[s.meet_place] = s.meet_point
 			if first == null:
 				first = s.meet_point
-	for d in phone.open_deals():
-		if d.status != "accepted":
-			continue
+	for d in accepted:
 		var spot: Node3D = spots.get(d.place, first)
 		if spot == null:
 			continue

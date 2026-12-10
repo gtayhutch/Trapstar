@@ -101,7 +101,8 @@ static func _wants_weather(m: BaseMaterial3D) -> bool:
 		return false
 	if m.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED:
 		return false
-	if m.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+	if m.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED \
+			and m.transparency != BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR:
 		return false
 	if m.emission_enabled:
 		return false
@@ -152,6 +153,15 @@ static func _to_shader_material(m: BaseMaterial3D) -> ShaderMaterial:
 	sm.set_shader_parameter("uv1_offset", m.uv1_offset)
 	sm.set_shader_parameter("uv1_blend_sharpness", m.uv1_triplanar_sharpness)
 	sm.set_shader_parameter("alpha_scissor_threshold", m.alpha_scissor_threshold)
+	if m is ORMMaterial3D:
+		# One packed texture: occlusion in R, roughness in G, metallic in B.
+		var orm: Texture2D = (m as ORMMaterial3D).orm_texture
+		sm.set_shader_parameter("texture_roughness", orm)
+		sm.set_shader_parameter("roughness_channel", Vector4(0, 1, 0, 0))
+		sm.set_shader_parameter("texture_metallic", orm)
+		sm.set_shader_parameter("metallic_channel", Vector4(0, 0, 1, 0))
+		sm.set_shader_parameter("texture_ao", orm)
+		sm.set_shader_parameter("ao_channel", Vector4(1, 0, 0, 0))
 	sm.set_shader_parameter("weather_porous", _porosity(m))
 	sm.set_shader_parameter("weather_puddles_ok", _puddles_ok(m))
 	return sm

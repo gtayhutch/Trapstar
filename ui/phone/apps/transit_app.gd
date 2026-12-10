@@ -14,10 +14,12 @@ func _init() -> void:
 
 
 func _process(delta: float) -> void:
+	if not is_visible_in_tree():
+		return  # the phone is closed or on another app
 	_tick += delta
 	if _tick >= 1.0:
 		_tick = 0.0
-		refresh()
+		live_refresh()
 
 
 static func countdown(seconds: float) -> String:

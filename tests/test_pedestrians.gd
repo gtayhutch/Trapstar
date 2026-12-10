@@ -50,6 +50,14 @@ func _initialize() -> void:
 		if start.has(p) and p.position.distance_to(start[p]) > 0.3:
 			moved += 1
 	check(moved > ps.active_count() / 2, "people are walking (%d moved)" % moved)
+	# A pedestrian recycled from far away (manual LOD updates) animates normally again.
+	var p0 = ps._active[0]
+	var ap0: AnimationPlayer = p0.get_node("Look").animation_player()
+	ap0.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+	p0._lod = true
+	p0.spawn(p0.lane, p0.k, RandomNumberGenerator.new())
+	var ap1: AnimationPlayer = p0.get_node("Look").animation_player()
+	check(ap1.callback_mode_process == AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE, "respawned pedestrian animates on its own again")
 	if clock:
 		clock.minute_of_day = 3 * 60
 		check(ps.target_count() < want / 3, "fewer people at 3 AM (%d)" % ps.target_count())

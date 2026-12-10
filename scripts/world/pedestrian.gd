@@ -74,6 +74,9 @@ func spawn(p_lane: int, p_index: int, rng: RandomNumberGenerator) -> void:
 	_model.randomize_look(rng)
 	_anim = _model.animation_player()
 	_lod = false
+	if _anim:
+		# A rig reused from a far-away pedestrian may still be on manual (LOD) updates.
+		_anim.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
 	visible = true
 	process_mode = Node.PROCESS_MODE_INHERIT
 	_shape.disabled = not collide

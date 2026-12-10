@@ -61,10 +61,10 @@ func play(anim: StringName) -> void:
 
 
 func _load(n: String) -> void:
+	# New rigs always start on normal updates; Pedestrian switches distant ones to manual.
 	var keep_mode := AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
 	var speed := 1.0
 	if _player:
-		keep_mode = _player.callback_mode_process
 		speed = _player.speed_scale
 	if _model:
 		_model.free()
@@ -82,6 +82,8 @@ func _load(n: String) -> void:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		# Moving people would smear into the SDFGI volume; they still receive GI.
 		mi.gi_mode = GeometryInstance3D.GI_MODE_DYNAMIC
+		# Out of the weather cover map, like the player (see WeatherFX.NO_COVER_LAYER).
+		mi.layers = WeatherFX.NO_COVER_LAYER
 	_player = _model.get_node("AnimationPlayer")
 	_player.callback_mode_process = keep_mode
 	_player.speed_scale = speed
