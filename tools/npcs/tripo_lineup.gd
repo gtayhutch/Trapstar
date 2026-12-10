@@ -48,5 +48,9 @@ func _ready() -> void:
 	add_child(cam)
 	cam.look_at(Vector3(0, 0.9, 0))
 	for k in 20: await get_tree().process_frame
-	get_viewport().get_texture().get_image().save_png("/tmp/shots/tripo_%s.png" % (mode if mode != "" else "front"))
+	# user://shots/ works on every OS (on Windows it's under %APPDATA%/Godot/app_userdata/Trapstar).
+	DirAccess.make_dir_recursive_absolute("user://shots")
+	var shot := "user://shots/tripo_%s.png" % (mode if mode != "" else "front")
+	get_viewport().get_texture().get_image().save_png(shot)
+	print("saved ", ProjectSettings.globalize_path(shot))
 	get_tree().quit()

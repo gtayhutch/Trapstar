@@ -1,9 +1,13 @@
-numpy
-shapely>=2.0
-pyproj
-rasterio
-pyarrow
-fsspec
-aiohttp
-requests
-laspy[lazrs]
+# Map pipeline (fetch_*.py, build_map.py, enrich.py, build_all.py).
+# pip install -r tools/map_pipeline/requirements.txt
+# Ranges stay inside one major version so a fresh install behaves like the last build.
+numpy>=1.26,<3
+scipy>=1.11,<2
+shapely>=2.0,<3
+pyproj>=3.6,<4
+rasterio>=1.3,<2
+pyarrow>=14,<25
+fsspec>=2023.12
+aiohttp>=3.9,<4
+requests>=2.31,<3
+laspy[lazrs]>=2.5,<3

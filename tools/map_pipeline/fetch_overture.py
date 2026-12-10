@@ -1,18 +1,29 @@
 """Fetch Overture Maps features inside a bbox using HTTP range reads (no DuckDB extensions needed)."""
-import sys, re, json, io
+import sys, os, json, io
+import xml.etree.ElementTree as ET
+from urllib.parse import quote
 import fsspec, pyarrow.parquet as pq, pyarrow as pa, requests
+import atomic
 
 BUCKET = "https://overturemaps-us-west-2.s3.us-west-2.amazonaws.com"
 
 def list_keys(prefix):
+    """Every .parquet key under prefix, from the S3 ListObjectsV2 XML."""
     keys, token = [], None
     while True:
-        url = f"{BUCKET}/?list-type=2&prefix={prefix}" + (f"&continuation-token={requests.utils.quote(token)}" if token else "")
-        t = requests.get(url, timeout=60).text
-        keys += re.findall(r"<Key>([^<]+\.parquet)</Key>", t)
-        m = re.search(r"<NextContinuationToken>([^<]+)</NextContinuationToken>", t)
-        if not m: return keys
-        token = m.group(1)
+        url = f"{BUCKET}/?list-type=2&prefix={quote(prefix, safe='/')}"
+        if token:
+            # Tokens can hold '/', '+' and '=': quote all of them.
+            url += f"&continuation-token={quote(token, safe='')}"
+        r = requests.get(url, timeout=60)
+        r.raise_for_status()
+        root = ET.fromstring(r.content)
+        ns = root.tag[:root.tag.index("}") + 1] if root.tag.startswith("{") else ""
+        keys += [k.text for k in root.iter(ns + "Key") if k.text and k.text.endswith(".parquet")]
+        nxt = root.find(ns + "NextContinuationToken")
+        if nxt is None or not nxt.text:
+            return keys
+        token = nxt.text
 
 def rg_bbox(md, rg, names):
     r = md.row_group(rg); out = {}
@@ -43,12 +54,17 @@ def fetch(release, theme, typ, bbox, columns, out_path):
             b = t.column("bbox").to_pylist()
             keep = [i for i, v in enumerate(b) if not (v["xmin"] > xmax or v["xmax"] < xmin or v["ymin"] > ymax or v["ymax"] < ymin)]
             tables.append(t.take(keep))
+    if not tables:
+        sys.exit(f"no {theme}/{typ} features in the bbox (release {release})")
     t = pa.concat_tables(tables)
-    pq.write_table(t, out_path)
+    tmp = atomic.tmp_path(out_path)
+    pq.write_table(t, tmp)
+    atomic.replace(tmp, out_path)
     print(out_path, t.num_rows, file=sys.stderr)
 
 if __name__ == "__main__":
-    cfg = json.load(open(sys.argv[1]))
+    with open(sys.argv[1]) as f:
+        cfg = json.load(f)
     out = sys.argv[2]
     rel, bbox = cfg["overture_release"], cfg["fetch_bbox"]
     fetch(rel, "transportation", "segment", bbox, ["id", "geometry", "bbox", "names", "class", "subtype", "road_flags", "subclass"], f"{out}/segments.parquet")

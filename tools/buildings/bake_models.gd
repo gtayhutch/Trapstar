@@ -11,6 +11,8 @@ extends SceneTree
 ##   godot --headless -s res://tools/buildings/bake_models.gd -- <Trapstar/models dir> --meshes
 ## Writes res://assets/buildings/<set>/textures/*, <set>/materials/*.tres and <name>_mesh.res
 ## (stop sign: res://assets/street/stop_sign_model/).
+## Add --force to rebuild materials that already exist (otherwise a re-bake keeps the old
+## .tres). Exits with code 1 if a source or a save failed.
 
 const OUT := "res://assets/buildings/"
 const ALBEDO_SIZE := 1024
@@ -61,11 +63,17 @@ const BROWNSTONES := {
 
 var _src_dir := ""
 var _only := ""
+## --force: rebuild materials even when their .tres already exists.
+var _force := false
+var _failed := false
+## Parsed source files, by key: the brownstone pack holds 28 buildings in one GLB.
+var _loaded := {}
 
 
 func _init() -> void:
 	var args := OS.get_cmdline_user_args()
 	_src_dir = args[0]
+	_force = args.has("--force")
 	var i := args.find("--only")
 	if i >= 0:
 		_only = args[i + 1]
@@ -76,23 +84,37 @@ func _init() -> void:
 		for name: String in _all_models():
 			if _only == "" or name.begins_with(_only):
 				_mesh(name, _all_models()[name])
-	quit()
+	for got: Array in _loaded.values():
+		(got[1] as Node).free()
+	quit(1 if _failed else 0)
 
 
 func _all_models() -> Dictionary:
 	var all := MODELS.duplicate(true)
 	for node: String in BROWNSTONES:
-		all[node.to_lower().replace("brownstone_", "brownstone_")] = {"src": "brownstone", "parts": [node], "scale": 1.0, "yaw": BROWNSTONES[node]}
+		all[node.to_lower()] = {"src": "brownstone", "parts": [node], "scale": 1.0, "yaw": BROWNSTONES[node]}
 	return all
 
 
+## [GLTFState, scene root] for a source, loaded once and kept until the end.
 func _load(key: String) -> Array:
+	if _loaded.has(key):
+		return _loaded[key]
 	var doc := GLTFDocument.new()
 	var st := GLTFState.new()
 	if doc.append_from_file(_src_dir.path_join(SOURCES[key][0]), st) != OK:
 		push_error("can't read " + SOURCES[key][0])
+		_failed = true
 		return []
-	return [st, doc.generate_scene(st)]
+	_loaded[key] = [st, doc.generate_scene(st)]
+	return _loaded[key]
+
+
+func _save(res: Resource, path: String, flags := 0) -> void:
+	var err := ResourceSaver.save(res, path, flags)
+	if err != OK:
+		push_error("can't save %s (error %d)" % [path, err])
+		_failed = true
 
 
 static func _safe(s: String) -> String:
@@ -113,7 +135,6 @@ func _textures(key: String) -> void:
 	if got.is_empty():
 		return
 	var st: GLTFState = got[0]
-	(got[1] as Node).free()
 	var dir: String = SOURCES[key][1] + "textures/"
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(dir))
 	var mats := st.get_materials()
@@ -154,10 +175,13 @@ func _material(key: String, st: GLTFState, mi: int) -> Material:
 	var dir: String = SOURCES[key][1]
 	var stem := _mat_stem(st, mi)
 	var path := dir + "materials/" + stem + ".tres"
-	if ResourceLoader.exists(path):
+	if ResourceLoader.exists(path) and not _force:
 		return load(path)
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(dir + "materials/"))
 	var src := st.get_materials()[mi] as BaseMaterial3D
+	if src == null:
+		# Not a standard material (or missing): start from a plain one.
+		src = StandardMaterial3D.new()
 	var m := StandardMaterial3D.new()
 	m.resource_name = stem
 	var tex := dir + "textures/" + stem
@@ -192,7 +216,7 @@ func _material(key: String, st: GLTFState, mi: int) -> Material:
 		if ResourceLoader.exists(tex + "_Emission.webp"):
 			m.emission_texture = load(tex + "_Emission.webp")
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	ResourceSaver.save(m, path)
+	_save(m, path)
 	return load(path)
 
 
@@ -239,6 +263,10 @@ func _mesh(name: String, cfg: Dictionary) -> void:
 				var w := xf * v
 				ab = AABB(w, Vector3.ZERO) if first else ab.expand(w)
 				first = false
+	if meshes.is_empty() or ab.size.y <= 0.0:
+		push_error("%s: no meshes matched parts %s" % [name, parts])
+		_failed = true
+		return
 	var sc: float = cfg.get("scale", 1.0)
 	if cfg.has("height"):
 		sc = float(cfg.height) / ab.size.y
@@ -277,6 +305,5 @@ func _mesh(name: String, cfg: Dictionary) -> void:
 	mesh.resource_name = name
 	var out: String = SOURCES[key][1] if key == "stopsign" else OUT
 	var path := out + name + "_mesh.res"
-	ResourceSaver.save(mesh, path, ResourceSaver.FLAG_COMPRESS)
+	_save(mesh, path, ResourceSaver.FLAG_COMPRESS)
 	print("%s: %d tris, %d surfaces, size %s, scale %.4f" % [name, tris, mesh.get_surface_count(), mesh.get_aabb().size.snapped(Vector3.ONE * 0.01), sc])
-	root.free()

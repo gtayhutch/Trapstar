@@ -12,6 +12,7 @@ from rasterio import features
 from rasterio.transform import from_origin
 from shapely.strtree import STRtree
 import enrich
+import atomic
 
 TERRAIN_CELL = 8.0   # meters between terrain samples
 RASTER = 1.0         # meters, building id raster used to bin lidar points
@@ -61,6 +62,9 @@ def main(area_path, names_path, raw, out_path):
     s = np.bincount(iz * W + ix, py[g], W * H)
     c = np.bincount(iz * W + ix, None, W * H)
     grid = np.where(c > 0, s / np.maximum(c, 1), np.nan).reshape(H, W)
+    if np.isnan(grid).all():
+        sys.exit("lidar has no ground returns (class 2) in the area: can't build terrain")
+    # Each pass fills cells next to known ones, so this ends in at most W + H passes.
     while np.isnan(grid).any():
         pad = np.pad(grid, 1, constant_values=np.nan)
         nb = np.stack([pad[:-2, 1:-1], pad[2:, 1:-1], pad[1:-1, :-2], pad[1:-1, 2:]])
@@ -257,9 +261,13 @@ def main(area_path, names_path, raw, out_path):
     bpolys = [b["_poly"] for b in buildings]
     pts = []
     if os.path.exists(f"{raw}/chicago_licenses.json"):
-        for L_ in json.load(open(f"{raw}/chicago_licenses.json")):
+        with open(f"{raw}/chicago_licenses.json") as f:
+            licenses = json.load(f)
+        for L_ in licenses:
+            if L_.get("longitude") is None or L_.get("latitude") is None:
+                continue
             x, z = _xz(*to_local.transform(L_["longitude"], L_["latitude"]))
-            pts.append((float(x), float(z), enrich.biz_from_license(L_["license_description"], L_["business_activity"])))
+            pts.append((float(x), float(z), enrich.biz_from_license(L_.get("license_description"), L_.get("business_activity"))))
     if os.path.exists(f"{raw}/places.parquet"):
         for pl in pq.read_table(f"{raw}/places.parquet").to_pylist():
             if (pl.get("confidence") or 0) < 0.5 or pl.get("operating_status") == "permanently_closed":
@@ -342,8 +350,13 @@ def main(area_path, names_path, raw, out_path):
         "areas": areas,
         "trees": {"stride": 5, "fields": "x,z,ground,height,crown_radius", "v": tl},
     }
-    json.dump(report, open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "last_report.json"), "w"), indent=1)
-    json.dump(out, open(out_path, "w"), separators=(",", ":"))
+    # The committed report only changes on a real build: pass --report.
+    if "--report" in sys.argv:
+        atomic.write_json_pretty(report, os.path.join(os.path.dirname(os.path.abspath(__file__)), "last_report.json"))
+    tmp = out_path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(out, f, separators=(",", ":"))
+    atomic.replace(tmp, out_path)
     print("wrote", out_path, file=sys.stderr)
 
 
