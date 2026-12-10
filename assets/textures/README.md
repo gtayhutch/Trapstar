@@ -50,14 +50,14 @@ drain, oil stain, puddle, alley number, no parking and bus stop decals.
 ## ../models/neighborhood/
 
 Props made from the originals in `art_source/models`, baked to one vertex-coloured mesh each
-(vertex alpha 1 marks leaves). TreeMaple and TreeElm are no longer planted (their solid
+(vertex alpha 1 marks leaves). The old TreeMaple and TreeElm props were removed (their solid
 crowns read as blobs; see trees/ below). Stoop goes at house front doors, BackPorch on the rear wall of three-storey
 flat-roof houses, WaterTank on some commercial roofs, StorageTank over low storage tanks
 (`FacadeBuilder`, `FacadeStreamer`); ChainLinkGate in vacant-lot fences (`MapBuilder`).
 
 ## trees/
 
-Garrison's tree art, packed by `tools/trees/process_tree_art.py` (kept outside the repo) from
+Garrison's tree art, packed by `tools/trees/process_tree_art.py` from
 `art_source/textures/trees` and `art_source/textures/ground_and_streets`:
 - `leaf_atlas.webp`: 4x4 cells of 1024 px with alpha, in `TreeGen.Cell` order (honey locust,
   locust b, silver maple, silver b, Norway maple, Norway b, elm, elm b, linden, Callery pear,

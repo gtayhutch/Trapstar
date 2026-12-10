@@ -33,10 +33,15 @@ const WALLPAPERS: Array[Array] = [
 	[Color(0.1, 0.05, 0.1), Color(0.42, 0.12, 0.3)],
 ]
 
+## Your plug: the contact who sells you product and walks you through the tutorial.
+const SUPPLIER_ID := "dre"
+## Finished deals kept for history; older ones are dropped.
+const MAX_CLOSED_DEALS := 40
+
 ## Starting contacts for a new game. "kind" is customer or supplier.
 const STARTING_CONTACTS: Array[Dictionary] = [
-	{"id": "unc", "name": "Unc", "kind": "supplier", "color": "e0a040"},
-	{"id": "dre", "name": "Dre", "kind": "customer", "color": "5a8fd8"},
+	{"id": "dre", "name": "Dre", "kind": "supplier", "color": "e0a040"},
+	{"id": "tone", "name": "Tone", "kind": "customer", "color": "5a8fd8"},
 	{"id": "keisha", "name": "Keisha", "kind": "customer", "color": "d86a8f"},
 	{"id": "manny", "name": "Manny", "kind": "customer", "color": "6fbf6a"},
 	{"id": "renee", "name": "Renee", "kind": "customer", "color": "b18ae0"},
@@ -167,12 +172,13 @@ func mark_read(id: String) -> void:
 		thread_changed.emit(id)
 
 
-## A text from a contact to the player.
-func receive(id: String, text: String, deal_id := 0) -> void:
+## A text from a contact to the player. notify false skips the banner.
+func receive(id: String, text: String, deal_id := 0, notify := true) -> void:
 	_append(id, false, text, deal_id)
 	unread[id] = int(unread.get(id, 0)) + 1
 	thread_changed.emit(id)
-	message_received.emit(id, text)
+	if notify:
+		message_received.emit(id, text)
 
 
 ## A text the player sends.
@@ -247,6 +253,7 @@ func request_deal(contact_id := "", item_id := &"", qty := 0, price := 0) -> int
 		"price": price, "status": "offered", "expires": now() + OFFER_MINUTES, "place": ""}
 	_next_deal_id += 1
 	deals.append(d)
+	_prune_deals()
 	var what := "%d %s" % [qty, _item_name(item_id, qty)]
 	receive(contact_id, ASK_LINES[_rng.randi_range(0, ASK_LINES.size() - 1)] % [what, "$%d" % price], int(d.id))
 	deals_changed.emit()
@@ -387,8 +394,30 @@ func requests_enabled() -> bool:
 
 
 func _on_tutorial_changed(_step: int, done: bool) -> void:
-	if done and threads.get("unc", []).size() <= 1:
-		receive("unc", "u did good today. i passed ur number around, ppl gonna start texting. answer quick, show up on time.")
+	if done and not _said_after_tutorial():
+		receive(SUPPLIER_ID, "u did good today. i passed ur number around, ppl gonna start texting. answer quick, show up on time.")
+
+
+func _said_after_tutorial() -> bool:
+	for m in threads.get(SUPPLIER_ID, []):
+		if not m.me and String(m.text).begins_with("u did good today"):
+			return true
+	return false
+
+
+## Drops the oldest finished deals so the list doesn't grow forever.
+func _prune_deals() -> void:
+	var closed := 0
+	for d in deals:
+		if not d.status in ["offered", "accepted"]:
+			closed += 1
+	var i := 0
+	while closed > MAX_CLOSED_DEALS and i < deals.size():
+		if deals[i].status in ["offered", "accepted"]:
+			i += 1
+		else:
+			deals.remove_at(i)
+			closed -= 1
 
 
 func _log_money(_amount: int, delta: int, reason: String, account: String) -> void:
@@ -429,8 +458,9 @@ func reset_to_defaults() -> void:
 	banners = true
 	for c in STARTING_CONTACTS:
 		add_contact(c.id, c.name, c.kind, c.color)
-	contacts["unc"].relationship = 70
-	receive("unc", "this my number. text me if u need anything. keep ur phone on u (Tab)")
+	contacts[SUPPLIER_ID].relationship = 70
+	# Quiet: a new game or a load shouldn't pop a banner for this.
+	receive(SUPPLIER_ID, "this my number. text me if u need anything. keep ur phone on u (Tab)", 0, false)
 	contacts_changed.emit()
 	deals_changed.emit()
 
@@ -461,6 +491,8 @@ func load_save_data(data: Dictionary) -> void:
 			d[k] = int(d.get(k, 0))
 		d.erase("sent")  # Customers in the old scene are gone.
 		deals.append(d)
+	_migrate_cast()
+	_prune_deals()
 	money_log.clear()
 	for e in data.get("money_log", []):
 		e.at = int(e.get("at", 0))
@@ -473,3 +505,28 @@ func load_save_data(data: Dictionary) -> void:
 	deals_changed.emit()
 	for id in threads:
 		thread_changed.emit(id)
+
+
+## Saves from before Dre became the supplier had "unc" as the plug and Dre as a
+## customer: Dre's customer history moves to Tone, and Unc's to Dre.
+func _migrate_cast() -> void:
+	if not contacts.has("unc"):
+		return
+	_rename_contact("dre", "tone", "Tone")
+	_rename_contact("unc", SUPPLIER_ID, "Dre")
+
+
+func _rename_contact(from: String, to: String, display_name: String) -> void:
+	if not contacts.has(from):
+		return
+	var c: Dictionary = contacts[from]
+	c.name = display_name
+	contacts.erase(from)
+	contacts[to] = c
+	threads[to] = threads.get(from, [])
+	threads.erase(from)
+	unread[to] = unread.get(from, 0)
+	unread.erase(from)
+	for d in deals:
+		if d.get("contact", "") == from:
+			d.contact = to

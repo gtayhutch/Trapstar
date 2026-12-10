@@ -81,6 +81,11 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	if get_tree().node_added.is_connected(_on_node_added):
+		get_tree().node_added.disconnect(_on_node_added)
+	var settings := get_node_or_null("/root/Settings")
+	if settings and settings.changed.is_connected(_on_setting_changed):
+		settings.changed.disconnect(_on_setting_changed)
 	# The window material is shared by every facade; leave it as we found it.
 	if _window_mat:
 		_window_mat.set_shader_parameter("night_glow", 0.0)

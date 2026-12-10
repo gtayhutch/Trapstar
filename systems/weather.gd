@@ -208,6 +208,11 @@ func settle() -> void:
 		_sim.snow_cover = 1.0
 		_sim.wetness = 0.3
 		_sim.puddles = 0.0
+	else:
+		# Dry weather: the streets are dry and the snow is gone.
+		_sim.wetness = 0.0
+		_sim.puddles = 0.0
+		_sim.snow_cover = 0.0
 	snap()
 
 

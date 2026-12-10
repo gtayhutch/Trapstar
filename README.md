@@ -103,7 +103,7 @@ Run the settings test with `godot --headless --path . -s res://tests/test_settin
 
 | Folder | Contents |
 | --- | --- |
-| `scenes/` | Scenes (`.tscn`), grouped by feature. Entry scene: `scenes/main/main.tscn` |
+| `scenes/` | Scenes (`.tscn`), grouped by feature. Entry scene: `scenes/boot/splash.tscn`. `scenes/slice/slice.tscn` is a small test level used by the tests |
 | `scripts/` | GDScript files, grouped by feature |
 | `data/` | Resources for items, recipes, prices and config (`.tres`) |
 | `ui/` | Menus, HUD and other UI scenes and themes |

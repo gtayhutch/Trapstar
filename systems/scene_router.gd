@@ -13,7 +13,6 @@ const CHARACTER_SCENE := "res://ui/character_select/character_select.tscn"
 const GAME_SCENES: Array[String] = [
 	"res://scenes/game/game.tscn",
 	"res://scenes/slice/slice.tscn",
-	"res://scenes/main/main.tscn",
 ]
 
 @export var fade_time: float = 0.35

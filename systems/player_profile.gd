@@ -7,9 +7,11 @@ signal profile_changed
 signal tutorial_changed(step: int, done: bool)
 
 const MAX_NAME_LENGTH := 18
+## Name ideas for the player. None of them are phone contacts (Dre, Tone,
+## Keisha, Manny, Renee), so the player never shares a name with the cast.
 const NAME_IDEAS: Array[String] = [
-	"Dre", "Marcus", "Tasha", "Lil Ray", "Nico", "Keisha", "Manny", "Jules",
-	"Big Lou", "Renee", "Tony", "Vic", "Dee", "Sal", "Rico", "Nia",
+	"Marcus", "Tasha", "Lil Ray", "Nico", "Jules", "Big Lou", "Vic", "Dee",
+	"Sal", "Rico", "Nia", "Jaylen", "Bree", "Quan", "Mo", "Kiki",
 ]
 
 var display_name := "Stranger"

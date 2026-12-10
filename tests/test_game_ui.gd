@@ -35,10 +35,10 @@ func _initialize() -> void:
 	check(inv.selected == 0, "selection wraps")
 
 	# --- Phone data ---
-	check(phone.contacts.has("unc") and phone.total_unread() >= 1, "starts with Unc's welcome text")
-	var id: int = phone.request_deal("dre", &"packaged_herb", 2, 90)
+	check(phone.contacts.has("dre") and phone.contacts.dre.kind == "supplier" and phone.total_unread() >= 1, "starts with Dre's welcome text")
+	var id: int = phone.request_deal("tone", &"packaged_herb", 2, 90)
 	check(id > 0 and phone.get_deal(id).status == "offered", "deal offered")
-	check(phone.unread.get("dre", 0) == 1, "request is unread")
+	check(phone.unread.get("tone", 0) == 1, "request is unread")
 	check(phone.offered_count() == 1, "offered count")
 	check(phone.accept_deal(id, "the corner"), "accept deal")
 	check(phone.next_pickup().id == id, "accepted deal waits for pickup")
@@ -53,7 +53,7 @@ func _initialize() -> void:
 	check(phone.get_deal(id3).status == "expired", "unanswered offer expires")
 	check(phone.contacts.manny.relationship < rel_before, "expiry hurts relationship")
 
-	# --- Deal in the world: spawner sends Dre, selling completes it ---
+	# --- Deal in the world: spawner sends Tone, selling completes it ---
 	var level: Node = load("res://scenes/slice/slice.tscn").instantiate()
 	root.add_child(level)
 	current_scene = level
@@ -65,25 +65,51 @@ func _initialize() -> void:
 		spawner.current = null
 	spawner.spawn_customer()
 	var c = spawner.current
-	check(c != null and c.deal_id == id and c.contact_name == "Dre", "spawner sends the deal customer")
+	check(c != null and c.deal_id == id and c.contact_name == "Tone", "spawner sends the deal customer")
 	check(c.wanted_qty == 2 and c.offer == 90, "customer wants what was texted")
 	check(phone.get_deal(id).get("sent", false), "deal marked as sent")
 	c.state = 1  # WAITING
 	inv.add_item(&"packaged_herb", 2)
 	var cash0: int = econ.cash
-	var rel0: int = phone.contacts.dre.relationship
+	var rel0: int = phone.contacts.tone.relationship
 	c.interact(level.get_node("Player"))
 	check(econ.cash == cash0 + 90, "paid for the deal")
 	check(phone.get_deal(id).status == "done", "deal done")
-	check(phone.contacts.dre.relationship > rel0 and phone.contacts.dre.deals_done == 1, "relationship and count go up")
+	check(phone.contacts.tone.relationship > rel0 and phone.contacts.tone.deals_done == 1, "relationship and count go up")
 
 	# --- Save and load ---
 	saves.save_game(3)
 	phone.reset_to_defaults()
 	check(phone.get_deal(id).is_empty(), "reset clears deals")
 	saves.load_game(3)
-	check(phone.get_deal(id).status == "done" and phone.contacts.dre.deals_done == 1, "deals and contacts load")
-	check(phone.threads.dre.size() >= 3, "threads load")
+	check(phone.get_deal(id).status == "done" and phone.contacts.tone.deals_done == 1, "deals and contacts load")
+	check(phone.threads.tone.size() >= 3, "threads load")
+
+	# Loading or resetting doesn't pop a banner for the welcome text.
+	var banners := [0]
+	var on_msg := func(_id: String, _t: String) -> void: banners[0] += 1
+	phone.message_received.connect(on_msg)
+	phone.reset_to_defaults()
+	saves.load_game(3)
+	check(banners[0] == 0, "reset and load stay quiet")
+	phone.message_received.disconnect(on_msg)
+
+	# Old saves had Unc as the plug and Dre as a customer.
+	phone.load_save_data({"contacts": {
+			"unc": {"name": "Unc", "kind": "supplier", "color": "e0a040", "relationship": 80, "deals_done": 0},
+			"dre": {"name": "Dre", "kind": "customer", "color": "5a8fd8", "relationship": 60, "deals_done": 4}},
+		"threads": {"unc": [{"me": false, "text": "hi", "at": 0, "deal": 0}], "dre": []},
+		"deals": [{"id": 1, "contact": "dre", "item": "packaged_herb", "qty": 1, "price": 40, "status": "done", "expires": 0}]})
+	check(not phone.contacts.has("unc") and phone.contacts.dre.kind == "supplier"
+		and phone.contacts.dre.relationship == 80 and phone.contacts.tone.deals_done == 4
+		and phone.get_deal(1).contact == "tone" and phone.threads.dre.size() == 1, "old cast moves to Dre and Tone")
+
+	# Finished deals are capped.
+	for i in phone.MAX_CLOSED_DEALS + 10:
+		var did: int = phone.request_deal("keisha", &"packaged_herb", 1, 45)
+		phone.decline_deal(did)
+	check(phone.deals.size() <= phone.MAX_CLOSED_DEALS + phone.MAX_OPEN_DEALS, "deal history is capped")
+	saves.load_game(3)
 
 	# --- Screens ---
 	await process_frame

@@ -40,7 +40,7 @@ func refresh() -> void:
 	add_child(card)
 	var c := UiKit.vbox(2)
 	card.add_child(c)
-	c.add_child(UiKit.label("BACK OF THE YARDS · %s" % w.season_name().to_upper(), 15, Color(1, 1, 1, 0.65), true))
+	c.add_child(UiKit.label("%s · %s" % [MapNames.neighborhood().to_upper(), w.season_name().to_upper()], 15, Color(1, 1, 1, 0.65), true))
 	var row := UiKit.hbox(14)
 	row.add_child(UiKit.header("%d°" % int(w.temperature_now()), 54, Color.WHITE))
 	var desc := UiKit.vbox(0)

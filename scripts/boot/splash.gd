@@ -42,6 +42,9 @@ func _ready() -> void:
 	_next_card()
 
 
+var _skipping := false
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if not event.is_pressed() or event.is_echo():
 		return
@@ -61,6 +64,12 @@ func skip_card() -> void:
 	if _tween:
 		_tween.kill()
 	var card := _cards[_index]
+	if _skipping:
+		# Already fading out: a second press moves on at once.
+		card.modulate.a = 0.0
+		_next_card()
+		return
+	_skipping = true
 	_tween = create_tween()
 	_tween.tween_property(card, "modulate:a", 0.0, 0.2)
 	_tween.finished.connect(_next_card)
@@ -71,6 +80,7 @@ func current_card() -> int:
 
 
 func _next_card() -> void:
+	_skipping = false
 	_index += 1
 	if _index >= _cards.size():
 		_finish()

@@ -116,6 +116,16 @@ func _initialize() -> void:
 	check(t1 == t0 + 20 and t2 == t1 + 300, "phone time is steady across midnight and 4 AM (%d %d %d)" % [t0, t1, t2])
 	check(phone.stamp(t2).ends_with("5:10 AM"), "stamp shows the clock time (%s)" % phone.stamp(t2))
 
+	# Bad save data is cleaned up instead of crashing or making ghost slots.
+	inv.load_save_data({"slots": ["junk", ["packaged_herb", 0], ["packaged_herb", -3], ["packaged_herb", 99999], {"a": 1}]})
+	check(inv.slots[0].is_empty() and inv.slots[1].is_empty() and inv.slots[2].is_empty() and inv.slots[4].is_empty(), "bad slots dropped")
+	check(not inv.slots[3].is_empty() and inv.slots[3].qty < 99999 and inv.slots[3].qty >= 1, "oversized stack clamped")
+	inv.load_save_data({"slots": "nope"})
+	check(inv.slots[0].is_empty(), "non-array slots load as empty")
+	econ.load_save_data({"cash": -50, "bank": -1})
+	check(econ.cash == 0 and econ.bank == 0, "money can't load negative")
+	check(not econ.can_afford(-5), "negative amounts aren't affordable")
+
 	finish()
 
 

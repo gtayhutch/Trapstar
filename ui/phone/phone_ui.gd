@@ -3,8 +3,6 @@ extends Control
 ## The smartphone. Slides up from the bottom right. A home screen of apps, each
 ## app opens under a title bar with a back arrow. Data comes from the Phone autoload.
 
-signal close_requested
-
 const PHONE_SIZE := Vector2(430, 860)
 const SCREEN_INSET := 14.0
 ## Screen inset when the phone body picture is used (its bezel is ~6% of the width).
@@ -37,6 +35,9 @@ var _scroll: ScrollContainer
 var _app: PhoneApp
 var _history: Array = []
 var _refresh_queued := false
+var _scroll_ticket := 0
+## True while an app rebuilds: a thread it marks read must not queue a second rebuild.
+var _in_refresh := false
 
 
 func _ready() -> void:
@@ -50,6 +51,15 @@ func _ready() -> void:
 	Phone.deals_changed.connect(_queue_refresh)
 	Phone.contacts_changed.connect(_queue_refresh)
 	Phone.money_logged.connect(_queue_refresh)
+	SaveManager.game_loaded.connect(_on_game_loaded)
+	SaveManager.new_game_started.connect(_on_game_loaded.bind(0))
+	_tick()
+	go_home()
+
+
+## A loaded save brings its own wallpaper, clock and threads: start from home.
+func _on_game_loaded(_slot: int) -> void:
+	apply_wallpaper()
 	_tick()
 	go_home()
 
@@ -81,9 +91,11 @@ func back() -> void:
 
 
 func scroll_to_bottom() -> void:
+	_scroll_ticket += 1
+	var ticket := _scroll_ticket
 	await get_tree().process_frame
 	await get_tree().process_frame
-	if _scroll:
+	if _scroll and ticket == _scroll_ticket:
 		_scroll.scroll_vertical = int(_scroll.get_v_scroll_bar().max_value)
 
 
@@ -119,7 +131,7 @@ func _show_app(id: String, arg: Variant) -> void:
 	_app.phone = self
 	_app.arg = arg
 	_scroll.add_child(_app)
-	_app.refresh()
+	_refresh_app()
 	_app_title.text = _app.title
 	_app_bar.add_theme_stylebox_override("panel", _bar_box(_app.bar_color))
 	_home.hide()
@@ -130,7 +142,16 @@ func _show_app(id: String, arg: Variant) -> void:
 	Sfx.play_ui(self, Sfx.CLICK, -16.0)
 
 
+func _refresh_app() -> void:
+	_in_refresh = true
+	_app.refresh()
+	_in_refresh = false
+
+
 func _queue_refresh() -> void:
+	if _in_refresh:
+		_update_badges.call_deferred()
+		return
 	if _refresh_queued:
 		return
 	_refresh_queued = true
@@ -142,7 +163,7 @@ func _do_refresh() -> void:
 	_update_badges()
 	if _app and is_visible_in_tree() and current_app != "map":
 		var keep := _scroll.scroll_vertical
-		_app.refresh()
+		_refresh_app()
 		_app_title.text = _app.title
 		if not (current_app == "messages" and _app.arg != null):
 			_scroll.set_deferred("scroll_vertical", keep)
@@ -154,7 +175,7 @@ func _tick() -> void:
 	_clock.text = t
 	_date.text = "Day %d" % GameClock.day
 	# Countdowns in Deals and Messages move with the clock.
-	if current_app in ["deals", "messages"] and visible:
+	if current_app in ["deals", "messages"] and is_visible_in_tree():
 		_queue_refresh()
 
 
