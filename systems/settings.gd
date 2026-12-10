@@ -111,6 +111,7 @@ const REBINDABLE := {
 	&"phone": "Phone",
 	&"map": "Map",
 	&"toggle_view": "First / third person",
+	&"quicksave": "Quick save",
 }
 
 enum CameraView { FIRST_PERSON, THIRD_PERSON }

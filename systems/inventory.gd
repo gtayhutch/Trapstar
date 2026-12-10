@@ -176,6 +176,18 @@ func split_slot(index: int) -> int:
 	return -1
 
 
+## Throws away a whole stack. Returns how many were dropped.
+func drop_slot(index: int) -> int:
+	if index < 0 or index >= slots.size() or slots[index].is_empty():
+		return 0
+	var id: StringName = slots[index].id
+	var qty: int = slots[index].qty
+	slots[index] = {}
+	item_removed.emit(id, qty)
+	inventory_changed.emit()
+	return qty
+
+
 ## Rough street value of everything carried, from ItemData.base_price.
 func total_value() -> int:
 	var total := 0

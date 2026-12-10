@@ -74,8 +74,19 @@ func _input(event: InputEvent) -> void:
 		var k := InputEventKey.new()
 		k.physical_keycode = event.physical_keycode if event.physical_keycode != KEY_NONE else event.keycode
 		chosen = k
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		# Left click on the button being rebound binds the left button (so it can be
+		# put back); a left click anywhere else just stops listening and goes through.
+		var b: Button = _bind_buttons.get(listening_action)
+		if b and b.get_global_rect().has_point(event.position):
+			var m := InputEventMouseButton.new()
+			m.button_index = MOUSE_BUTTON_LEFT
+			chosen = m
+		else:
+			_stop_listening()
+			return
 	elif event is InputEventMouseButton and event.pressed and event.button_index not in [
-			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN, MOUSE_BUTTON_LEFT]:
+			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 		var m := InputEventMouseButton.new()
 		m.button_index = event.button_index
 		chosen = m

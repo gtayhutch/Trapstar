@@ -29,6 +29,8 @@ var is_open := false
 var _on_yes: Callable
 var _on_alt: Callable
 var _alt_button: Button
+## "Unstuck": takes the player home when they're wedged somewhere they can't leave.
+var _unstuck_button: Button
 
 
 func _ready() -> void:
@@ -52,6 +54,14 @@ func _ready() -> void:
 	_confirm.custom_action.connect(_on_confirm_alt)
 	if OS.has_feature("web"):
 		_desktop_button.hide()
+	_unstuck_button = _settings_button.duplicate() as Button
+	_unstuck_button.unique_name_in_owner = false
+	_unstuck_button.name = "UnstuckButton"
+	_unstuck_button.text = "Unstuck (Go Home)"
+	_settings_button.add_sibling(_unstuck_button)
+	_unstuck_button.pressed.connect(func(): _ask(
+		"Stuck somewhere? You'll walk back home. Time doesn't skip and nothing is lost.",
+		"Go Home", _unstuck))
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -86,6 +96,7 @@ func open() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_refresh_status()
 	_message_label.text = ""
+	_unstuck_button.visible = get_tree().get_first_node_in_group(&"game_level") != null
 	_close_load()
 	_root.show()
 	_resume_button.grab_focus.call_deferred()
@@ -105,6 +116,12 @@ func close() -> void:
 
 
 ## Closes without resuming play, for when the scene is about to change.
+func _unstuck() -> void:
+	close()
+	get_tree().call_group(&"game_level", &"send_player_home")
+	SliceUtil.toast(get_tree(), "You made your way back home.")
+
+
 func _close_for_scene_change() -> void:
 	is_open = false
 	_root.hide()

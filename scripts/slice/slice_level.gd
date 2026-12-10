@@ -13,6 +13,12 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F5:
+	if event.is_action_pressed("quicksave") and not event.is_echo() and _can_quicksave():
 		var ok := SaveManager.save_game()
 		SliceUtil.toast(get_tree(), "Game saved." if ok else "Save failed.")
+
+
+## Not from inside a menu, a shop or a fade (the player is locked then), nor mid-load.
+func _can_quicksave() -> bool:
+	var player := get_tree().get_first_node_in_group("player")
+	return not SceneRouter.is_busy() and (player == null or not player.get("input_locked"))

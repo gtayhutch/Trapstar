@@ -20,6 +20,11 @@ var _stats: Label
 var _use: Button
 var _split: Button
 var _hold: Button
+var _drop: Button
+## Slot the player clicked. While set, hovering other slots doesn't change which
+## item the buttons act on (moving the mouse to a button crosses other slots).
+var _picked := -1
+var _drop_armed := false
 
 
 func _ready() -> void:
@@ -100,6 +105,9 @@ func _ready() -> void:
 	_split = UiKit.flat_button("Split stack", Color(0.25, 0.25, 0.27))
 	_split.pressed.connect(func() -> void: _do_split(_focus))
 	actions.add_child(_split)
+	_drop = UiKit.flat_button("Drop", Color(0.4, 0.16, 0.14))
+	_drop.pressed.connect(_do_drop)
+	actions.add_child(_drop)
 
 	var bottom := UiKit.hbox(16)
 	col.add_child(bottom)
@@ -117,7 +125,24 @@ func _ready() -> void:
 
 func open() -> void:
 	_focus = Inventory.selected
+	_picked = -1
+	_drop_armed = false
 	refresh()
+
+
+## Keys 1-9 pick (and hold) a slot while the pockets are open, as they do in play.
+func _unhandled_input(event: InputEvent) -> void:
+	if not is_visible_in_tree():
+		return
+	if event is InputEventKey and event.pressed and not event.echo:
+		var k: int = event.physical_keycode
+		if k >= KEY_1 and k <= KEY_9 and k - KEY_1 < Inventory.get_slots().size():
+			get_viewport().set_input_as_handled()
+			Inventory.selected = k - KEY_1
+			_focus = Inventory.selected
+			_picked = _focus
+			_drop_armed = false
+			refresh()
 
 
 func refresh() -> void:
@@ -156,6 +181,8 @@ func _refresh_details() -> void:
 	_icon.item_id = item.id if item else &""
 	_hold.disabled = _focus < 0 or _focus == Inventory.selected
 	_split.disabled = slot.is_empty() or int(slot.qty) < 2
+	_drop.disabled = slot.is_empty()
+	_drop.text = "Click again to drop" if _drop_armed else "Drop"
 	_use.visible = item != null and item.is_consumable()
 	if item == null:
 		_name.text = "Empty slot" if _focus >= 0 else "Nothing picked"
@@ -179,6 +206,8 @@ func _refresh_details() -> void:
 
 
 func _on_hover(index: int) -> void:
+	if _picked >= 0:
+		return  # a picked slot stays in the details until another is clicked
 	_focus = index
 	for s in _slots:
 		s.highlighted = s.index == _focus
@@ -187,6 +216,8 @@ func _on_hover(index: int) -> void:
 
 func _on_click(index: int, button: MouseButton) -> void:
 	_focus = index
+	_picked = index
+	_drop_armed = false
 	if button == MOUSE_BUTTON_RIGHT:
 		_do_split(index)
 	elif button == MOUSE_BUTTON_LEFT:
@@ -199,6 +230,23 @@ func _do_use() -> void:
 	if _focus < 0 or _focus >= slots.size() or slots[_focus].is_empty():
 		return
 	GameUI.use_item(slots[_focus].id)
+	refresh()
+
+
+## Drops the whole stack in the picked slot. Asks for a second click first.
+func _do_drop() -> void:
+	var slots := Inventory.get_slots()
+	if _focus < 0 or _focus >= slots.size() or slots[_focus].is_empty():
+		return
+	if not _drop_armed:
+		_drop_armed = true
+		_refresh_details()
+		return
+	_drop_armed = false
+	var id: StringName = slots[_focus].id
+	var n := Inventory.drop_slot(_focus)
+	Sfx.play_ui(self, Sfx.CLICK, -12.0)
+	SliceUtil.toast(get_tree(), "Dropped %dx %s." % [n, SliceUtil.item_name(id)])
 	refresh()
 
 

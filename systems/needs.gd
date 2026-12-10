@@ -56,6 +56,7 @@ func set_value(stat: StringName, value: float) -> void:
 	set(stat, clampf(value, 0.0, MAX))
 	_check_levels()
 	changed.emit()
+	_check_pass_out()
 
 
 ## Adds (or with a negative amount, removes) points from a bar.
@@ -121,6 +122,10 @@ func tick(minutes: float) -> void:
 		health = minf(health + regen * hours, MAX)
 	_check_levels()
 	changed.emit()
+	_check_pass_out()
+
+
+func _check_pass_out() -> void:
 	if not sleeping and not _out:
 		if health <= 0.0:
 			_pass_out(&"health")
@@ -194,6 +199,7 @@ func use_item(id: StringName) -> String:
 	_check_levels()
 	changed.emit()
 	item_used.emit(id)
+	_check_pass_out()  # an energy drink at 3 HP knocks you out now, not next minute
 	return "%s the %s." % [item.past_tense(), item.display_name.to_lower()]
 
 
@@ -247,6 +253,7 @@ func recover_from(reason: StringName) -> String:
 		food = maxf(food, config.low)
 		water = maxf(water, config.low)
 		_out = false
+		_check_levels()
 		changed.emit()
 		return "You blacked out. You woke up at home, %s lighter." % "$%d" % lost if lost > 0 \
 			else "You blacked out and woke up at home."
@@ -254,7 +261,14 @@ func recover_from(reason: StringName) -> String:
 	if lost2 > 0:
 		Economy.spend_cash(lost2, "collapse")
 	sleep_now(planned_sleep_minutes())
+	# Somebody got you home and fed: wake with enough to get going, so you don't
+	# keel over again a minute later.
+	health = maxf(health, config.blackout_health)
+	food = maxf(food, config.low)
+	water = maxf(water, config.low)
 	_out = false
+	_check_levels()
+	changed.emit()
 	return "You collapsed from exhaustion. Somebody got you home, and %s went missing." % "$%d" % lost2 if lost2 > 0 \
 		else "You collapsed from exhaustion and woke up at home."
 
@@ -279,9 +293,12 @@ func get_save_data() -> Dictionary:
 
 
 func load_save_data(data: Dictionary) -> void:
+	var start := {&"health": config.start_health, &"food": config.start_food,
+		&"water": config.start_water, &"sleep": config.start_sleep}
 	for stat in STATS:
-		set(stat, clampf(float(data.get(stat, get_value(stat))), 0.0, MAX))
+		set(stat, clampf(float(data.get(stat, start[stat])), 0.0, MAX))
 	sleeping = false
+	exerting = false
 	_out = false
 	_levels.clear()
 	_check_levels()
