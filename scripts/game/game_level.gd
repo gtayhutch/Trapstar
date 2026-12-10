@@ -3,7 +3,7 @@ extends Node3D
 ## loop runs through. Buy herb from Dre in the alley off Pauline, baggies at the
 ## food mart on 47th, bag it up in your garage off Justina, and sell on the
 ## corner of Laughlin and 50th. New games run the first-time Tutorial.
-## F5 saves to the current save slot.
+## F5 saves to the current save slot. Saves keep where the player stood.
 
 @onready var _spawn: Node3D = $Sites/Home/PlayerSpawn
 
@@ -11,13 +11,15 @@ extends Node3D
 func _ready() -> void:
 	add_to_group(&"game_level")
 	_place_player()
+	# After placing at home: a loaded save then moves the player to where they saved.
+	SaveManager.register("level", self)
 	if PlayerProfile.is_tutorial_active():
 		add_child(Tutorial.new())
 	else:
 		SliceUtil.toast.call_deferred(get_tree(), "Dre's in the alley off Pauline, baggies at the food mart on 47th, bag up in your garage, sell at Laughlin and 50th.")
 
 
-## The player always wakes up on their own block (position isn't saved yet).
+## Puts the player at home, on the ground.
 func _place_player() -> void:
 	var player := get_tree().get_first_node_in_group("player") as Node3D
 	if player == null or _spawn == null:
@@ -38,3 +40,31 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F5:
 		var ok := SaveManager.save_game()
 		SliceUtil.toast(get_tree(), "Game saved." if ok else "Save failed.")
+
+
+# --- Save ---
+
+func get_save_data() -> Dictionary:
+	var player := get_tree().get_first_node_in_group("player") as Node3D
+	if player == null:
+		return {}
+	var p := player.global_position
+	return {"pos": [p.x, p.y, p.z], "yaw": player.rotation.y}
+
+
+func load_save_data(data: Dictionary) -> void:
+	var player := get_tree().get_first_node_in_group("player") as Node3D
+	var pos: Array = data.get("pos", [])
+	if player == null or pos.size() != 3:
+		return
+	var p := Vector3(float(pos[0]), float(pos[1]), float(pos[2]))
+	if not p.is_finite() or p.y < -50.0:
+		return  # a bad save: leave the player at home
+	player.global_position = p + Vector3.UP * 0.05
+	player.rotation.y = float(data.get("yaw", player.rotation.y))
+	if player is CharacterBody3D:
+		(player as CharacterBody3D).velocity = Vector3.ZERO
+
+
+func reset_to_defaults() -> void:
+	_place_player()

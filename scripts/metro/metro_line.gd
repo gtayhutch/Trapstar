@@ -50,6 +50,7 @@ var _ride_level := 0.0
 
 
 func _ready() -> void:
+	SaveManager.register("metro:%s" % name, self)
 	add_to_group(&"metro_line")
 	add_to_group(&"night_lights")
 	process_physics_priority = -20
@@ -95,6 +96,22 @@ func pay_fare() -> bool:
 	_fare_until = service_time + TRANSFER_WINDOW
 	fare_paid.emit()
 	return true
+
+
+# ---------------------------------------------------------------- save
+
+func get_save_data() -> Dictionary:
+	return {"service_time": service_time, "fare_left": fare_seconds_left()}
+
+
+func load_save_data(data: Dictionary) -> void:
+	service_time = maxf(float(data.get("service_time", service_time)), 0.0)
+	var left := float(data.get("fare_left", 0.0))
+	_fare_until = service_time + left if left > 0.0 else -1.0
+
+
+func reset_to_defaults() -> void:
+	_fare_until = -1.0
 
 
 # ---------------------------------------------------------------- per frame

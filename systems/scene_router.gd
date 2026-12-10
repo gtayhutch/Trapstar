@@ -64,6 +64,8 @@ func go_to_menu() -> void:
 ## Resets every system for a new game in the given save slot and opens
 ## Character Select. Nothing is written to the slot until the character is made.
 func start_new_game(slot: int) -> void:
+	if _busy:
+		return  # a double click: the first one is already changing scenes
 	SaveManager.new_game(slot)
 	_change(CHARACTER_SCENE, false)
 
@@ -71,12 +73,16 @@ func start_new_game(slot: int) -> void:
 ## Called by Character Select once the player confirms: saves the fresh game
 ## to its slot and drops the player into the world.
 func enter_new_game() -> void:
+	if _busy:
+		return
 	SaveManager.save_game(SaveManager.current_slot)
 	_change(game_scene(), true)
 
 
 ## Loads the slot and enters the game. Returns false if the slot can't be read.
 func continue_game(slot: int) -> bool:
+	if _busy:
+		return true  # already loading (a double click)
 	if not SaveManager.load_game(slot):
 		return false
 	_change(game_scene(), true)

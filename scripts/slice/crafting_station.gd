@@ -14,6 +14,11 @@ var state := State.IDLE
 var time_left := 0.0
 
 
+func _ready() -> void:
+	# Saved per station, so a save made while bagging keeps the batch.
+	SaveManager.register("station:%s" % get_path(), self)
+
+
 func _process(delta: float) -> void:
 	if state == State.WORKING:
 		time_left -= delta
@@ -71,3 +76,21 @@ func _update_label() -> void:
 			status_label.text = "%s\nREADY" % station_name
 		_:
 			status_label.text = station_name
+
+
+# --- Save ---
+
+func get_save_data() -> Dictionary:
+	return {"state": int(state), "time_left": time_left}
+
+
+func load_save_data(data: Dictionary) -> void:
+	state = clampi(int(data.get("state", State.IDLE)), State.IDLE, State.READY) as State
+	time_left = maxf(float(data.get("time_left", 0.0)), 0.0)
+	_update_label()
+
+
+func reset_to_defaults() -> void:
+	state = State.IDLE
+	time_left = 0.0
+	_update_label()

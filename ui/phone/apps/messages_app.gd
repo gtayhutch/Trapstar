@@ -62,7 +62,7 @@ func _build_thread(id: String) -> void:
 		empty_note("No messages with %s yet." % Phone.contact_name(id))
 	var last_day := -1
 	for m in t:
-		var day := int(m.at) / GameClock.MINUTES_PER_DAY + 1
+		var day := Phone.day_of(int(m.at))
 		if day != last_day:
 			last_day = day
 			var d := UiKit.label("Day %d" % day, 14, UiKit.DIM, true)
