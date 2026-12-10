@@ -708,7 +708,8 @@ func _cache_key() -> String:
 	for f in ["res://scripts/world/ground_mesher.gd", "res://scripts/world/street_dresser.gd", "res://scripts/world/map_builder.gd"]:
 		if FileAccess.file_exists(f):
 			parts.append(FileAccess.get_modified_time(f))
-	return str(parts).md5_text().substr(0, 16)
+	# The map's file name leads the key, so each map keeps (and replaces) only its own cache.
+	return "%s_%s" % [map.map_path.get_file().get_basename(), str(parts).md5_text().substr(0, 16)]
 
 
 func _load_cache(key: String) -> bool:
@@ -731,9 +732,12 @@ func _load_cache(key: String) -> bool:
 func _save_cache(key: String, meshes: Dictionary) -> void:
 	if Engine.is_editor_hint():
 		return
-	# keep only the current cache
+	# Keep only the current cache for this map; other maps' caches stay.
+	var prefix := key.substr(0, key.rfind("_") + 1)
 	if DirAccess.dir_exists_absolute(CACHE_DIR):
 		for old in DirAccess.get_directories_at(CACHE_DIR):
+			if old == key or (old.contains("_") and not old.begins_with(prefix)):
+				continue
 			var od := CACHE_DIR + old + "/"
 			for f in DirAccess.get_files_at(od):
 				DirAccess.remove_absolute(od + f)

@@ -130,6 +130,8 @@ void fragment() {
 		vec3 pos = vec3(n_out3p0 * 2.0 - 1.0, -1.0);
 		vec3 rd = n_out2p0;
 		rd.z *= -n_out10p0;
+		// Keep each component away from 0 so the slab test never divides by zero.
+		rd = sign(rd + 1e-6) * max(abs(rd), vec3(1e-4));
 		vec3 id = 1.0 / rd;
 		vec3 k = abs(id) - pos * id;
 		float k_min = min(min(k.x, k.y), k.z);

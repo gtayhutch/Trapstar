@@ -62,6 +62,7 @@ var _view_blend := 0.0
 var _body_yaw := 0.0
 var _gait := 0.0
 var _stairs := 0.0
+var _climb_time := 0.0
 var _pivot := Vector3.ZERO
 ## Fraction of the full camera distance that's free of walls (eases back out).
 var _arm := 1.0
@@ -280,7 +281,11 @@ func _update_body(delta: float, move: Vector2, strolling: bool, sprinting: bool,
 	if horizontal > 0.3:
 		target_gait = 1.0 if strolling else 2.0
 	_gait = move_toward(_gait, target_gait, delta * 4.0)
-	var climbing := is_on_floor() and horizontal > 0.5 and climb / maxf(delta, 0.001) > 0.6
+	# Only a steady climb (stairs, a ramp) counts: a single curb step is over in a
+	# frame or two and shouldn't flash the stairs clip.
+	var rising := is_on_floor() and horizontal > 0.5 and climb / maxf(delta, 0.001) > 0.6
+	_climb_time = _climb_time + delta if rising else maxf(_climb_time - delta * 2.0, 0.0)
+	var climbing := _climb_time > 0.2
 	_stairs = move_toward(_stairs, 1.0 if climbing else 0.0, delta * 5.0)
 
 	var ground_speed := horizontal

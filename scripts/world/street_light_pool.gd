@@ -7,6 +7,8 @@ extends Node3D
 ## Joins the "night_lights" group; DayNightCycle calls set_night_amount().
 
 const CELL := 32.0
+## Metres over which a pooled light dims before it moves to a nearer lamp.
+const HANDOVER_FADE := 8.0
 ## Warm white of the lantern glass (older sodium cobra heads use StreetLampLight.SODIUM).
 const LANTERN_GLOW := Color(1.0, 0.82, 0.6)
 
@@ -87,18 +89,27 @@ func _process(delta: float) -> void:
 	if _timer > 0.0:
 		return
 	_timer = refresh_interval
-	var on := _night > 0.5
+	# Lights fade in with the dusk instead of all snapping on at once.
+	var level := smoothstep(0.3, 0.7, _night)
 	var cam := get_viewport().get_camera_3d()
-	if not on or cam == null or heads.is_empty():
+	if level <= 0.001 or cam == null or heads.is_empty():
 		for l in _lights:
 			l.visible = false
 		return
-	var near := nearest(cam.global_position, _lights.size())
+	var p := cam.global_position
+	# One extra lamp: the nearest one left out. Lamps close to its distance dim, so
+	# a lamp handing its light over to another doesn't pop.
+	var near := nearest(p, _lights.size() + 1)
+	var cut := INF
+	if near.size() > _lights.size():
+		cut = sqrt(heads[near[_lights.size()]].distance_squared_to(p))
 	for i in _lights.size():
 		var l := _lights[i]
-		if i < near.size():
+		if i < mini(near.size(), _lights.size()):
 			l.global_position = heads[near[i]]
-			l.visible = true
+			var d := sqrt(heads[near[i]].distance_squared_to(p))
+			l.light_energy = light_energy * level * clampf((cut - d) / HANDOVER_FADE, 0.0, 1.0)
+			l.visible = l.light_energy > 0.01
 		else:
 			l.visible = false
 

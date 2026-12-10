@@ -79,7 +79,7 @@ static func hbox(sep := 8) -> HBoxContainer:
 static func flat_button(text: String, color: Color, size := 20, text_color := Color.WHITE) -> Button:
 	var b := Button.new()
 	b.text = text
-	b.focus_mode = Control.FOCUS_NONE
+	b.focus_mode = Control.FOCUS_ALL  # keyboard and pad can reach it
 	b.add_theme_font_size_override("font_size", size)
 	b.add_theme_font_override("font", FONT_BOLD)
 	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:

@@ -24,7 +24,9 @@ void vertex() {
 	vec3 axis = normalize(fall_dir);
 	vec3 to_cam = CAMERA_POSITION_WORLD - c;
 	float dist = length(to_cam);
-	vec3 side = normalize(cross(axis, to_cam));
+	// Looking straight along the fall direction the cross product vanishes: use any side.
+	vec3 sx = cross(axis, to_cam);
+	vec3 side = dot(sx, sx) > 1e-8 ? normalize(sx) : normalize(cross(axis, vec3(1.0, 0.0, 0.0)) + vec3(0.0, 0.0, 1e-4));
 	// Far streaks get wider so they don't shimmer below a pixel.
 	seed = INSTANCE_CUSTOM.y;
 	float w = width * (1.0 + dist * 0.06) * mix(1.0, 0.6 + 0.8 * seed, variety);

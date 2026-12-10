@@ -14,14 +14,7 @@ const NEED_HYDRATION := "hud/need_hydration"
 const NEED_SLEEP := "hud/need_sleep"
 const BAR_FRAME := "hud/bar_frame"
 
-## Map and minimap (white silhouettes, tint in code). Player arrow points up.
-const PLAYER_ARROW := "map/player_arrow"
-const OBJECTIVE := "map/objective"
-const WAYPOINT := "map/waypoint"
-const CUSTOMER := "map/customer"
-const NORTH := "map/north"
-const MINIMAP_RING := "map/minimap_ring"
-const MAP_PAPER := "map/map_paper"
+## Map and minimap art lives under map/ (white silhouettes, tinted in code; see MapIcons).
 ## Landmark kind -> icon. Kinds match map site / POI types.
 const LANDMARKS := {
 	"home": "map/lm_home",
@@ -45,8 +38,11 @@ static var _cache := {}
 static func tex(path: String) -> Texture2D:
 	if _cache.has(path):
 		return _cache[path]
-	var full := ROOT + path + ".webp"
-	var t: Texture2D = load(full) if ResourceLoader.exists(full) else null
+	var t: Texture2D = null
+	for ext in [".webp", ".png"]:
+		if ResourceLoader.exists(ROOT + path + ext):
+			t = load(ROOT + path + ext)
+			break
 	_cache[path] = t
 	return t
 

@@ -161,7 +161,25 @@ func _env() -> Environment:
 ## Bakes the config's colour grade (split toning, green pull, black lift) into
 ## a 3D lookup table for Environment.adjustment_color_correction. The LUT works
 ## on tone-mapped colour, so it reads like a photo grade.
+static var _lut_cache := {}
+
+
+## The grade baked into a 3D LUT. Cached by the config's values, so reloading a
+## level with the same look doesn't rebuild it.
 static func build_grade_lut(c: LookConfig) -> ImageTexture3D:
+	var values := []
+	for prop in c.get_property_list():
+		if prop.usage & PROPERTY_USAGE_STORAGE and prop.name != "resource_path" and prop.name != "resource_name":
+			values.append(c.get(prop.name))
+	var key := str(values).md5_text()
+	if not _lut_cache.has(key):
+		if _lut_cache.size() > 8:
+			_lut_cache.clear()
+		_lut_cache[key] = _make_grade_lut(c)
+	return _lut_cache[key]
+
+
+static func _make_grade_lut(c: LookConfig) -> ImageTexture3D:
 	var n := clampi(c.lut_size, 8, 64)
 	var images: Array[Image] = []
 	var inv := 1.0 / float(n - 1)

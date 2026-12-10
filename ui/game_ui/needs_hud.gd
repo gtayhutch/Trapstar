@@ -49,7 +49,8 @@ func _ready() -> void:
 
 	bars = NeedsBars.new()
 	add_child(bars)
-	bars.resized.connect(_place_warning)
+	# Position too: the bars move when the window is resized.
+	bars.item_rect_changed.connect(_place_warning)
 
 	# Needs warnings sit just above the bars, so they don't pile onto the HUD toasts.
 	_warn = UiKit.wrapped("", 19, UiKit.TEXT, 460)

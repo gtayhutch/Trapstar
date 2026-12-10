@@ -365,9 +365,10 @@ vec3 rotate_y(vec3 v, float a) {
 
 vec3 star_field(vec3 dir) {
 	// Tilted so the sky wheels around Polaris (42 deg up in the north, -Z).
-	vec3 d = rotate_y(dir, star_rotation);
+	// Tilt first (Polaris onto +Y), then spin around it.
 	float lat = radians(48.0);
-	d = vec3(d.x, d.y * cos(lat) - d.z * sin(lat), d.y * sin(lat) + d.z * cos(lat));
+	vec3 d = vec3(dir.x, dir.y * cos(lat) - dir.z * sin(lat), dir.y * sin(lat) + dir.z * cos(lat));
+	d = rotate_y(d, star_rotation);
 	if (has_star_map) {
 		vec2 uv = vec2(atan(d.x, -d.z) / (2.0 * PI) + 0.5, acos(clamp(d.y, -1.0, 1.0)) / PI);
 		return texture(star_map, uv).rgb * star_map_strength;

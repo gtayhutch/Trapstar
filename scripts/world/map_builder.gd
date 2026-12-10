@@ -77,6 +77,11 @@ func ground_height(x: float, z: float) -> float:
 func build() -> void:
 	for child in get_children():
 		child.free()
+	# The old systems were children: drop the references to the freed nodes.
+	facade_streamer = null
+	pedestrian_system = null
+	traffic_system = null
+	street_dresser = null
 	var text := FileAccess.get_file_as_string(map_path)
 	if text.is_empty():
 		push_error("MapBuilder: could not read %s" % map_path)

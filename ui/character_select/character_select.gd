@@ -46,7 +46,8 @@ func _ready() -> void:
 	_name_edit.placeholder_text = "Your name"
 	_name_edit.text = PlayerProfile.random_name()
 	_name_edit.text_changed.connect(func(_t: String) -> void: _refresh_start())
-	_name_edit.text_submitted.connect(func(_t: String) -> void: _start_button.grab_focus())
+	# Enter with an empty name stays in the box (the Start button is disabled then).
+	_name_edit.text_submitted.connect(func(_t: String) -> void: if not _start_button.disabled: _start_button.grab_focus())
 	_random_name_button.pressed.connect(_on_random_name)
 	_outfit_prev.pressed.connect(func() -> void: step_outfit(-1))
 	_outfit_next.pressed.connect(func() -> void: step_outfit(1))

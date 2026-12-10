@@ -145,7 +145,7 @@ func _build_rows() -> void:
 		func(v): return "%d" % roundi(v))
 	_add_header(_controls_rows, "CAMERA")
 	_add_option(_controls_rows, "Camera view", ["First person", "Third person"], [0, 1], "controls", "camera_view",
-		Callable(), "Switch any time in game with the First / third person key (V).")
+		Callable(), Settings.keys("Switch any time in game with the First / third person key ({toggle_view})."))
 	_add_toggle(_controls_rows, "Show body in first person", "controls", "show_body", Callable(),
 		"See your character's legs and arms when you look down. Off keeps only the shadow.")
 	_add_option(_controls_rows, "Third-person shoulder", ["Left", "Right"], [0, 1], "controls", "shoulder")
@@ -178,7 +178,7 @@ func _build_display_rows() -> void:
 	var res_names: Array = []
 	for r in sizes:
 		res_names.append("%d x %d%s" % [r.x, r.y, "  (native)" if r == native else ""])
-	_add_option(_display_rows, "Window size", res_names, sizes, "display", "resolution", windowed,
+	var res_ob := _add_option(_display_rows, "Window size", res_names, sizes, "display", "resolution", windowed,
 		"Size of the window in Windowed mode. Fullscreen modes always use the monitor's own resolution; lower the 3D cost with Upscaling on the Graphics tab.")
 	_add_option(_display_rows, "V-Sync", ["Off", "On", "Adaptive", "Mailbox (Fast)"], [0, 1, 2, 3],
 		"display", "vsync_mode", Callable(),
@@ -189,8 +189,17 @@ func _build_display_rows() -> void:
 			0: fps_names.append("Unlimited")
 			-1: fps_names.append("Match monitor (%d Hz)" % Settings.monitor_refresh_rate())
 			_: fps_names.append("%d FPS" % f)
-	_add_option(_display_rows, "Frame rate limit", fps_names, Settings.FPS_LIMITS, "display", "max_fps",
+	var fps_ob := _add_option(_display_rows, "Frame rate limit", fps_names, Settings.FPS_LIMITS, "display", "max_fps",
 		Callable(), "Caps the frame rate to save power and keep frame times even. With V-Sync on, the monitor's refresh rate is the cap anyway.")
+	# The "(native)" size and the monitor's Hz follow the screen the game is on now.
+	_refreshers.append(func():
+		var now := DisplayServer.screen_get_size(DisplayServer.window_get_current_screen())
+		for i in sizes.size():
+			var r: Vector2i = sizes[i]
+			res_ob.set_item_text(i, "%d x %d%s" % [r.x, r.y, "  (native)" if r == now else ""])
+		var k := Settings.FPS_LIMITS.find(-1)
+		if k >= 0:
+			fps_ob.set_item_text(k, "Match monitor (%d Hz)" % Settings.monitor_refresh_rate()))
 	_add_toggle(_display_rows, "Show FPS counter", "display", "show_fps", Callable(),
 		"Shows frames per second and frame time in the corner.")
 
@@ -338,9 +347,20 @@ func _add_slider(parent: Control, label_text: String, lo: float, hi: float, step
 	value_label.theme_type_variation = &"DimLabel"
 	row.add_child(slider)
 	row.add_child(value_label)
+	# The mouse wheel scrolls the page, not the slider under the pointer.
+	slider.scrollable = false
+	# Graphics settings rebuild materials and buffers: apply them when a drag ends,
+	# not on every tick of it. Keys and other sections apply at once.
+	var dragging := [false]
+	slider.drag_started.connect(func(): dragging[0] = section == "graphics")
+	slider.drag_ended.connect(func(_changed: bool):
+		if dragging[0]:
+			dragging[0] = false
+			Settings.set_value(section, key, slider.value))
 	slider.value_changed.connect(func(v):
 		value_label.text = fmt.call(v)
-		Settings.set_value(section, key, v))
+		if not dragging[0]:
+			Settings.set_value(section, key, v))
 	_refreshers.append(func():
 		var v := float(Settings.get_value(section, key))
 		slider.set_value_no_signal(v)

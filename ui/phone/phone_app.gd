@@ -38,7 +38,7 @@ func live_refresh() -> void:
 
 ## Width of the usable screen area, for wrapped labels.
 func content_width() -> float:
-	return 360.0
+	return phone.inner_width() if phone else 340.0
 
 
 ## A tappable list row: a flat button whose content is `row`.

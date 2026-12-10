@@ -460,7 +460,7 @@ func reset_to_defaults() -> void:
 		add_contact(c.id, c.name, c.kind, c.color)
 	contacts[SUPPLIER_ID].relationship = 70
 	# Quiet: a new game or a load shouldn't pop a banner for this.
-	receive(SUPPLIER_ID, "this my number. text me if u need anything. keep ur phone on u (Tab)", 0, false)
+	receive(SUPPLIER_ID, "this my number. text me if u need anything. keep ur phone on u (%s)" % Settings.action_label(&"phone"), 0, false)
 	contacts_changed.emit()
 	deals_changed.emit()
 

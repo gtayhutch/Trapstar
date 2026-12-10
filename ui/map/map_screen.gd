@@ -48,7 +48,7 @@ func _ready() -> void:
 	_where.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_where.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(_where)
-	var hint := UiKit.label("Drag or W A S D to move    Wheel to zoom    Space: find me    M / Esc: close", 17, UiKit.DIM)
+	var hint := UiKit.label(Settings.keys("Drag or {move_forward} {move_left} {move_back} {move_right} to move    Wheel to zoom    Space: find me    {map} / Esc: close"), 17, UiKit.DIM)
 	hint.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(hint)
 
@@ -111,13 +111,13 @@ func _process(delta: float) -> void:
 	var street := view.geometry.nearest_street(m.player_pos) if view.geometry and m.has_player else ""
 	_where.text = ("You're on %s" % MapNames.street(street)) if street != "" else ""
 	var pan := Vector2.ZERO
-	if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT):
+	if Input.is_action_pressed("move_left") or Input.is_physical_key_pressed(KEY_LEFT):
 		pan.x -= 1
-	if Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT):
+	if Input.is_action_pressed("move_right") or Input.is_physical_key_pressed(KEY_RIGHT):
 		pan.x += 1
-	if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP):
+	if Input.is_action_pressed("move_forward") or Input.is_physical_key_pressed(KEY_UP):
 		pan.y -= 1
-	if Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN):
+	if Input.is_action_pressed("move_back") or Input.is_physical_key_pressed(KEY_DOWN):
 		pan.y += 1
 	if pan != Vector2.ZERO:
 		view.center += pan.normalized() * PAN_SPEED * delta / view.zoom
@@ -132,6 +132,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			var m := view.markers
 			if m.has_player:
 				view.center = m.player_pos
+				view.clamp_center()
 			get_viewport().set_input_as_handled()
 		KEY_EQUAL, KEY_KP_ADD:
 			_zoom_at(view.size * 0.5, 1.25)

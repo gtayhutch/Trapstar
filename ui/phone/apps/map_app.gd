@@ -40,7 +40,7 @@ func refresh() -> void:
 	zin.pressed.connect(func() -> void: _set_zoom(_zoom + 1))
 	row.add_child(out)
 	row.add_child(zin)
-	var legend := UiKit.label("M for the full map", 16, UiKit.DIM)
+	var legend := UiKit.label(Settings.keys("{map} for the full map"), 16, UiKit.DIM)
 	legend.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	legend.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	legend.size_flags_vertical = Control.SIZE_SHRINK_CENTER

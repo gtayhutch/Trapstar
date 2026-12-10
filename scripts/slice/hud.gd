@@ -8,6 +8,8 @@ const CROSSHAIR := preload("res://assets/kenney/ui/crosshair_dot.png")
 const KEY_ICON := preload("res://assets/kenney/ui/key_e.png")
 const ICON_SIZE := 34.0
 const KEY_TAG := "[E] "
+## Toasts on screen at once; the oldest goes when another arrives.
+const MAX_TOASTS := 2
 
 var _cash: Label
 var _clock: Label
@@ -47,6 +49,8 @@ func show_toast(text: String) -> void:
 		p.add_child(l)
 		holder = p
 	_toasts.add_child(holder)
+	while _toasts.get_child_count() > MAX_TOASTS:
+		_toasts.get_child(0).free()
 	var t := holder.create_tween()
 	t.tween_interval(TOAST_SECONDS)
 	t.tween_property(holder, "modulate:a", 0.0, 0.5)
@@ -144,7 +148,9 @@ func _build() -> void:
 	_toasts.offset_right = 600
 	_toasts.offset_top = -170
 	_toasts.offset_bottom = -110
-	_toasts.alignment = BoxContainer.ALIGNMENT_BEGIN
+	# Newest at the bottom; more toasts push the stack up, never down onto the hotbar.
+	_toasts.alignment = BoxContainer.ALIGNMENT_END
+	_toasts.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_toasts.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_toasts)
 

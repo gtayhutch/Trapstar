@@ -17,14 +17,15 @@ float hash(vec2 p) {
 
 void fragment() {
 	vec2 uv = UV;
-	float aspect = 1.0 / SCREEN_PIXEL_SIZE.x * SCREEN_PIXEL_SIZE.y;
+	// Width over height: multiply a UV x distance by it to get screen heights.
+	float aspect = SCREEN_PIXEL_SIZE.y / SCREEN_PIXEL_SIZE.x;
 	vec3 base = vec3(0.0);
 	float base_a = 0.0;
 	if (show_placeholder) {
 		vec3 top = vec3(0.035, 0.04, 0.06);
 		vec3 bottom = vec3(0.02, 0.018, 0.017);
 		base = mix(top, bottom, smoothstep(0.0, 1.0, uv.y));
-		vec2 d = (uv - glow_center) * vec2(1.0 / aspect * 1.6, 1.0);
+		vec2 d = (uv - glow_center) * vec2(aspect / 1.6, 1.0);
 		float g = exp(-dot(d, d) * 9.0);
 		base += glow_color.rgb * g * 0.55;
 		// Rooftop line: a blocky skyline silhouette across the lower third.
