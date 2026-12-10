@@ -506,7 +506,8 @@ func dress(poly: PackedVector2Array, ccw: bool, y0: float, wall_h: float, style_
 					place("Chicago_WindowBarsScroll", Transform3D(Basis(x3 * sx, Vector3.UP * sy * ob[1] / 1.4, z3),
 							pos + Vector3.UP * ob[0] * sy + z3 * 0.07))
 			if m == bay_at and span == 2:
-				var bb := Basis(x3, Vector3.UP, z3)
+				# scaled along the wall like the bay above it (sx), so it lines up with it
+				var bb := Basis(x3 * sx, Vector3.UP, z3)
 				place("Floor_BayWindow", Transform3D(bb, Vector3(mid.x, y0 + FLOOR_H * sy, mid.z)))
 				place("Floor_BayWindow", Transform3D(bb, Vector3(mid.x, y0 + wall_h + 0.1, mid.z)))
 			if is_front and storefront and m != door_at and st.has("awning") and h_seed % 2 == 0:
@@ -553,8 +554,9 @@ func dress(poly: PackedVector2Array, ccw: bool, y0: float, wall_h: float, style_
 					var gpos := Vector3(start.x, 0, start.y) + x3 * length * (di + 0.5) / nd
 					place(dname, Transform3D(Basis(x3, Vector3.UP, z3), Vector3(gpos.x, y0, gpos.z) + z3 * 0.02))
 			elif not is_front and style_name != "industrial" and m != escape_at and m != mural_at \
-					and m != porch_at and h_seed % 9 == 4:
-				# graffiti and posters on side and back walls, at street level
+					and m != porch_at and h_seed % 9 == 4 \
+					and decal_exists(WALL_DECALS[(h_seed / 9) % WALL_DECALS.size()]):
+				# graffiti and posters on side and back walls, at street level (if that art is in)
 				var dn: String = WALL_DECALS[(h_seed / 9) % WALL_DECALS.size()]
 				var lift := 0.3 if dn.begins_with("Graffiti") else 1.3
 				place("Chicago_" + dn, Transform3D(bb2, Vector3(mid.x, y0 + lift, mid.z) + z3 * (0.04 + 0.002 * (h_seed % 5))))

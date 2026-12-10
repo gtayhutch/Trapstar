@@ -288,8 +288,11 @@ func commit(parent: Node3D) -> int:
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		# range is measured to the chunk center, so add half a chunk diagonal
-		mmi.visibility_range_end = float(_batch_range[key]) + chunk_size * 0.7
+		# Range is measured to the batch's bounds centre: pad by half the batch's diagonal,
+		# a 50 m LOD cell for the detailed pieces, else the whole chunk.
+		var span := LOD_CELL if (key as String).get_slice("|", 1).contains(":") else chunk_size
+		mmi.visibility_range_end = float(_batch_range[key]) + span * 0.7
+		mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 		mmi.visibility_range_end_margin = 20.0
 		if (key as String).get_slice("|", 1).begins_with("Lantern"):
 			mmi.layers = LANTERN_LAYER
@@ -312,9 +315,14 @@ func _junctions() -> Array:
 		var s: Array = _segs[i]
 		if s[3] == "alley":
 			continue
+		# every grid cell the segment's box covers: a long segment can cross a street
+		# anywhere along it, not only near its ends or middle
 		var cells := {}
-		for p in [s[0], s[1], (s[0] + s[1]) * 0.5]:
-			cells[Vector2i(floori(p.x / GRID), floori(p.y / GRID))] = true
+		var lo := Vector2(minf(s[0].x, s[1].x), minf(s[0].y, s[1].y)) - Vector2.ONE
+		var hi := Vector2(maxf(s[0].x, s[1].x), maxf(s[0].y, s[1].y)) + Vector2.ONE
+		for gz in range(floori(lo.y / GRID), floori(hi.y / GRID) + 1):
+			for gx in range(floori(lo.x / GRID), floori(hi.x / GRID) + 1):
+				cells[Vector2i(gx, gz)] = true
 		for cell in cells:
 			for sj in _grid.get(cell, []):
 				if sj <= i:

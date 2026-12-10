@@ -20,6 +20,8 @@ var _list_key := ""
 
 
 func _ready() -> void:
+	# A drag that was going when the map closed (button let go off-screen) must not resume.
+	visibility_changed.connect(func() -> void: _dragging = false)
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 
@@ -90,6 +92,7 @@ func _ready() -> void:
 
 ## Called when the map opens: centers on the player at the default zoom.
 func open() -> void:
+	_dragging = false
 	var m := MapMarkers.collect(get_tree())
 	view.set_markers(m)
 	view.center = m.player_pos if m.has_player else Vector2.ZERO

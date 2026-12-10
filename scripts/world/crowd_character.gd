@@ -25,6 +25,11 @@ const DEFAULT_WALK_SPEED := 1.1
 ## m/s at which the current model's walk clip plays at speed 1 (feet don't slide).
 var walk_anim_speed := DEFAULT_WALK_SPEED
 
+## Models taken off pooled pedestrians, kept for reuse by name so a respawn doesn't
+## instance a fresh .scn (PedestrianSystem clears it when it leaves the tree).
+static var _spare := {}
+const SPARE_PER_MODEL := 4
+
 var _model: Node3D
 var _player: AnimationPlayer
 var _current: StringName
@@ -67,11 +72,15 @@ func _load(n: String) -> void:
 	if _player:
 		speed = _player.speed_scale
 	if _model:
-		_model.free()
+		_stash(_model)
 	_current = &""
-	var ps: PackedScene = load(NPC_DIR + n + "/" + n + ".scn")
-	_model = ps.instantiate()
-	_model.name = n
+	var spare: Array = _spare.get(n, [])
+	if not spare.is_empty():
+		_model = spare.pop_back()
+	else:
+		var ps: PackedScene = load(NPC_DIR + n + "/" + n + ".scn")
+		_model = ps.instantiate()
+		_model.name = n
 	walk_anim_speed = _model.get_meta(&"walk_speed", DEFAULT_WALK_SPEED)
 	if walk_anim_speed <= 0.1:
 		walk_anim_speed = DEFAULT_WALK_SPEED
@@ -87,3 +96,25 @@ func _load(n: String) -> void:
 	_player = _model.get_node("AnimationPlayer")
 	_player.callback_mode_process = keep_mode
 	_player.speed_scale = speed
+	_player.stop()
+
+
+## Puts a model aside for reuse, or frees it if there are enough of that one already.
+static func _stash(model: Node3D) -> void:
+	if model.get_parent():
+		model.get_parent().remove_child(model)
+	var spare: Array = _spare.get(model.name, [])
+	if spare.size() >= SPARE_PER_MODEL:
+		model.free()
+		return
+	spare.append(model)
+	_spare[model.name] = spare
+
+
+## Frees the spare models (call when the crowd goes away).
+static func clear_spares() -> void:
+	for spare: Array in _spare.values():
+		for m: Node in spare:
+			if is_instance_valid(m):
+				m.free()
+	_spare.clear()

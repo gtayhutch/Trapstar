@@ -38,8 +38,8 @@ void fragment() {
     AO = orm_tex.r;
     ROUGHNESS = orm_tex.g;
     METALLIC = orm_tex.b;
-    vec3 t = unpack_normal(texture(base_normal, uv));
     if (use_detail_normal) {
+        vec3 t = unpack_normal(texture(base_normal, uv));
         vec3 u = unpack_normal(texture(detail_normal, UV2));
         u = mix(vec3(0.0, 0.0, 1.0), u, detail_normal_intensity);
         u = u * vec3(-1.0, -1.0, 1.0);

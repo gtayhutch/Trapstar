@@ -29,6 +29,11 @@ var geometry: CityMapGeometry
 var _world: Node2D
 var _overlay: Control
 var _time := 0.0
+## Street label layout for the last view (center, zoom, rotation, size): placing labels
+## checks every label against every placed one, so it only reruns when the view moves.
+var _label_key := []
+var _labels: Array = []  # [screen pos, angle, text, width, major]
+var _view_key := []
 
 
 func _ready() -> void:
@@ -50,10 +55,23 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	if is_visible_in_tree():
-		_time += delta
+	if not is_visible_in_tree():
+		return
+	_time += delta
+	var key := [center, zoom, view_rotation, size]
+	if key != _view_key:
+		_view_key = key
 		_apply()
+	# Objective pins pulse, so the overlay redraws while there are any; otherwise only
+	# when the view or the markers change.
+	if not markers.objectives.is_empty() or markers.signature() != _drawn_markers or key != _drawn_view:
+		_drawn_view = key
+		_drawn_markers = markers.signature()
 		_overlay.queue_redraw()
+
+
+var _drawn_view := []
+var _drawn_markers := ""
 
 
 ## Sets what's drawn on top. Call each frame (or whenever things move).
@@ -116,6 +134,20 @@ func _draw_street_labels() -> void:
 		return
 	var fs := street_label_size
 	var font := UiKit.FONT_BOLD
+	var key := [center, zoom, view_rotation, size]
+	if key != _label_key:
+		_label_key = key
+		_layout_labels(font, fs)
+	for l: Array in _labels:
+		_overlay.draw_set_transform(l[0], l[1])
+		var at := Vector2(-float(l[3]) * 0.5, fs * 0.36)
+		_overlay.draw_string_outline(font, at, l[2], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 5, CityMapGeometry.BACKGROUND)
+		_overlay.draw_string(font, at, l[2], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, LABEL_MAJOR if l[4] else LABEL_COLOR)
+	_overlay.draw_set_transform(Vector2.ZERO)
+
+
+func _layout_labels(font: Font, fs: int) -> void:
+	_labels.clear()
 	var view := Rect2(Vector2.ZERO, size).grow(40.0)
 	var placed: Array = []  # [center, radius]
 	var by_name := {}
@@ -147,11 +179,7 @@ func _draw_street_labels() -> void:
 		var angle := wrapf(float(spot.angle) + view_rotation, -PI, PI)
 		if angle > PI / 2.0 or angle < -PI / 2.0:
 			angle = wrapf(angle + PI, -PI, PI)
-		_overlay.draw_set_transform(sp, angle)
-		var at := Vector2(-w * 0.5, fs * 0.36)
-		_overlay.draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 5, CityMapGeometry.BACKGROUND)
-		_overlay.draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, LABEL_MAJOR if spot.major else LABEL_COLOR)
-	_overlay.draw_set_transform(Vector2.ZERO)
+		_labels.append([sp, angle, text, w, spot.major])
 
 
 func _draw_routes() -> void:

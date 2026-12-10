@@ -43,6 +43,8 @@ const COVER_CAM_UP := 150.0
 const COVER_HALF_RANGE := 60.0
 ## Visual layer for things the cover map ignores (people). The cover camera skips it.
 const NO_COVER_LAYER := 1 << 1
+## The cover quad's own render layer: the cover camera sees it, game cameras don't.
+const COVER_QUAD_LAYER := 1 << 19
 
 ## Leave the props' materials alone (for comparison shots).
 @export var patch_materials := true
@@ -65,6 +67,7 @@ var _cover_quad_mat: ShaderMaterial
 var _cover_timer := 0.0
 var _cover_center := Vector3(INF, 0, 0)
 var _cover_valid := false
+var _cover_updating := false
 var _rain_audio: AudioStreamPlayer
 var _wind_audio: AudioStreamPlayer
 var _thunder_audio: AudioStreamPlayer
@@ -98,7 +101,17 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	# Turn the cover map off and drop the reference to this node's viewport texture, so
+	# nothing samples a freed texture after the level is gone.
 	RenderingServer.global_shader_parameter_set(&"weather_cover_rect", Vector4.ZERO)
+	RenderingServer.global_shader_parameter_set(&"weather_cover_map", null)
+
+
+func _physics_process(delta: float) -> void:
+	# Ray queries belong in the physics step.
+	var cam := get_viewport().get_camera_3d()
+	if cam:
+		_update_indoor(delta, cam)
 
 
 func _process(delta: float) -> void:
@@ -113,8 +126,7 @@ func _process(delta: float) -> void:
 	global_position = eye
 	_update_light()
 	_update_particles(w)
-	_update_cover(delta, eye, w)
-	_update_indoor(delta, cam)
+	_update_cover(delta, eye, w, cam)
 	_update_audio(delta, w)
 	_update_lightning(delta, w)
 
@@ -236,7 +248,7 @@ func _setup_cover() -> void:
 	_cover_cam.size = COVER_SIZE
 	_cover_cam.near = 1.0
 	_cover_cam.far = COVER_CAM_UP + COVER_HALF_RANGE + 20.0
-	_cover_cam.cull_mask = 0xFFFFF & ~NO_COVER_LAYER
+	_cover_cam.cull_mask = (0xFFFFF & ~NO_COVER_LAYER) | COVER_QUAD_LAYER
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color.BLACK
@@ -249,6 +261,7 @@ func _setup_cover() -> void:
 	_cover_quad.mesh = _quad(Vector2(1, 1))
 	_cover_quad.material_override = _cover_quad_mat
 	_cover_quad.extra_cull_margin = 16384.0
+	_cover_quad.layers = COVER_QUAD_LAYER
 	_cover_quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_cover_quad.position = Vector3(0, 0, -2)
 	_cover_quad.visible = false
@@ -260,9 +273,9 @@ func _setup_cover() -> void:
 
 
 ## Renders the cover map around `eye` when the player has moved or it is stale.
-func _update_cover(delta: float, eye: Vector3, w: Node) -> void:
+func _update_cover(delta: float, eye: Vector3, w: Node, view_cam: Camera3D) -> void:
 	var active: bool = w.wetness + w.snow_cover + w.rain + w.snowfall > 0.001
-	if not active:
+	if not active or _cover_updating:
 		return
 	_cover_timer -= delta
 	var texel := COVER_SIZE / float(_cover_vp.size.x)
@@ -279,16 +292,22 @@ func _update_cover(delta: float, eye: Vector3, w: Node) -> void:
 	_cover_quad_mat.set_shader_parameter("cam_y", cam_y)
 	_cover_quad_mat.set_shader_parameter("base_y", base_y)
 	_cover_quad_mat.set_shader_parameter("range_y", range_y)
+	# Keep the full-screen cover quad out of the game camera's pass.
+	view_cam.cull_mask &= ~COVER_QUAD_LAYER
 	_cover_quad.visible = true
 	_cover_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
-	await RenderingServer.frame_post_draw
-	if not is_instance_valid(_cover_quad):
-		return
-	_cover_quad.visible = false
+	# The cover viewport draws before the game view in this same frame, so the new map
+	# and its new placement go live together (no one-frame wet/dry flash).
 	var half := COVER_SIZE * 0.5
 	RenderingServer.global_shader_parameter_set(&"weather_cover_map", _cover_vp.get_texture())
 	RenderingServer.global_shader_parameter_set(&"weather_cover_rect", Vector4(c.x - half, c.z - half, COVER_SIZE, 1.0))
 	RenderingServer.global_shader_parameter_set(&"weather_cover_range", Vector4(base_y, range_y, 0, 0))
+	_cover_updating = true
+	await RenderingServer.frame_post_draw
+	_cover_updating = false
+	if not is_instance_valid(_cover_quad):
+		return
+	_cover_quad.visible = false
 	_cover_valid = true
 
 

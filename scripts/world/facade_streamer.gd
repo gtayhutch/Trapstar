@@ -42,7 +42,6 @@ const MAIN_STREETS := ["W 47th St", "S Ashford Ave"]
 ## How many lots each leftover model gets on the main streets.
 const LEFTOVER_COPIES := 2
 ## How far away building models are drawn.
-const MODEL_RANGE := 900.0
 var _first := true
 ## Colliders for the cell being built (front fences, stoops), added to the cell holder.
 var _cell_cols: PropColliders
@@ -132,7 +131,8 @@ func _place_leftovers(lots: Dictionary) -> void:
 			if best_i < 0:
 				continue
 			var lot: Dictionary = lots[best_i].lot
-			model_fits[best_i] = {"name": m[0], "xf": BuildingModels.place(size, lot, float(lots[best_i].y0))}
+			model_fits[best_i] = {"name": m[0], "xf": BuildingModels.place(size, lot, float(lots[best_i].y0)),
+				"h": size.y * lot.w / size.x}
 			if not spots.has(m[0]):
 				spots[m[0]] = []
 			spots[m[0]].append(lot.center)
@@ -150,7 +150,8 @@ func _place_models() -> void:
 		var mi := MeshInstance3D.new()
 		mi.mesh = BuildingModels.mesh(fit.name)
 		mi.transform = fit.xf
-		mi.visibility_range_end = MODEL_RANGE
+		# No distance cutoff: there's no massing under a model, so hiding it would leave a
+		# hole in the skyline. The mesh LODs keep far ones cheap.
 		holder.add_child(mi)
 		model_spots[str(fit.name)] = fit.xf
 	stats.models = model_fits.size()
@@ -234,6 +235,10 @@ func _update_needed(p: Vector2) -> void:
 			if d <= radius and not _live.has(key) and not _queue.has(key):
 				want.append([d, key])
 	want.sort_custom(func(a, b): return a[0] < b[0])
+	# Drop queued cells the player has since left behind (fast travel, the metro).
+	for i in range(_queue.size() - 1, -1, -1):
+		if _cell_distance(_queue[i], p) > radius + margin:
+			_queue.remove_at(i)
 	for w in want:
 		_queue.append(w[1])
 	for key in _live.keys():
@@ -283,6 +288,8 @@ func _build_cell(key: Vector2i) -> void:
 	if mesh.get_surface_count() > 0:
 		var mi := MeshInstance3D.new()
 		mi.mesh = mesh
+		# The massing under the roof already casts the building's shadow.
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		holder.add_child(mi)
 	holder.set_meta("pieces", fb.instance_count)
 	stats.cells += 1

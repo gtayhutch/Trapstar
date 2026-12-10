@@ -148,6 +148,7 @@ static func plant(parent: Node3D, trees: Array, collide: bool, roads: Array = []
 	var batches := {} ## [chunk x, chunk z, mesh key base] -> Array of [Transform3D, Color]
 	var props := {} ## [chunk x, chunk z, model kind] -> Array of Transform3D
 	var bodies := {} ## Vector2i -> StaticBody3D
+	var shapes := {} ## trunk radius -> CylinderShape3D
 	var grid := _road_grid(roads)
 	var count := 0
 	for i in range(0, trees.size(), 5):
@@ -205,13 +206,19 @@ static func plant(parent: Node3D, trees: Array, collide: bool, roads: Array = []
 			if not bodies.has(ck):
 				var body := StaticBody3D.new()
 				body.name = "TreeTrunks_%d_%d" % [ck.x, ck.y]
+				# thin trunks shouldn't pull the third-person camera in (like other props)
+				body.add_to_group(&"camera_ignore")
 				parent.add_child(body)
 				bodies[ck] = body
 			var cs := CollisionShape3D.new()
-			var cyl := CylinderShape3D.new()
-			cyl.radius = clampf(TreeGen.REF_H * 0.021 * h / TreeGen.REF_H, 0.1, 0.55)
-			cyl.height = 3.0
-			cs.shape = cyl
+			# one shape per 5 cm of radius, shared by every trunk that size
+			var rad := snappedf(clampf(TreeGen.REF_H * 0.021 * h / TreeGen.REF_H, 0.1, 0.55), 0.05)
+			if not shapes.has(rad):
+				var cyl := CylinderShape3D.new()
+				cyl.radius = rad
+				cyl.height = 3.0
+				shapes[rad] = cyl
+			cs.shape = shapes[rad]
 			cs.position = Vector3(x, g + 1.5, z)
 			bodies[ck].add_child(cs)
 		count += 1
@@ -222,10 +229,14 @@ static func plant(parent: Node3D, trees: Array, collide: bool, roads: Array = []
 			var parts: PackedStringArray = (key[2] as String).split(":")
 			var mmi := _batch(_mesh(parts[0], int(parts[1]), lod), list, center, true)
 			mmi.name = "Trees_%d_%d_%s_%d" % [key[0], key[1], parts[0], int(parts[1]) * 2 + lod]
+			# The near and far meshes cross-fade over 20 m instead of popping.
 			if lod == 0:
 				mmi.visibility_range_end = NEAR_RANGE
+				mmi.visibility_range_end_margin = 20.0
+				mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 			else:
 				mmi.visibility_range_begin = NEAR_RANGE
+				mmi.visibility_range_begin_margin = 20.0
 				mmi.visibility_range_end = VISIBLE_RANGE
 				mmi.visibility_range_end_margin = 40.0
 				mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF

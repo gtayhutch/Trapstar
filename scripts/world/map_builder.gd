@@ -40,6 +40,9 @@ var _materials := {}
 var facade_streamer: FacadeStreamer
 var pedestrian_system: PedestrianSystem
 var traffic_system: TrafficSystem
+## The road index built with the street kit, shared with the systems that need one (the
+## pedestrians ask it which lane points lie out on a crossing street).
+var street_dresser: StreetDresser
 
 
 func _ready() -> void:
@@ -289,10 +292,11 @@ const CHAIN_LINK := preload("res://assets/textures/chicago/decals/FenceChainLink
 ## walls off a route.
 func _build_lot_fences() -> void:
 	var cols := PropColliders.new()
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var posts := SurfaceTool.new()
-	posts.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# Wire and posts are built per map chunk: one mesh over the whole map is never culled,
+	# and its blended wire would be sorted and drawn everywhere.
+	var chunks := {} # Vector2i -> [wire SurfaceTool, posts SurfaceTool]
+	var st: SurfaceTool
+	var posts: SurfaceTool
 	var gates: Array[Transform3D] = []
 	var gate_ok := FacadeBuilder.model_mesh("ChainLinkGate") != null
 	# neighbouring vacant parcels share edges; those run through the middle of one open lot,
@@ -320,6 +324,15 @@ func _build_lot_fences() -> void:
 				blocked = true
 		if blocked:
 			continue
+		var ckey := Vector2i(floori(c.x / chunk_size), floori(c.y / chunk_size))
+		if not chunks.has(ckey):
+			var w := SurfaceTool.new()
+			w.begin(Mesh.PRIMITIVE_TRIANGLES)
+			var ps := SurfaceTool.new()
+			ps.begin(Mesh.PRIMITIVE_TRIANGLES)
+			chunks[ckey] = [w, ps]
+		st = chunks[ckey][0]
+		posts = chunks[ckey][1]
 		var n := poly.size()
 		var longest := -1
 		var longest_l := 0.0
@@ -368,8 +381,7 @@ func _build_lot_fences() -> void:
 					st.add_vertex(v[0])
 	if build_collision:
 		cols.commit(self, "LotFenceColliders")
-	var mesh := st.commit()
-	if mesh.get_surface_count() == 0:
+	if chunks.is_empty():
 		return
 	var m := StandardMaterial3D.new()
 	m.albedo_texture = CHAIN_LINK
@@ -380,14 +392,29 @@ func _build_lot_fences() -> void:
 	m.metallic = 0.6
 	m.roughness = 0.5
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	mesh.surface_set_material(0, m)
-	posts.commit(mesh)
-	mesh.surface_set_material(1, _mat("building"))
-	var mi := MeshInstance3D.new()
-	mi.name = "LotFences"
-	mi.mesh = mesh
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(mi)
+	var holder := Node3D.new()
+	holder.name = "LotFences"
+	add_child(holder)
+	for ckey: Vector2i in chunks:
+		var mesh := ArrayMesh.new()
+		var wire: SurfaceTool = chunks[ckey][0]
+		var post_st: SurfaceTool = chunks[ckey][1]
+		wire.commit(mesh)
+		if mesh.get_surface_count() == 0:
+			continue
+		mesh.surface_set_material(0, m)
+		post_st.commit(mesh)
+		if mesh.get_surface_count() > 1:
+			mesh.surface_set_material(1, _mat("building"))
+		var mi := MeshInstance3D.new()
+		mi.name = "LotFences_%d_%d" % [ckey.x, ckey.y]
+		mi.mesh = mesh
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# the wire is a haze past ~250 m; the chunk fades out there
+		mi.visibility_range_end = 350.0
+		mi.visibility_range_end_margin = 40.0
+		mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		holder.add_child(mi)
 	if not gates.is_empty():
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -399,6 +426,7 @@ func _build_lot_fences() -> void:
 		mmi.name = "LotGates"
 		mmi.multimesh = mm
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mmi.visibility_range_end = 350.0
 		add_child(mmi)
 
 const ROAD_COLOR := {
@@ -420,6 +448,7 @@ const GROUND_MATERIAL := preload("res://assets/materials/map_ground.tres")
 func _build_flat_layers() -> void:
 	if street_kit:
 		var sd := StreetDresser.new(self)
+		street_dresser = sd
 		var gm := GroundMesher.new(self, sd)
 		gm.build()
 		ground_stats = gm.stats
@@ -564,7 +593,12 @@ func _build_buildings() -> void:
 				var cst := SurfaceTool.new()
 				cst.begin(Mesh.PRIMITIVE_TRIANGLES)
 				colliders[key] = cst
-			if b.get("roof", "flat") == "gable":
+			if modelled.has(bi) and modelled[bi].has("h"):
+				# Match the model standing here, not the lidar height (they can differ by 40%).
+				var cb := b.duplicate()
+				cb.h = float(modelled[bi].h)
+				_prism(colliders[key], cb, poly, seed_i)
+			elif b.get("roof", "flat") == "gable":
 				_gable(colliders[key], b, poly, seed_i)
 			else:
 				_prism(colliders[key], b, poly, seed_i)
@@ -682,6 +716,13 @@ func _build_signs() -> void:
 	pole_mesh.top_radius = 0.04
 	pole_mesh.bottom_radius = 0.04
 	pole_mesh.height = 3.0
+	# Poles and plates go in two MultiMeshes (one draw each, not hundreds); the names stay
+	# Label3Ds but fade out past the distance where they can be read.
+	var plate_mesh := BoxMesh.new()
+	plate_mesh.size = Vector3(1.0, 0.26, 0.02)
+	plate_mesh.material = _sign_material()
+	var pole_xfs: Array[Transform3D] = []
+	var plate_xfs: Array[Transform3D] = []
 	var seen := {}
 	for r in data.roads:
 		var nm: String = r.get("name", "")
@@ -700,20 +741,12 @@ func _build_signs() -> void:
 		var side := Vector2(-dir.y, dir.x) * (float(r.w) * 0.5 + SIDEWALK * 0.6)
 		var at := p + dir * (float(r.w) + 4.0) + side
 		var y := ground_height(at.x, at.y)
-		var pole := MeshInstance3D.new()
-		pole.mesh = pole_mesh
-		pole.position = Vector3(at.x, y + 1.5, at.y)
-		signs.add_child(pole)
+		pole_xfs.append(Transform3D(Basis.IDENTITY, Vector3(at.x, y + 1.5, at.y)))
 		cols.post(Vector3(at.x, y, at.y), 0.06, 2.4)
 		var rot_y := -atan2(dir.y, dir.x)
-		var plate := MeshInstance3D.new()
-		var box := BoxMesh.new()
-		box.size = Vector3(MapNames.street(nm).length() * 0.105 + 0.2, 0.26, 0.02)
-		box.material = _sign_material()
-		plate.mesh = box
-		plate.position = Vector3(at.x, y + 2.85, at.y)
-		plate.rotation.y = rot_y
-		signs.add_child(plate)
+		var plate_xf := Transform3D(Basis(Vector3.UP, rot_y), Vector3(at.x, y + 2.85, at.y))
+		var width := MapNames.street(nm).length() * 0.105 + 0.2
+		plate_xfs.append(plate_xf * Transform3D(Basis.from_scale(Vector3(width, 1, 1)), Vector3.ZERO))
 		for face in [0.0, PI]:
 			var label := Label3D.new()
 			label.text = MapNames.street(nm)
@@ -721,11 +754,26 @@ func _build_signs() -> void:
 			label.pixel_size = 0.004
 			label.outline_size = 0
 			label.modulate = Color(0.95, 0.95, 0.9)
-			label.position = Vector3(0, 0, 0.015)
-			var pivot := Node3D.new()
-			pivot.rotation.y = face
-			pivot.add_child(label)
-			plate.add_child(pivot)
+			label.transform = plate_xf * Transform3D(Basis(Vector3.UP, face), Vector3.ZERO) \
+					* Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.015))
+			label.visibility_range_end = 70.0
+			label.visibility_range_end_margin = 10.0
+			label.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+			signs.add_child(label)
+	for pair in [["Poles", pole_mesh, pole_xfs], ["Plates", plate_mesh, plate_xfs]]:
+		var xfs: Array[Transform3D] = pair[2]
+		if xfs.is_empty():
+			continue
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = pair[1]
+		mm.instance_count = xfs.size()
+		for i in xfs.size():
+			mm.set_instance_transform(i, xfs[i])
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = pair[0]
+		mmi.multimesh = mm
+		signs.add_child(mmi)
 	if build_collision and not Engine.is_editor_hint():
 		cols.commit(signs, "SignColliders")
 

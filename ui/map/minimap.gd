@@ -16,6 +16,7 @@ var _mask: Control
 var _ring: Control
 var _street: Label
 var _street_time := 0.0
+var _ring_rotation := INF
 
 
 func _ready() -> void:
@@ -53,9 +54,12 @@ func _ready() -> void:
 	_street = UiKit.label("", 17, UiKit.TEXT, true)
 	_street.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_street.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
-	_street.add_theme_constant_override("font_outline_size", 6)
-	_street.position = Vector2(-40, DIAMETER + 4)
-	_street.size = Vector2(DIAMETER + 80, 26)
+	_street.add_theme_constant_override("outline_size", 6)
+	# Centered under the circle; the minimap sits 24 px from the screen edge, so this is as
+	# far left as it can start without clipping.
+	_street.position = Vector2(-24, DIAMETER + 4)
+	_street.size = Vector2(DIAMETER + 48, 26)
+	_street.clip_text = true
 	add_child(_street)
 
 
@@ -66,7 +70,9 @@ func _process(delta: float) -> void:
 	view.set_markers(m)
 	view.center = m.player_pos
 	view.view_rotation = (-PI / 2.0 - m.player_heading) if rotate_with_player else 0.0
-	_ring.queue_redraw()
+	if not is_equal_approx(view.view_rotation, _ring_rotation):
+		_ring_rotation = view.view_rotation
+		_ring.queue_redraw()
 	_street_time -= delta
 	if _street_time <= 0.0:
 		_street_time = STREET_EVERY

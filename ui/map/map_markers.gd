@@ -18,6 +18,12 @@ var landmarks: Array[Dictionary] = []
 var objectives: Array[Dictionary] = []
 
 
+## A short summary of what's shown, to tell when a redraw is needed.
+func signature() -> String:
+	return "%s|%.2f|%d|%d|%d" % [player_pos.snappedf(0.05), player_heading, int(has_player),
+		landmarks.size(), objectives.size()]
+
+
 static func flat(v: Vector3) -> Vector2:
 	return Vector2(v.x, v.z)
 

@@ -159,6 +159,30 @@ func _add_polygon(layer: int, poly: PackedVector2Array, color: Color) -> void:
 
 
 func _add_line(layer: int, pts: PackedVector2Array, width: float, color: Color, dashed := false) -> void:
+	# Long roads go in ~100 m pieces, each into the tile it crosses, so a tile's bounds stay
+	# tile-sized and culling works (one road across the map would otherwise sit in one tile).
+	const PIECE := 100.0
+	var piece := PackedVector2Array([pts[0]])
+	var run := 0.0
+	for i in range(1, pts.size()):
+		var a := pts[i - 1]
+		var b := pts[i]
+		var seg := a.distance_to(b)
+		var at := 0.0
+		while run + (seg - at) > PIECE:
+			at += PIECE - run
+			var cut := a.lerp(b, at / seg)
+			piece.append(cut)
+			_add_piece(layer, piece, width, color, dashed)
+			piece = PackedVector2Array([cut])
+			run = 0.0
+		run += seg - at
+		piece.append(b)
+	if piece.size() >= 2:
+		_add_piece(layer, piece, width, color, dashed)
+
+
+func _add_piece(layer: int, pts: PackedVector2Array, width: float, color: Color, dashed: bool) -> void:
 	var t := _tile(layer, (pts[0] + pts[pts.size() - 1]) * 0.5)
 	(t.dashes if dashed else t.lines).append([pts, width, color])
 
