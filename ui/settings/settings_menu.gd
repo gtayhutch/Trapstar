@@ -34,7 +34,24 @@ func _ready() -> void:
 	_build_rows()
 	_reset_button.pressed.connect(_on_reset)
 	_back_button.pressed.connect(close)
-	Settings.changed.connect(func(_s, _k, _v): _refresh_all())
+	Settings.changed.connect(_on_setting_changed)
+
+
+## A preset or reset changes many values in a row: rebuild the rows once, at the end of the frame.
+var _refresh_queued := false
+
+
+func _on_setting_changed(_section: String, _key: String, _value: Variant) -> void:
+	if _refresh_queued:
+		return
+	_refresh_queued = true
+	_deferred_refresh.call_deferred()
+
+
+func _deferred_refresh() -> void:
+	_refresh_queued = false
+	if is_inside_tree():
+		_refresh_all()
 
 
 func open() -> void:

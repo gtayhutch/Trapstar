@@ -35,6 +35,9 @@ uniform vec3 night_sky_color : source_color = vec3(0.016, 0.022, 0.045);
 uniform vec3 city_glow_color : source_color = vec3(0.88, 0.76, 0.66);
 uniform float city_glow = 0.0; // light pollution, 0 by day
 uniform float sky_shade : hint_range(0.0, 1.0) = 1.0; // sunlight left under an overcast deck
+// Clear-sky colour straight up (lights the clouds). The same for every pixel, so
+// DayNightCycle computes it on the CPU (scripts/world/sky_zenith.gd) once per refresh.
+uniform vec3 zenith_color = vec3(0.3, 0.45, 0.8);
 
 // --- Clouds ----------------------------------------------------------------
 uniform sampler3D cloud_noise_3d : filter_linear, repeat_enable;
@@ -440,7 +443,7 @@ void sky() {
 	if (AT_HALF_RES_PASS) {
 		vec3 vt;
 		vec3 col = clear_sky(vdir, 14, 5, sky_shade, vt);
-		vec3 zenith = clear_sky(vec3(0.0, 1.0, 0.0), 6, 3, 1.0, vt);
+		vec3 zenith = zenith_color;
 		vec4 ci = cirrus(vdir, zenith);
 		col = col * ci.a + ci.rgb;
 		// Ray start jitter, locked to the sky (not the screen) so the grain doesn't
@@ -454,7 +457,7 @@ void sky() {
 	} else if (AT_CUBEMAP_PASS) {
 		vec3 vt;
 		vec3 col = clear_sky(vdir, 8, 3, sky_shade, vt);
-		vec3 zenith = clear_sky(vec3(0.0, 1.0, 0.0), 4, 2, 1.0, vt);
+		vec3 zenith = zenith_color;
 		vec4 cl = clouds(dir, zenith, 10, 2, 0.5);
 		col = col * cl.a + cl.rgb;
 		col = mix(col, col * vec3(0.32, 0.3, 0.28), smoothstep(0.0, -0.15, dir.y));

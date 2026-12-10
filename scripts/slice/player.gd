@@ -78,7 +78,7 @@ func _ready() -> void:
 	ray.target_position = Vector3(0, 0, -interact_distance)
 	ray.add_exception(self)
 	# Look-at targets are world props and people (customers, Dre, clerks).
-	ray.collision_mask = PhysicsLayers.WORLD | PhysicsLayers.NPCS | PhysicsLayers.INTERACT
+	ray.collision_mask = PhysicsLayers.WORLD | PhysicsLayers.NPCS | PhysicsLayers.VEHICLES | PhysicsLayers.INTERACT
 	_cam_shape.radius = camera_radius
 	_apply_settings()
 	Settings.changed.connect(_on_settings_changed)
@@ -434,21 +434,31 @@ func _update_footsteps(delta: float) -> void:
 
 func _update_target() -> void:
 	var target: Node = null
-	# In third person the ray starts at the camera, so reach further and then check the hit is
-	# within arm's length of the player.
-	var cam_back := camera.global_position.distance_to(head.global_position) if camera.top_level else 0.0
-	ray.target_position = Vector3(0, 0, -(interact_distance + cam_back))
-	ray.force_raycast_update()  # the camera moved this frame; don't act on last frame's hit
-	if not input_locked and ray.is_colliding():
-		var hit := ray.get_collision_point()
-		var near := cam_back <= 0.01 or (hit.distance_to(head.global_position) <= interact_distance + 0.4
-				# and in front of the player, not between them and the camera
-				and (hit - head.global_position).dot(-camera.global_basis.z) > 0.0)
-		if near:
-			target = InteractionTarget.resolve(ray.get_collider())
+	if not input_locked:
+		var collider: Object = _third_person_look() if camera.top_level else _first_person_look()
+		if collider:
+			target = InteractionTarget.resolve(collider)
 	if target != _current_target:
 		_current_target = target
 	_refresh_prompt()
+
+
+func _first_person_look() -> Object:
+	ray.target_position = Vector3(0, 0, -interact_distance)
+	ray.force_raycast_update()  # the camera moved this frame; don't act on last frame's hit
+	return ray.get_collider() if ray.is_colliding() else null
+
+
+## In third person, look along the camera's line of sight but start level with the
+## player's head, so a wall or a crate between the camera and the player doesn't block
+## what the player is facing.
+func _third_person_look() -> Object:
+	var fwd := -camera.global_basis.z
+	var origin := camera.global_position + fwd * maxf((head.global_position - camera.global_position).dot(fwd), 0.0)
+	var q := PhysicsRayQueryParameters3D.create(origin, origin + fwd * interact_distance, ray.collision_mask, [get_rid()])
+	q.collide_with_areas = ray.collide_with_areas
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	return hit.collider if not hit.is_empty() else null
 
 
 func _refresh_prompt(force := false) -> void:

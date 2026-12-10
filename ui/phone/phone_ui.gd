@@ -65,6 +65,7 @@ func _on_game_loaded(_slot: int) -> void:
 
 
 func go_home() -> void:
+	_scroll_ticket += 1
 	current_app = ""
 	_history.clear()
 	if _app:
@@ -131,6 +132,7 @@ func _show_app(id: String, arg: Variant) -> void:
 			entry = a
 	if entry.is_empty():
 		return
+	_scroll_ticket += 1  # drop a scroll still pending from the app being left
 	if _app:
 		_app.queue_free()
 	current_app = id
@@ -143,9 +145,7 @@ func _show_app(id: String, arg: Variant) -> void:
 	_app_bar.add_theme_stylebox_override("panel", _bar_box(_app.bar_color))
 	_home.hide()
 	_app_view.show()
-	_scroll.scroll_vertical = 0
-	if id == "messages" and arg != null:
-		scroll_to_bottom()
+	_scroll.scroll_vertical = 0  # a thread scrolls itself to the newest message when it builds
 	Sfx.play_ui(self, Sfx.CLICK, -16.0)
 
 

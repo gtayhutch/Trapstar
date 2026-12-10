@@ -473,6 +473,7 @@ transform = Transform3D(0.6, 0, 0, 0, 0.6, 0, 0, 0, 0.6, 0, 0, 0)
 
 [node name="Clerk" type="StaticBody3D" parent="Shop" groups=["camera_ignore"] unique_id=493012155]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.85, -1)
+collision_layer = 4
 
 [node name="Mesh" type="MeshInstance3D" parent="Shop/Clerk" unique_id=439285646]
 visible = false

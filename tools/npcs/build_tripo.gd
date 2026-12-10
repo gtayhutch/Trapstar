@@ -108,6 +108,7 @@ func _build(name: String, fbx: String, qs: Skeleton3D, anims: Dictionary) -> voi
 	var st := FBXState.new()
 	if doc.append_from_file(fbx, st) != OK:
 		push_error("can't read " + fbx)
+		_failed = true
 		return
 	# LODs first: the scene caches the mesh it builds
 	var im: ImporterMesh = st.get_meshes()[0].mesh
@@ -216,6 +217,7 @@ func _build(name: String, fbx: String, qs: Skeleton3D, anims: Dictionary) -> voi
 		n.owner = root
 	var ps := PackedScene.new()
 	ps.pack(root)
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(dir))
 	var err := ResourceSaver.save(ps, dir + name + ".scn", ResourceSaver.FLAG_COMPRESS)
 	if err != OK:
 		push_error("can't save %s.scn (error %d)" % [dir + name, err])
@@ -274,6 +276,8 @@ func _strip_root_motion(a: Animation, path: String) -> float:
 	if tr < 0:
 		return 0.0
 	var n := a.track_get_key_count(tr)
+	if n == 0:
+		return 0.0
 	var z0: float = a.track_get_key_value(tr, 0).z
 	var z1: float = a.track_get_key_value(tr, n - 1).z
 	var t1 := a.track_get_key_time(tr, n - 1)

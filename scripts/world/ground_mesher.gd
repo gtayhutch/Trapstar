@@ -425,10 +425,15 @@ func _cut(job: GroundJob, tri: PackedVector2Array, list: Array, yard_col: Color)
 			var outside: Array = []
 			if area_in < absf(_signed_area(r)) - 0.001:
 				outside = Geometry2D.clip_polygons(r, shape)
-				if _has_hole(outside) and guard < 16:
-					# the shape sits inside this piece; split it so the cut leaves no hole
-					guard += 1
-					work.append_array(_split(r, s.rect.get_center()))
+				if _has_hole(outside):
+					if guard < 16:
+						# the shape sits inside this piece; split it so the cut leaves no hole
+						guard += 1
+						work.append_array(_split(r, s.rect.get_center()))
+						continue
+					# Still a hole after all the splits: the piece around it can't be drawn
+					# without covering the shape, so leave this piece uncut (yard, no overlap).
+					next.append(r)
 					continue
 			for piece in inside:
 				_emit_piece(job, piece, si, Color.WHITE)

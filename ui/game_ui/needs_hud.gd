@@ -79,11 +79,31 @@ func _ready() -> void:
 	Needs.changed.connect(_refresh_effects)
 	Needs.warning.connect(_on_warning)
 	Needs.passed_out.connect(_on_passed_out)
+	var router := get_node_or_null("/root/SceneRouter")
+	if router:
+		router.scene_changing.connect(_on_scene_changing)
 	_refresh_effects()
 
 
 func is_busy() -> bool:
 	return _busy
+
+
+## Leaving the game (quit to menu, load a save) cuts a sleep or blackout short: the
+## coroutine sees the run number change after its next wait and stops there.
+var _run := 0
+
+
+func _on_scene_changing(_path: String, _time: float) -> void:
+	_run += 1
+	if _busy:
+		_busy = false
+		_fade.hide()
+		_fade.modulate.a = 0.0
+
+
+func _cut_short(run: int) -> bool:
+	return run != _run or not is_inside_tree()
 
 
 func _refresh_effects() -> void:
@@ -134,13 +154,20 @@ func sleep_at_home() -> void:
 	if _busy:
 		return
 	_busy = true
+	var run := _run
 	var player := _lock_player()
 	var minutes := Needs.planned_sleep_minutes()
 	await _fade_to(1.0, "Sleeping...")
+	if _cut_short(run):
+		return
 	Needs.sleep_now(minutes)
 	_fade_label.text = "Day %d  %s" % [GameClock.day, GameClock.get_time_string()]
 	await get_tree().create_timer(0.9, false).timeout
+	if _cut_short(run):
+		return
 	await _fade_to(0.0)
+	if _cut_short(run):
+		return
 	_unlock_player(player)
 	_busy = false
 	var h := minutes / 60
@@ -156,13 +183,20 @@ func _on_passed_out(reason: StringName) -> void:
 		SliceUtil.toast(get_tree(), msg)
 		return
 	_busy = true
+	var run := _run
 	var player := _lock_player()
 	Sfx.play_ui(self, Sfx.ERROR, -6.0)
 	await _fade_to(1.0, "You blacked out..." if reason == &"health" else "You collapsed...", 1.6)
+	if _cut_short(run):
+		return
 	var msg := Needs.recover_from(reason)
 	get_tree().call_group(&"game_level", &"send_player_home")
 	await get_tree().create_timer(1.2, false).timeout
+	if _cut_short(run):
+		return
 	await _fade_to(0.0)
+	if _cut_short(run):
+		return
 	_unlock_player(player)
 	_busy = false
 	SliceUtil.toast(get_tree(), msg)

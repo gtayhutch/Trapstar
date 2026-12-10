@@ -141,6 +141,7 @@ func _initialize() -> void:
 	current_scene.set_tutorial_enabled(false)
 	check(current_scene.confirm(), "character select starts the game")
 	if not await _wait_for_scene(router.game_scene()):
+		_clean_up(settings, saves, backup)
 		finish()
 		return
 	pause.open()
@@ -179,6 +180,11 @@ func _initialize() -> void:
 	check(gscreen.find_child("Upscaler", true, false) != null and gscreen.find_child("ViewDistance", true, false) != null,
 		"graphics rows built")
 
+	_clean_up(settings, saves, backup)
+	finish()
+
+
+func _clean_up(settings: Node, saves: Node, backup: String) -> void:
 	settings.reset_to_defaults()
 	for s in saves.SLOT_COUNT:
 		saves.delete_save(s)
@@ -187,4 +193,3 @@ func _initialize() -> void:
 	else:
 		var f := FileAccess.open(settings.PATH, FileAccess.WRITE)
 		f.store_string(backup)
-	finish()

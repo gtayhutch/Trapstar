@@ -19,14 +19,16 @@ def worley(cells):
     pts = rng.random((cells, cells, cells, 3), dtype=np.float32)
     c = (np.arange(N) * cells / N).astype(np.float32)
     gx, gy, gz = np.meshgrid(c, c, c, indexing="ij")
-    ix, iy, iz = np.floor(gx).astype(int), np.floor(gy).astype(int), np.floor(gz).astype(int)
+    # Integer cells for indexing, float32 copies for the maths (int + float32 would be float64).
+    fx0, fy0, fz0 = np.floor(gx), np.floor(gy), np.floor(gz)
+    ix, iy, iz = fx0.astype(np.int32), fy0.astype(np.int32), fz0.astype(np.int32)
     best = np.full(gx.shape, 9.0, np.float32)
     for dx in (-1, 0, 1):
         for dy in (-1, 0, 1):
             for dz in (-1, 0, 1):
-                cx, cy, cz = ix + dx, iy + dy, iz + dz
-                p = pts[cx % cells, cy % cells, cz % cells]
-                d = (cx + p[..., 0] - gx) ** 2 + (cy + p[..., 1] - gy) ** 2 + (cz + p[..., 2] - gz) ** 2
+                p = pts[(ix + dx) % cells, (iy + dy) % cells, (iz + dz) % cells]
+                d = (fx0 + np.float32(dx) + p[..., 0] - gx) ** 2 + (fy0 + np.float32(dy) + p[..., 1] - gy) ** 2 \
+                    + (fz0 + np.float32(dz) + p[..., 2] - gz) ** 2
                 best = np.minimum(best, d)
     return np.clip(1.0 - np.sqrt(best), 0.0, 1.0)  # inverted: 1 at feature points
 
@@ -36,8 +38,9 @@ def perlin(cells):
     g = ang / np.linalg.norm(ang, axis=-1, keepdims=True)
     c = (np.arange(N) * cells / N).astype(np.float32)
     gx, gy, gz = np.meshgrid(c, c, c, indexing="ij")
-    ix, iy, iz = np.floor(gx).astype(int), np.floor(gy).astype(int), np.floor(gz).astype(int)
-    fx, fy, fz = gx - ix, gy - iy, gz - iz
+    fx0, fy0, fz0 = np.floor(gx), np.floor(gy), np.floor(gz)
+    ix, iy, iz = fx0.astype(np.int32), fy0.astype(np.int32), fz0.astype(np.int32)
+    fx, fy, fz = gx - fx0, gy - fy0, gz - fz0  # stays float32
 
     def fade(t):
         return t * t * t * (t * (t * 6 - 15) + 10)

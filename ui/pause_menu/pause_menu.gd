@@ -97,7 +97,10 @@ func open() -> void:
 	_refresh_status()
 	_message_label.text = ""
 	_unstuck_button.visible = get_tree().get_first_node_in_group(&"game_level") != null
-	_close_load()
+	# Not while a sleep or blackout fade is running: it moves the player itself.
+	var ui := get_node_or_null("/root/GameUI")
+	_unstuck_button.disabled = ui != null and ui.get("needs") != null and ui.needs.is_busy()
+	_close_load(false)
 	_root.show()
 	_resume_button.grab_focus.call_deferred()
 	opened.emit()
@@ -118,6 +121,7 @@ func close() -> void:
 ## Closes without resuming play, for when the scene is about to change.
 func _unstuck() -> void:
 	close()
+	get_tree().call_group(&"shop_menu", &"close_menu")  # hands the controls back first
 	get_tree().call_group(&"game_level", &"send_player_home")
 	SliceUtil.toast(get_tree(), "You made your way back home.")
 
@@ -158,10 +162,10 @@ func _open_load() -> void:
 	_slot_list.focus_first.call_deferred()
 
 
-func _close_load() -> void:
+func _close_load(refocus := true) -> void:
 	_load_panel.hide()
 	_main_panel.show()
-	if is_open:
+	if is_open and refocus:
 		_load_button.grab_focus.call_deferred()
 
 
