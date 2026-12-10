@@ -209,9 +209,13 @@ func _update_trains(_delta: float) -> void:
 			if player and car.has_meta("placed") and car.contains(player.global_position):
 				rider = car
 				var local := car.global_transform.affine_inverse() * player.global_position
-				player.global_position = xf * local
-				var turn := xf.basis.get_euler().y - car.global_basis.get_euler().y
-				if absf(turn) < 0.5:
+				var turn := angle_difference(car.global_basis.get_euler().y, xf.basis.get_euler().y)
+				if absf(turn) >= 0.5:
+					turn = 0.0
+				if player.has_method("carry"):
+					player.carry(xf * local, turn)
+				else:
+					player.global_position = xf * local
 					player.rotate_y(turn)
 			car.global_transform = xf
 			car.set_meta("placed", true)
@@ -222,7 +226,7 @@ func _update_trains(_delta: float) -> void:
 		if stop != tr.last_stop:
 			tr.last_stop = stop
 			if stop != "" and rider and rider in cars:
-				_announce(l, stop, String(state.toward))
+				_announce(l, stop, tt)
 	_rider_car = rider
 	_update_ride_loop(rider)
 
@@ -295,10 +299,12 @@ func _update_ride_loop(rider: MetroCar) -> void:
 		_ride_player.stop()
 
 
-func _announce(l: MetroData.Line, stop: String, toward: String) -> void:
+func _announce(l: MetroData.Line, stop: String, tt: MetroTimetable) -> void:
 	var st := data.station(stop)
 	var text := "%s." % st.name
-	if stop == toward:
+	# During the dwell the train already shows its next direction, so check the
+	# ends of the line rather than where it's heading.
+	if stop == tt.stop_ids[0] or stop == tt.stop_ids[tt.stop_ids.size() - 1]:
 		text += " End of the line."
 	if stop == "rosine":
 		text += " Transfer here for the Packers Shuttle."
@@ -496,6 +502,28 @@ func _platform_at(l: MetroData.Line, s: float) -> MetroData.Station:
 	return null
 
 
+## Parts of [a, b] along deck edge `e` that get a railing: everything except
+## where a side platform meets that edge.
+func _railing_pieces(l: MetroData.Line, e: float, a: float, b: float) -> Array[Vector2]:
+	var pieces: Array[Vector2] = [Vector2(a, b)]
+	for st in data.stations_on(l.id):
+		if st.kind != "side" or signf(e - l.tracks[0]) != signf(st.lateral.x - l.tracks[0]) or absf(e - l.tracks[0]) >= 2.0:
+			continue
+		var p0 := minf(st.s_platform_start, st.s_platform_start + st.platform_len * st.dir)
+		var p1 := maxf(st.s_platform_start, st.s_platform_start + st.platform_len * st.dir)
+		var next: Array[Vector2] = []
+		for pc in pieces:
+			if p1 <= pc.x or p0 >= pc.y:
+				next.append(pc)
+				continue
+			if p0 - pc.x > 0.05:
+				next.append(Vector2(pc.x, p0))
+			if pc.y - p1 > 0.05:
+				next.append(Vector2(p1, pc.y))
+		pieces = next
+	return pieces
+
+
 class Chunk:
 	var vis := MetroMesh.Parts.new()
 	var col := SurfaceTool.new()
@@ -571,24 +599,25 @@ func _build_structure(l: MetroData.Line) -> void:
 			ch.add("track_bed", _frame(l, sm, t, deck_top + 0.04), Vector3(seg + 0.02, 0.08, 2.7))
 			for r in [-0.72, 0.72]:
 				ch.add("rail", _frame(l, sm, t + r, ry - 0.08), Vector3(seg + 0.02, 0.14, 0.09))
-		# Edge railings (open along a side platform).
-		var plat := _platform_at(l, sm)
+		# Edge railings, cut open exactly along a side platform.
 		for e in [l.deck.x, l.deck.y]:
-			var side_open := plat != null and plat.kind == "side" and signf(e - (l.tracks[0])) == signf(plat.lateral.x - l.tracks[0])
-			if side_open and absf(e - l.tracks[0]) < 2.0:
-				continue
 			var inward := 0.15 if e < deck_mid else -0.15
-			ch.add("steel_dark", _frame(l, sm, e + inward, deck_top + 1.05), Vector3(seg + 0.02, 0.07, 0.07))
-			ch.add("steel_dark", _frame(l, sm, e + inward, deck_top + 0.45), Vector3(seg + 0.02, 0.05, 0.05))
-			ch.solid_only(_frame(l, sm, e + inward, deck_top + 0.6), Vector3(seg + 0.02, 1.2, 0.1))
-			ch.add("steel_dark", _frame(l, s, e + inward, deck_top + 0.55), Vector3(0.07, 1.1, 0.07))
+			for piece in _railing_pieces(l, e, s, s + seg):
+				var a: float = piece.x
+				var b: float = piece.y
+				var pm := (a + b) * 0.5
+				var pl := b - a + 0.02
+				ch.add("steel_dark", _frame(l, pm, e + inward, deck_top + 1.05), Vector3(pl, 0.07, 0.07))
+				ch.add("steel_dark", _frame(l, pm, e + inward, deck_top + 0.45), Vector3(pl, 0.05, 0.05))
+				ch.solid_only(_frame(l, pm, e + inward, deck_top + 0.6), Vector3(pl, 1.2, 0.1))
+				ch.add("steel_dark", _frame(l, a, e + inward, deck_top + 0.55), Vector3(0.07, 1.1, 0.07))
 		s += seg
 	# End barriers where the structure runs off the map.
 	for se in [0.5, l.length - 0.5]:
 		var ch: Chunk = chunks.get(int(se / CHUNK), chunks.values()[0])
 		ch.add("plain", _frame(l, se, deck_mid, deck_top + 0.75), Vector3(0.4, 1.5, deck_w), true, Color(0.75, 0.6, 0.2))
 		var end_dir := 1.0 if se < 1.0 else -1.0
-		_decal("sign_no_trespassing", _face_xf(l, se + end_dir * 0.25, deck_mid, deck_top + 0.9, end_dir), 0.8)
+		_decal("sign_no_trespassing", _face_xf(l, se + end_dir * 0.25, deck_mid, deck_top + 0.9, 0.0, end_dir), 0.8)
 	# Columns and cross beams.
 	var cs := COLUMN_STEP * 0.5
 	var n_col := 0
@@ -630,7 +659,7 @@ func _build_structure(l: MetroData.Line) -> void:
 ## Every so often a column gets a tag, a rust drip or a no-trespassing sign.
 func _column_decals(l: MetroData.Line, s: float, lateral: float, base_y: float, h: float, n: int, outer_pos: bool) -> void:
 	var out := 1.0 if outer_pos else -1.0
-	var face := _face_xf(l, s, lateral + out * 0.29, 0.0, 0.0, out)
+	var face := _face_xf(l, s, lateral + out * 0.29, 0.0, out)
 	match n % 9:
 		2:
 			face.origin.y = base_y + 1.6
@@ -791,9 +820,10 @@ func _build_station(st: MetroData.Station) -> void:
 		ch.add("brick", Transform3D(ramp_basis, mid + off + ramp_basis.y * 0.85), Vector3(run + 0.6, 1.7, 0.16), true)
 		ch.add("steel_dark", Transform3D(ramp_basis, mid + off + ramp_basis.y * 1.72), Vector3(run + 0.6, 0.08, 0.26))
 		# a poster on each ramp wall, facing the stairs
-		var pa := a.lerp(b, 0.55) - off * 0.9 + Vector3.UP * 1.4
+		# The wall is 0.16 thick around `off`: the poster sits just off its inner face.
 		var inward: Vector3 = -lat_v * side
-		_decal("poster_ad_%d" % (1 + (st.id.length() + (2 if side > 0 else 0)) % 4), Transform3D(Basis.looking_at(-inward, Vector3.UP), pa + off * 1.9 + inward * 0.02 - off * 0.0), 0.7)
+		var pa := a.lerp(b, 0.55) + off + inward * (0.08 + 0.02) + Vector3.UP * 1.4
+		_decal("poster_ad_%d" % (1 + (st.id.length() + (2 if side > 0 else 0)) % 4), Transform3D(Basis.looking_at(-inward, Vector3.UP), pa), 0.7)
 	_decal("sign_exit", Transform3D(Basis.looking_at(flat, Vector3.UP), b - flat * 0.4 + Vector3.UP * 2.6), 1.6)
 	# Street-level entrance house: brick, a name board, logos, fare machine and gates.
 	var dir_v := flat * -1.0  # toward the street

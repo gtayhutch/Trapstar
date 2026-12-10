@@ -10,8 +10,8 @@ var open := false:
 	set(value):
 		if value != open:
 			open = value
-			if _shape:
-				_shape.set_deferred("disabled", value)
+			# Open: walk through, but the look-at ray still finds it ("Fare paid").
+			set_deferred("collision_layer", PhysicsLayers.INTERACT if value else PhysicsLayers.WORLD)
 			if _arms:
 				_arms.visible = not value
 var _shape: CollisionShape3D

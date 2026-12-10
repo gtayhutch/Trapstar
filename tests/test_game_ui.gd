@@ -72,6 +72,9 @@ func _initialize() -> void:
 	inv.add_item(&"packaged_herb", 2)
 	var cash0: int = econ.cash
 	var rel0: int = phone.contacts.tone.relationship
+	# The look-at ray can see customers (they're on the NPC physics layer).
+	var looker = level.get_node("Player")
+	check((looker.ray.collision_mask & c.find_children("*", "StaticBody3D", true, false)[0].collision_layer) != 0, "interact ray sees customers")
 	c.interact(level.get_node("Player"))
 	check(econ.cash == cash0 + 90, "paid for the deal")
 	check(phone.get_deal(id).status == "done", "deal done")

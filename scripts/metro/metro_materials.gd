@@ -53,13 +53,14 @@ static func model(name: String) -> PackedScene:
 
 static func sound(name: String, loop := false) -> AudioStream:
 	var p := AUDIO + name + ".ogg"
-	if not _textures.has(p):
+	var key := p + (":loop" if loop else "")
+	if not _textures.has(key):
 		var s: AudioStream = load(p) if ResourceLoader.exists(p) else null
 		if s and loop and "loop" in s:
 			s = s.duplicate()
 			s.loop = true
-		_textures[p] = s
-	return _textures[p]
+		_textures[key] = s
+	return _textures[key]
 
 
 static func get_material(key: String) -> Material:

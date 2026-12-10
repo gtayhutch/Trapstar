@@ -23,7 +23,6 @@ const SEAT := Color(0.55, 0.28, 0.17)
 const POLE := Color(0.75, 0.75, 0.72)
 
 static var _mesh_cache := {}
-static var _body_mat: StandardMaterial3D
 static var _light_mat: StandardMaterial3D
 static var _glass_mat: StandardMaterial3D
 static var _door_mesh: BoxMesh
@@ -68,18 +67,18 @@ func set_destination(text: String) -> void:
 		s.text = text
 
 
-## True when a world point is inside the car's cabin.
+## True when a world point (a body's feet) is inside the car's cabin. The top
+## stops well under the roof, so someone standing on the roof isn't carried.
 func contains(p: Vector3) -> bool:
 	var l := global_transform.affine_inverse() * p
-	return absf(l.x) < length * 0.5 and absf(l.z) < width * 0.5 and l.y > -0.5 and l.y < HEIGHT + 0.3
+	return absf(l.x) < length * 0.5 and absf(l.z) < width * 0.5 and l.y > -0.5 and l.y < HEIGHT - 0.6
 
 
 func _body_mesh(cab_front: bool, cab_back: bool) -> ArrayMesh:
 	var key := "%d_%s_%s_%s_%.1f" % [door_side, cab_front, cab_back, stripe.to_html(), length]
 	if _mesh_cache.has(key):
 		return _mesh_cache[key]
-	if _body_mat == null:
-		_body_mat = MetroMesh.vertex_material(0.45, 0.35)
+	if _light_mat == null:
 		_light_mat = MetroMesh.glow_material(Color(1.0, 0.97, 0.88), 1.6)
 		_glass_mat = StandardMaterial3D.new()
 		_glass_mat.albedo_color = Color(0.16, 0.2, 0.24, 0.35)
@@ -287,8 +286,33 @@ func _build_doors() -> void:
 func _apply_doors() -> void:
 	for d in _door_nodes:
 		d.position.x = float(d.get_meta("closed_x")) + int(d.get_meta("leaf")) * DOOR_W * 0.48 * doors
+	var closing := not _door_shapes.is_empty() and _door_shapes[0].disabled and doors <= 0.6
 	for cs in _door_shapes:
 		cs.disabled = doors > 0.6
+	if closing and is_inside_tree():
+		_clear_doorways()
+
+
+## Doors are about to go solid: anyone standing in a doorway steps to whichever
+## side they're mostly on, instead of getting stuck in the door.
+func _clear_doorways() -> void:
+	var hw := width * 0.5
+	for body in get_tree().get_nodes_in_group("player"):
+		var b := body as Node3D
+		if b == null:
+			continue
+		var l := global_transform.affine_inverse() * b.global_position
+		if l.y < -0.5 or l.y > DOOR_H:
+			continue
+		for dx in DOOR_X:
+			if absf(l.x - dx) < DOOR_W * 0.5 + 0.3 and absf(absf(l.z) - hw) < 0.45:
+				var inside := absf(l.z) < hw
+				l.z = signf(l.z) * (hw - 0.5 if inside else hw + 0.5)
+				var to := global_transform * l
+				if b.has_method("carry"):
+					b.carry(to)
+				else:
+					b.global_position = to
 
 
 func _add_sign(end: int) -> void:
