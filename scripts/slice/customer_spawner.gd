@@ -53,6 +53,11 @@ func _ready() -> void:
 func spawn_customer() -> void:
 	if not active or current != null:
 		return
+	var router := get_node_or_null("/root/SceneRouter")
+	if router and router.is_busy():
+		# Still behind the loading screen (the tutorial may not have taken over yet).
+		_timer.start(first_delay)
+		return
 	var deal := Phone.next_pickup(meet_place)
 	if not deal.is_empty() and not _player_near(SEND_DISTANCE):
 		# The texted buyer heads out once the player is close; keep the spot free for them.

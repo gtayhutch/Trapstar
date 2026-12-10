@@ -34,6 +34,10 @@ func _initialize() -> void:
 	for who in ["OpenStreetMap", "USGS", "City of Chicago", "99.Miles", "gloriosa", "Daniel Zhabotinsky",
 			"f90", "fredbear1211", "hamma085", "bgrondeau", "obscure music", "OGA-BY"]:
 		check(all_text.contains(who), "credits name %s" % who)
+	await process_frame
+	var back: Button = credits._back
+	check(back.find_valid_focus_neighbor(SIDE_LEFT) == back and back.find_next_valid_focus() == back,
+		"focus stays on the credits while they are open")
 	credits.close()
 	check(not credits.visible, "credits close")
 	check(menu.get_node("%Subtitle").text.begins_with(load("res://scripts/map/map_names.gd").neighborhood().to_upper()), "menu subtitle uses the map's neighborhood name")

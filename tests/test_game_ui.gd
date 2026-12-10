@@ -160,7 +160,13 @@ func _initialize() -> void:
 	check(shop._menu != null and shop._menu.visible and player.input_locked, "shop menu opens and locks the player")
 	root.get_node("Needs").passed_out.emit(&"exhaustion")
 	await process_frame
-	check(not shop._menu.visible and not player.input_locked, "passing out closes the shop menu")
+	var needs_hud = root.get_node("GameUI").needs
+	check(not shop._menu.visible, "passing out closes the shop menu")
+	check(player.input_locked == needs_hud.is_busy(), "the blackout, not the closed shop, holds the controls")
+	var t0 := Time.get_ticks_msec()
+	while needs_hud.is_busy() and Time.get_ticks_msec() - t0 < 10000:
+		await process_frame
+	check(not player.input_locked, "controls come back after waking up")
 	inv.clear()
 	inv.add_item(&"dried_herb", 1)
 	while inv.space_for(&"dried_herb") > 0:

@@ -98,13 +98,19 @@ func _ready() -> void:
 	_use.pressed.connect(_do_use)
 	actions.add_child(_use)
 	_hold = UiKit.flat_button("Hold", Color(0.25, 0.25, 0.27))
-	_hold.pressed.connect(func() -> void: if _focus >= 0: Inventory.selected = _focus)
+	_hold.pressed.connect(_do_hold)
 	actions.add_child(_hold)
 	_split = UiKit.flat_button("Split stack", Color(0.25, 0.25, 0.27))
-	_split.pressed.connect(func() -> void: _do_split(_focus))
+	_split.pressed.connect(func() -> void:
+		_drop_armed = false
+		_do_split(_focus))
 	actions.add_child(_split)
 	_drop = UiKit.flat_button("Drop", Color(0.4, 0.16, 0.14))
 	_drop.pressed.connect(_do_drop)
+	# As wide as its armed text, so arming it doesn't move the buttons under the cursor.
+	_drop.text = "Click again to drop"
+	_drop.custom_minimum_size.x = _drop.get_combined_minimum_size().x
+	_drop.text = "Drop"
 	actions.add_child(_drop)
 
 	var bottom := UiKit.hbox(16)
@@ -206,6 +212,8 @@ func _refresh_details() -> void:
 func _on_hover(index: int) -> void:
 	if _picked >= 0:
 		return  # a picked slot stays in the details until another is clicked
+	if index != _focus:
+		_drop_armed = false  # an armed Drop belongs to the slot it was armed on
 	_focus = index
 	for s in _slots:
 		s.highlighted = s.index == _focus
@@ -223,7 +231,14 @@ func _on_click(index: int, button: MouseButton) -> void:
 	refresh()
 
 
+func _do_hold() -> void:
+	_drop_armed = false
+	if _focus >= 0:
+		Inventory.selected = _focus
+
+
 func _do_use() -> void:
+	_drop_armed = false
 	var slots := Inventory.get_slots()
 	if _focus < 0 or _focus >= slots.size() or slots[_focus].is_empty():
 		return

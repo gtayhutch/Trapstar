@@ -299,7 +299,7 @@ func _build_lot_fences() -> void:
 	var chunks := {} # Vector2i -> [wire SurfaceTool, posts SurfaceTool]
 	var st: SurfaceTool
 	var posts: SurfaceTool
-	var gates: Array[Transform3D] = []
+	var gates := {} # Vector2i chunk -> Array of gate transforms
 	var gate_ok := FacadeBuilder.model_mesh("ChainLinkGate") != null
 	# neighbouring vacant parcels share edges; those run through the middle of one open lot,
 	# so only edges used once get a fence
@@ -355,7 +355,10 @@ func _build_lot_fences() -> void:
 				spans = [[0.0, L * 0.5 - 0.55], [L * 0.5 + 0.55, L]]
 				var g := p0 + dir * L * 0.5
 				var x3 := Vector3(dir.x, 0, dir.y)
-				gates.append(Transform3D(Basis(x3, Vector3.UP, x3.cross(Vector3.UP)), Vector3(g.x, ground_height(g.x, g.y), g.y)))
+				var gkey := Vector2i(floori(g.x / chunk_size), floori(g.y / chunk_size))
+				if not gates.has(gkey):
+					gates[gkey] = []
+				gates[gkey].append(Transform3D(Basis(x3, Vector3.UP, x3.cross(Vector3.UP)), Vector3(g.x, ground_height(g.x, g.y), g.y)))
 			# posts every ~3 m plus a top rail, so the fence reads from a distance
 			var np := maxi(1, ceili(L / 3.0))
 			for pi in np + 1:
@@ -383,6 +386,7 @@ func _build_lot_fences() -> void:
 					st.add_vertex(v[0])
 	if build_collision:
 		cols.commit(self, "LotFenceColliders")
+	_add_lot_gates(gates)
 	if chunks.is_empty():
 		return
 	var m := StandardMaterial3D.new()
@@ -417,19 +421,33 @@ func _build_lot_fences() -> void:
 		mi.visibility_range_end_margin = 40.0
 		mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 		holder.add_child(mi)
-	if not gates.is_empty():
+
+
+## Gates are grouped per map chunk like the fences, so each group fades out with
+## the fence chunk around it instead of all at once by distance from the map center.
+func _add_lot_gates(gates: Dictionary) -> void:
+	if gates.is_empty():
+		return
+	var holder := Node3D.new()
+	holder.name = "LotGates"
+	add_child(holder)
+	var gate_mesh := FacadeBuilder.model_mesh("ChainLinkGate")
+	for ckey: Vector2i in gates:
+		var list: Array = gates[ckey]
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = FacadeBuilder.model_mesh("ChainLinkGate")
-		mm.instance_count = gates.size()
-		for i in gates.size():
-			mm.set_instance_transform(i, gates[i])
+		mm.mesh = gate_mesh
+		mm.instance_count = list.size()
+		for i in list.size():
+			mm.set_instance_transform(i, list[i])
 		var mmi := MultiMeshInstance3D.new()
-		mmi.name = "LotGates"
+		mmi.name = "LotGates_%d_%d" % [ckey.x, ckey.y]
 		mmi.multimesh = mm
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mmi.visibility_range_end = 350.0
-		add_child(mmi)
+		mmi.visibility_range_end_margin = 40.0
+		mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		holder.add_child(mmi)
 
 const ROAD_COLOR := {
 	"secondary": Color(0.17, 0.17, 0.18), "tertiary": Color(0.19, 0.19, 0.2),

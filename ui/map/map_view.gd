@@ -56,8 +56,12 @@ func _ready() -> void:
 	# sites: pick up the level's own geometry once it's loaded.
 	var router := get_node_or_null("/root/SceneRouter")
 	if router:
-		router.scene_changed.connect(func(_p: String) -> void: _refresh_geometry())
+		router.scene_changed.connect(_on_scene_changed)
 	visibility_changed.connect(_refresh_geometry)
+
+
+func _on_scene_changed(_path: String) -> void:
+	_refresh_geometry()
 
 
 ## Swaps to the current shared geometry if it changed (a level loaded or unloaded).

@@ -56,7 +56,12 @@ func open(shop: Shop) -> void:
 
 
 func _ready() -> void:
-	Needs.passed_out.connect(func(_r: StringName) -> void: close_menu())
+	add_to_group(&"shop_menu")
+	Needs.passed_out.connect(_on_passed_out)
+
+
+func _on_passed_out(_reason: StringName) -> void:
+	close_menu()
 
 
 func close_menu() -> void:
