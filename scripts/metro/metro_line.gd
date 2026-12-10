@@ -112,12 +112,16 @@ func load_save_data(data: Dictionary) -> void:
 
 
 func reset_to_defaults() -> void:
+	service_time = 0.0
 	_fare_until = -1.0
 
 
 # ---------------------------------------------------------------- per frame
 
 func _physics_process(delta: float) -> void:
+	var router := get_node_or_null("/root/SceneRouter")
+	if router and router.is_busy():
+		return  # trains wait behind the loading screen, so the first one isn't already gone
 	service_time += delta
 	_update_trains(delta)
 	_update_gates()
@@ -149,7 +153,8 @@ func _check_track_trap(delta: float) -> void:
 	if _on_track_time < TRACK_RESCUE_SECONDS:
 		return
 	_on_track_time = 0.0
-	var s := l.project(Vector2(player.global_position.x, player.global_position.z))
+	var local := to_local(player.global_position)
+	var s := l.project(Vector2(local.x, local.z))
 	var best: MetroData.Station = null
 	for st in data.stations_on(l.id):
 		if best == null or absf(st.s_center - s) < absf(best.s_center - s):
@@ -186,6 +191,9 @@ func _line_under(player: Node3D) -> MetroData.Line:
 		var st := _platform_at(l, s)
 		if st and lat >= st.lateral.x and lat <= st.lateral.y:
 			continue  # on (or under) a platform, not on the tracks
+		var ramp := _ramp_hole(l, s)
+		if ramp and lat >= ramp.lateral.x and lat <= ramp.lateral.y:
+			continue  # on an island platform's ramp, which dips toward deck height
 		return l
 	return null
 
@@ -830,7 +838,8 @@ func _build_station(st: MetroData.Station) -> void:
 		var inward: Vector3 = -lat_v * side
 		var pa := a.lerp(b, 0.55) + off + inward * (0.08 + 0.02) + Vector3.UP * 1.4
 		_decal("poster_ad_%d" % (1 + (st.id.length() + (2 if side > 0 else 0)) % 4), Transform3D(Basis.looking_at(-inward, Vector3.UP), pa), 0.7)
-	_decal("sign_exit", Transform3D(Basis.looking_at(flat, Vector3.UP), b - flat * 0.4 + Vector3.UP * 2.6), 1.6)
+	# +Z faces back up the ramp, toward riders coming off the platform.
+	_decal("sign_exit", Transform3D(Basis.looking_at(-flat, Vector3.UP), b - flat * 0.4 + Vector3.UP * 2.6), 1.6)
 	# Street-level entrance house: brick, a name board, logos, fare machine and gates.
 	var dir_v := flat * -1.0  # toward the street
 	var front := a + dir_v * 2.2

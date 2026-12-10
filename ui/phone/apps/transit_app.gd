@@ -15,6 +15,7 @@ func _init() -> void:
 
 func _process(delta: float) -> void:
 	if not is_visible_in_tree():
+		_tick = 1.0  # refresh on the first frame it's seen again, not up to a tick later
 		return  # the phone is closed or on another app
 	_tick += delta
 	if _tick >= 1.0:

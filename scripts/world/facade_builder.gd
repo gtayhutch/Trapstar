@@ -397,7 +397,9 @@ func dress(poly: PackedVector2Array, ccw: bool, y0: float, wall_h: float, style_
 	var garage := style_name.begins_with("garage")
 	var board_ok := boarded and decal_exists("BoardedWindow")
 	if signs.is_empty() and storefront:
-		signs = [STORE_SIGNS[seed_i % STORE_SIGNS.size()]]
+		var drawn := STORE_SIGNS.filter(decal_exists)
+		if not drawn.is_empty():
+			signs = [drawn[seed_i % drawn.size()]]
 	var floors := maxi(1, roundi(wall_h / FLOOR_H))
 	var sy := wall_h / (floors * FLOOR_H)
 	var n := poly.size()

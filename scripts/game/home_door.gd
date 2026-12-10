@@ -54,6 +54,8 @@ func _duration_label(minutes: int) -> String:
 func _find_wall() -> void:
 	await get_tree().physics_frame
 	await get_tree().physics_frame
+	if not is_inside_tree():
+		return  # the level was left before the colliders were ready
 	var space := get_world_3d().direct_space_state
 	var origin := global_position + Vector3.UP * 1.2
 	var skip: Array[RID] = [$Body.get_rid()]

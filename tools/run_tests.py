@@ -29,7 +29,12 @@ PASS_LINE = re.compile(r"^PASS \(0 failures\)", re.M)
 
 
 def find_godot(arg: str | None) -> str:
-    for candidate in (arg, os.environ.get("GODOT"), "godot", "godot4"):
+    if arg:
+        # An explicit --godot must exist: falling back to another binary would hide a typo.
+        if os.path.isfile(arg) or shutil.which(arg):
+            return arg
+        sys.exit(f"--godot {arg}: not found")
+    for candidate in (os.environ.get("GODOT"), "godot", "godot4"):
         if candidate and (os.path.isfile(candidate) or shutil.which(candidate)):
             return candidate
     sys.exit("Godot not found: pass --godot PATH or set GODOT.")
@@ -42,6 +47,7 @@ def test_names(wanted: list[str]) -> list[str]:
         return found
     names = []
     for w in wanted:
+        w = os.path.basename(w.replace("\\", "/"))  # tests/test_x.gd works too
         name = w if w.startswith("test_") else "test_" + w
         name = name.removesuffix(".gd")
         if name not in found:
@@ -59,7 +65,9 @@ def run(godot: str, name: str, timeout: int) -> tuple[bool, str, float]:
         out = proc.stdout + proc.stderr
         code = proc.returncode
     except subprocess.TimeoutExpired as e:
-        out = (e.stdout or b"").decode("utf-8", "replace") if isinstance(e.stdout, bytes) else (e.stdout or "")
+        def text(v):
+            return v.decode("utf-8", "replace") if isinstance(v, bytes) else (v or "")
+        out = text(e.stdout) + text(e.stderr)
         out += f"\n[run_tests] timed out after {timeout}s\n"
         code = None
     took = time.time() - start

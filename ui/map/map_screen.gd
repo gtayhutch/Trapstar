@@ -152,7 +152,11 @@ func _on_view_input(event: InputEvent) -> void:
 		elif mb.pressed and mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			_zoom_at(mb.position, 1.0 / 1.15)
 	elif event is InputEventMouseMotion and _dragging:
-		view.center -= (event as InputEventMouseMotion).relative / view.zoom
+		var mm := event as InputEventMouseMotion
+		if mm.button_mask == 0:
+			_dragging = false  # the release went elsewhere (pause menu, focus lost)
+			return
+		view.center -= mm.relative / view.zoom
 		view.clamp_center()
 
 

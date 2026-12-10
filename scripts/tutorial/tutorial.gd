@@ -401,15 +401,15 @@ func _objective() -> Array[String]:
 	var store := _store.shop_name if _store else "the store"
 	match STEPS[step]:
 		&"move":
-			return ["Get your bearings", "Welcome to the block, %s. Look around with the mouse, move with W A S D and hold Shift to run." % PlayerProfile.display_name]
+			return ["Get your bearings", Settings.keys("Welcome to the block, %s. Look around with the mouse, move with {move_forward} {move_left} {move_back} {move_right} and hold {sprint} to run.") % PlayerProfile.display_name]
 		&"plug":
 			return ["Meet %s" % plug, _st("%s is waiting in the alley off {pauline}, just north of {s47}. Walk up {pauline}, cross {s47}, then cut right into the alley.") % plug]
 		&"buy_herb":
-			return ["Buy from %s" % plug, "Look at %s and press E. Pick up at least %d %s.   %d / %d" % [plug, TARGET, herb, mini(_herb_units(), TARGET), TARGET]]
+			return ["Buy from %s" % plug, Settings.keys("Look at %s and press {interact}. Pick up at least %d %s.   %d / %d") % [plug, TARGET, herb, mini(_herb_units(), TARGET), TARGET]]
 		&"store":
 			return ["Get baggies", _st("The %s is on {s47}, east of {ashford}, on the south side of the street. Come back out of the alley and head east.") % store]
 		&"buy_bags":
-			return ["Buy baggies", "Step up to the counter and press E. Buy at least %d %s.   %d / %d" % [TARGET, bags, mini(_bag_units(), TARGET), TARGET]]
+			return ["Buy baggies", Settings.keys("Step up to the counter and press {interact}. Buy at least %d %s.   %d / %d") % [TARGET, bags, mini(_bag_units(), TARGET), TARGET]]
 		&"hideout":
 			return ["Lay low at your garage", _st("Your garage is in the alley between {justina} and {laughlin}. Take the alley just west of the store south, then follow it east and south again.")]
 		&"pack":
@@ -417,14 +417,14 @@ func _objective() -> Array[String]:
 			if _station_busy() and _station.state == CraftingStation.State.WORKING:
 				return ["Bag it up", "Bagging... %ds.   %s" % [ceili(_station.time_left), done]]
 			if _station_busy():
-				return ["Bag it up", "Press E at the table to pocket the %s.   %s" % [product, done]]
-			return ["Bag it up", "Look at the packing table and press E to bag one up. One at a time.   %s" % done]
+				return ["Bag it up", Settings.keys("Press {interact} at the table to pocket the %s.   %s") % [product, done]]
+			return ["Bag it up", Settings.keys("Look at the packing table and press {interact} to bag one up. One at a time.   %s") % done]
 		&"corner":
 			return ["Work the corner", _st("Head to {laughlin} and {s50}. Take the alley south to {s49}, go east to {laughlin}, then south one block.")]
 		&"sell":
 			var sold := "Sold %d / %d" % [mini(_sales, TARGET), TARGET]
 			if _customer_waiting():
-				return ["Make the sale", "Look at the customer and press E to sell your %s.   %s" % [product, sold]]
+				return ["Make the sale", Settings.keys("Look at the customer and press {interact} to sell your %s.   %s") % [product, sold]]
 			return ["Wait for customers", _st("Hang by the corner. Someone's on the way up {laughlin}.   %s") % sold]
 		&"done":
 			return ["That's the hustle", "Buy from %s, bag it in the garage, sell on the corner. Repeat, stack cash, move up. %s saves." % [plug, Settings.action_label(&"quicksave")]]

@@ -73,6 +73,7 @@ func _refresh_geometry() -> void:
 		return
 	geometry = g
 	for c in _world.get_children():
+		_world.remove_child(c)  # now, so old and new layers never draw together for a frame
 		c.queue_free()
 	geometry.instance_into(_world)
 	_label_key = []

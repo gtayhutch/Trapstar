@@ -70,8 +70,8 @@ static func _data_key(data: Dictionary) -> int:
 	var b: Array = data.get("buildings", [])
 	var h := b.size()
 	for i in range(0, b.size(), maxi(1, b.size() / 64)):
-		var pts: Array = b[i].pts
-		h = hash([h, pts[0], pts[1]])
+		var pts: Array = b[i].get("pts", [])
+		h = hash([h, pts[0], pts[1]]) if pts.size() >= 2 else hash([h, i])
 	return h
 
 
