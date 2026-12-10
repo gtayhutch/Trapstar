@@ -26,6 +26,11 @@ const STEPS: Array[StringName] = [
 const LEGS := {&"plug": &"plug", &"store": &"store", &"hideout": &"hideout", &"corner": &"corner"}
 ## How many to buy, bag and sell. Enough to feel the loop, small enough to afford.
 const TARGET := 3
+## Street ids (map data) named in the directions; the names shown come from map_labels.json.
+const STREETS := {
+	"pauline": "S Pauline St", "ashford": "S Ashford Ave", "justina": "S Justina St",
+	"laughlin": "S Laughlin St", "s47": "W 47th St", "s49": "W 49th St", "s50": "W 50th St",
+}
 const HERB := &"dried_herb"
 const BAGS := &"packaging_bag"
 ## Meters the player must walk on the first step.
@@ -82,6 +87,8 @@ var _lines: Array = []
 var _line_time := 0.0
 var _said_steps := {}
 var _bag_help_time := 0.0
+var _text_time := 0.0
+var _text_step := -1
 
 
 func _ready() -> void:
@@ -136,6 +143,11 @@ func _find_parts() -> void:
 	_go_to(resume, false)
 
 
+## A line of dialogue with the street names filled in from the map labels.
+static func _st(text: String) -> String:
+	return MapNames.fill_streets(text, STREETS)
+
+
 ## Moves to a step by index. Mostly for tests and for resuming.
 func go_to_step(index: int) -> void:
 	_go_to(index, false)
@@ -166,7 +178,12 @@ func _process(delta: float) -> void:
 		guard += 1
 	_keep_customer_waiting()
 	_help_with_bags(delta)
-	_refresh_text()
+	# The objective text only holds counts and names: a few refreshes a second is plenty.
+	_text_time -= delta
+	if _text_time <= 0.0 or _text_step != step:
+		_text_time = 0.25
+		_text_step = step
+		_refresh_text()
 
 
 func _is_step_done(id: StringName) -> bool:
@@ -247,6 +264,8 @@ func _exit_tree() -> void:
 
 ## Picks a step from the player's pockets when a save is loaded mid-tutorial.
 func _resume_step() -> int:
+	if (_product() > 0 or _sales > 0) and _packed_units() < TARGET and _can_pack():
+		return STEPS.find(&"hideout")  # saved partway through bagging: finish it first
 	if _product() > 0 or _sales > 0:
 		return STEPS.find(&"corner")
 	if _herb_units() >= TARGET and _bag_units() >= TARGET:
@@ -262,25 +281,43 @@ func _on_cash_changed(_amount: int, delta: int, reason: String) -> void:
 		PlayerProfile.tutorial_sales = _sales
 
 
-## The tutorial can't go on without baggies, and customers are held back, so a
-## player who spent their cash (or filled their pockets) at the store would be
-## stuck. The clerk fronts the baggies; full pockets get a nudge to drop something.
+## The tutorial can't go on without herb and baggies, and customers are held back,
+## so a player who spent their cash (or filled their pockets) before a purchase step
+## would be stuck. Dre and the clerk front what's missing; full pockets get a nudge.
 func _help_with_bags(delta: float) -> void:
 	_bag_help_time -= delta
-	if STEPS[step] != &"buy_bags" or _store == null or not _near(_store) or _bag_help_time > 0.0:
+	if _bag_help_time > 0.0:
 		return
-	var need := TARGET - _bag_units()
-	if need <= 0:
+	var shop: Shop
+	var item: StringName
+	var need := 0
+	var who := ""
+	var line := ""
+	match STEPS[step]:
+		&"buy_herb":
+			shop = _plug
+			item = HERB
+			need = TARGET - _herb_units()
+			who = "Dre"
+			line = "You're short? Take it. You'll pay me back out of what you make."
+		&"buy_bags":
+			shop = _store
+			item = BAGS
+			need = TARGET - _bag_units()
+			who = "Clerk"
+			line = "Short on cash? Take these, first ones are on me."
+		_:
+			return
+	if shop == null or not _near(shop) or need <= 0:
 		return
-	var short := not Economy.can_afford(_store.price_of(BAGS) * need)
-	var no_room := Inventory.space_for(BAGS) < need
-	if no_room:
-		_bag_help_time = 20.0
-		say("Clerk", Settings.keys("Your pockets are stuffed. Open them ({inventory}) and drop something you don't need."))
-	elif short:
-		_bag_help_time = 20.0
-		Inventory.add_item(BAGS, need)
-		say("Clerk", "Short on cash? Take these, first ones are on me.")
+	_bag_help_time = 20.0
+	if Inventory.space_for(item) < need:
+		say(who, Settings.keys("Your pockets are stuffed. Open them ({inventory}) and drop something you don't need."))
+	elif not Economy.can_afford(shop.price_of(item) * need):
+		Inventory.add_item(item, need)
+		say(who, line)
+	else:
+		_bag_help_time = 0.0  # they can buy it: check again next frame
 
 
 # --- State checks ----------------------------------------------------------
@@ -366,15 +403,15 @@ func _objective() -> Array[String]:
 		&"move":
 			return ["Get your bearings", "Welcome to the block, %s. Look around with the mouse, move with W A S D and hold Shift to run." % PlayerProfile.display_name]
 		&"plug":
-			return ["Meet %s" % plug, "%s is waiting in the alley off Pauline, just north of 47th. Walk up Pauline, cross 47th, then cut right into the alley." % plug]
+			return ["Meet %s" % plug, _st("%s is waiting in the alley off {pauline}, just north of {s47}. Walk up {pauline}, cross {s47}, then cut right into the alley.") % plug]
 		&"buy_herb":
 			return ["Buy from %s" % plug, "Look at %s and press E. Pick up at least %d %s.   %d / %d" % [plug, TARGET, herb, mini(_herb_units(), TARGET), TARGET]]
 		&"store":
-			return ["Get baggies", "The %s is on 47th, east of Ashford, on the south side of the street. Come back out of the alley and head east." % store]
+			return ["Get baggies", _st("The %s is on {s47}, east of {ashford}, on the south side of the street. Come back out of the alley and head east.") % store]
 		&"buy_bags":
 			return ["Buy baggies", "Step up to the counter and press E. Buy at least %d %s.   %d / %d" % [TARGET, bags, mini(_bag_units(), TARGET), TARGET]]
 		&"hideout":
-			return ["Lay low at your garage", "Your garage is in the alley between Justina and Laughlin. Take the alley just west of the store south, then follow it east and south again."]
+			return ["Lay low at your garage", _st("Your garage is in the alley between {justina} and {laughlin}. Take the alley just west of the store south, then follow it east and south again.")]
 		&"pack":
 			var done := "Bagged %d / %d" % [mini(_packed_units(), TARGET), TARGET]
 			if _station_busy() and _station.state == CraftingStation.State.WORKING:
@@ -383,12 +420,12 @@ func _objective() -> Array[String]:
 				return ["Bag it up", "Press E at the table to pocket the %s.   %s" % [product, done]]
 			return ["Bag it up", "Look at the packing table and press E to bag one up. One at a time.   %s" % done]
 		&"corner":
-			return ["Work the corner", "Head to Laughlin and 50th. Take the alley south to 49th, go east to Laughlin, then south one block."]
+			return ["Work the corner", _st("Head to {laughlin} and {s50}. Take the alley south to {s49}, go east to {laughlin}, then south one block.")]
 		&"sell":
 			var sold := "Sold %d / %d" % [mini(_sales, TARGET), TARGET]
 			if _customer_waiting():
 				return ["Make the sale", "Look at the customer and press E to sell your %s.   %s" % [product, sold]]
-			return ["Wait for customers", "Hang by the corner. Someone's on the way up Laughlin.   %s" % sold]
+			return ["Wait for customers", _st("Hang by the corner. Someone's on the way up {laughlin}.   %s") % sold]
 		&"done":
 			return ["That's the hustle", "Buy from %s, bag it in the garage, sell on the corner. Repeat, stack cash, move up. %s saves." % [plug, Settings.action_label(&"quicksave")]]
 	return ["", ""]
@@ -446,7 +483,7 @@ func _say_for_step(id: StringName) -> void:
 	var text_from := "%s  (TEXT)" % plug
 	match id:
 		&"plug":
-			text(text_from, "You up? Come see me. Alley off Pauline, north of 47th. Bring cash.")
+			text(text_from, _st("You up? Come see me. Alley off {pauline}, north of {s47}. Bring cash."))
 		&"buy_herb":
 			say(plug, "So you're %s. My cousin says you're good for it. Take three to start." % PlayerProfile.display_name)
 		&"store":
@@ -454,13 +491,13 @@ func _say_for_step(id: StringName) -> void:
 				# Small test levels have one shop that sells both.
 				say(plug, "Don't walk around with it loose. I got baggies too.")
 			else:
-				say(plug, "Don't walk around with it loose. Get baggies at the food mart on 47th, by Ashford.")
+				say(plug, _st("Don't walk around with it loose. Get baggies at the food mart on {s47}, by {ashford}."))
 		&"buy_bags":
 			say("CLERK", "Help you?")
 		&"hideout":
-			text(text_from, "Bag it up at your garage. Alley between Justina and Laughlin. Keep the door down.")
+			text(text_from, _st("Bag it up at your garage. Alley between {justina} and {laughlin}. Keep the door down."))
 		&"corner":
-			text(text_from, "Laughlin and 50th. I told some people you'd be out there.")
+			text(text_from, _st("{laughlin} and {s50}. I told some people you'd be out there."))
 		&"done":
 			text(text_from, "Heard you moved it all. Come see me when you're dry. Same alley.")
 

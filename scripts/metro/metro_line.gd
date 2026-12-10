@@ -328,7 +328,13 @@ func _update_gates() -> void:
 		var gate: FareGate = g.gate
 		var local: Vector3 = gate.global_transform.affine_inverse() * p
 		var near := absf(local.x) < 4.0 and absf(local.z) < 2.6 and local.y > -1.5 and local.y < 3.5
-		gate.open = near and (paid or local.x > 0.15)
+		# Leaving without a fare opens from the platform side; it stays open until the
+		# player is clear, so it doesn't shut on them halfway through.
+		if not near:
+			g["exiting"] = false
+		elif local.x > 0.15:
+			g["exiting"] = true
+		gate.open = near and (paid or g.get("exiting", false))
 
 
 # ---------------------------------------------------------------- trains

@@ -16,7 +16,8 @@ func _ready() -> void:
 	if PlayerProfile.is_tutorial_active():
 		add_child(Tutorial.new())
 	else:
-		SliceUtil.toast.call_deferred(get_tree(), "Dre's in the alley off Pauline, baggies at the food mart on 47th, bag up in your garage, sell at Laughlin and 50th.")
+		SliceUtil.toast.call_deferred(get_tree(), MapNames.fill_streets("Dre's in the alley off {pauline}, baggies at the food mart on {s47}, bag up in your garage, sell at {laughlin} and {s50}.",
+				{"pauline": "S Pauline St", "s47": "W 47th St", "laughlin": "S Laughlin St", "s50": "W 50th St"}))
 
 
 ## Puts the player at home, on the ground.

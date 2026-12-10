@@ -195,6 +195,7 @@ func _refresh(full: bool) -> void:
 		sun.shadow_enabled = sun_casts and allowed
 		moon.shadow_enabled = not sun_casts and allowed
 		moon.directional_shadow_max_distance = sun.directional_shadow_max_distance
+		moon.shadow_contact_shadows_allow = sun.shadow_contact_shadows_allow
 
 	var night := 1.0 - smoothstep(config.lights_on_height - 0.06, config.lights_on_height + 0.04, sun_height)
 	night_amount = night
@@ -246,6 +247,15 @@ func _refresh(full: bool) -> void:
 		_sky_mat.set_shader_parameter("sky_shade", 1.0 - 0.7 * smoothstep(0.3, 1.0, oc) - 0.2 * storm)
 		_sky_mat.set_shader_parameter("cirrus_coverage", config.cirrus_coverage * (1.0 - oc))
 		_sky_mat.set_shader_parameter("cloud_offset", _cloud_offset)
+		_sky_mat.set_shader_parameter("zenith_color", _zenith_color())
+
+const SkyZenith := preload("res://scripts/world/sky_zenith.gd")
+
+
+## The sky's clear colour straight up, from the values just handed to the sky shader.
+func _zenith_color() -> Color:
+	return SkyZenith.color(SkyZenith.params_of(_sky_mat))
+
 
 func _apply_night(night: float) -> void:
 	if _window_mat:
@@ -367,12 +377,13 @@ func _setup_moon() -> void:
 	if moon == null:
 		moon = DirectionalLight3D.new()
 		moon.name = "Moon"
-		add_child(moon, false, Node.INTERNAL_MODE_FRONT)
+		add_child(moon)  # a plain child, so Settings' light pass reaches it too
 	moon.light_color = config.moon_light_color
 	moon.shadow_enabled = false
 	moon.light_angular_distance = 0.5
 	if sun:
 		moon.directional_shadow_max_distance = sun.directional_shadow_max_distance
+		moon.shadow_contact_shadows_allow = sun.shadow_contact_shadows_allow
 		moon.directional_shadow_mode = sun.directional_shadow_mode
 	moon.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
 	if sun:

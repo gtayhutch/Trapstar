@@ -570,8 +570,14 @@ func _apply_graphics() -> void:
 		for light: DirectionalLight3D in scene.find_children("*", "DirectionalLight3D", true, false):
 			light.directional_shadow_max_distance = maxf(float(sl.distance), 1.0)
 			light.shadow_contact_shadows_allow = contact
+			# Remember whether the scene gave this light shadows, so turning shadows back
+			# on restores them (a DayNightCycle also re-picks sun or moon every frame).
+			if not light.has_meta(&"scene_shadow"):
+				light.set_meta(&"scene_shadow", light.shadow_enabled)
 			if shadows == 0:
 				light.shadow_enabled = false
+			elif light.get_meta(&"scene_shadow"):
+				light.shadow_enabled = true
 	# GI level, eye adaptation, camera effects and soft sun edges live on the scene's SceneLook.
 	for n in get_tree().get_nodes_in_group(LOOK_GROUP):
 		if n.has_method("refresh_settings"):

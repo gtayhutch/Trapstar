@@ -119,6 +119,9 @@ func _ready() -> void:
 	_summary.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bottom.add_child(_summary)
 	bottom.add_child(UiKit.label(Settings.keys("Drag to move   Right-click to split   1-9 to hold   {inventory} / Esc to close"), 18, UiKit.DIM))
+	var close_button := UiKit.flat_button("Close", Color(0.25, 0.25, 0.27), 18)
+	close_button.pressed.connect(func() -> void: GameUI.close())
+	bottom.add_child(close_button)
 
 	Inventory.inventory_changed.connect(refresh)
 	Inventory.selected_changed.connect(func(_i: int) -> void: refresh())

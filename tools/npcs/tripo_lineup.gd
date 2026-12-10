@@ -4,6 +4,10 @@ extends Node3D
 ## cycle from the side.
 const NAMES := CrowdCharacter.MODELS
 func _ready() -> void:
+	if DisplayServer.get_name() == "headless":
+		push_error("tripo_lineup renders a picture: run it with a window (no --headless)")
+		get_tree().quit(1)
+		return
 	var mode := OS.get_environment("LINEUP")
 	var i := 0
 	if mode == "side":
@@ -51,6 +55,11 @@ func _ready() -> void:
 	# user://shots/ works on every OS (on Windows it's under %APPDATA%/Godot/app_userdata/Trapstar).
 	DirAccess.make_dir_recursive_absolute("user://shots")
 	var shot := "user://shots/tripo_%s.png" % (mode if mode != "" else "front")
-	get_viewport().get_texture().get_image().save_png(shot)
+	var img := get_viewport().get_texture().get_image()
+	if img == null or img.is_empty():
+		push_error("tripo_lineup: the viewport gave no image")
+		get_tree().quit(1)
+		return
+	img.save_png(shot)
 	print("saved ", ProjectSettings.globalize_path(shot))
 	get_tree().quit()

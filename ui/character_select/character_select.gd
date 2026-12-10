@@ -339,5 +339,8 @@ func _start_music() -> void:
 	_music.volume_db = -30.0
 	_music.play()
 	create_tween().tween_property(_music, "volume_db", -6.0, 2.0)
-	SceneRouter.scene_changing.connect(func(_p: String, time: float) -> void:
-		create_tween().tween_property(_music, "volume_db", -40.0, time))
+	SceneRouter.scene_changing.connect(_fade_out_music)
+
+
+func _fade_out_music(_path: String, time: float) -> void:
+	create_tween().tween_property(_music, "volume_db", -40.0, time)

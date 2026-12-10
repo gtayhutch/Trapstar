@@ -84,15 +84,17 @@ func _day_card(w: Node, day: int, today: bool) -> Control:
 	for b in f.size():
 		if today and b < current_block:
 			continue
+		var now := today and b == current_block
+		var kind: int = w.current_kind() if now else f[b]  # "Now" shows what's actually falling
 		var row := UiKit.hbox(8)
 		var dot := ColorRect.new()
-		dot.color = KIND_COLORS[f[b]]
+		dot.color = KIND_COLORS[clampi(kind, 0, KIND_COLORS.size() - 1)]
 		dot.custom_minimum_size = Vector2(10, 22)
 		row.add_child(dot)
-		var when := UiKit.label(("Now" if today and b == current_block else w.BLOCK_NAMES[b]), 18, UiKit.TEXT)
+		var when := UiKit.label(("Now" if now else w.BLOCK_NAMES[b]), 18, UiKit.TEXT)
 		when.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(when)
-		row.add_child(UiKit.label(_describe(w, day, b, f[b]), 18, UiKit.TEXT, true))
+		row.add_child(UiKit.label(_describe(w, day, b, kind), 18, UiKit.TEXT, true))
 		v.add_child(row)
 	return p
 

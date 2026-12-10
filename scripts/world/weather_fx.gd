@@ -98,7 +98,14 @@ func _ready() -> void:
 	_apply_quality()
 	if patch_materials:
 		get_tree().node_added.connect(_on_node_added)
-		WeatherMaterials.patch_tree.call_deferred(get_tree().current_scene if get_tree().current_scene else owner)
+		_patch_all.call_deferred()
+
+
+## One pass over the whole level once it's built. Meshes queued by node_added before now
+## are covered by it, so the queue is dropped rather than patched a second time.
+func _patch_all() -> void:
+	_pending.clear()
+	WeatherMaterials.patch_tree(get_tree().current_scene if get_tree().current_scene else owner)
 
 
 func _exit_tree() -> void:
@@ -108,6 +115,8 @@ func _exit_tree() -> void:
 	RenderingServer.global_shader_parameter_set(&"weather_cover_map", null)
 	if get_tree().node_added.is_connected(_on_node_added):
 		get_tree().node_added.disconnect(_on_node_added)
+	# The converted materials belong to this level's meshes: let them go with it.
+	WeatherMaterials.clear_cache()
 	var settings := get_node_or_null("/root/Settings")
 	if settings and settings.changed.is_connected(_on_setting_changed):
 		settings.changed.disconnect(_on_setting_changed)

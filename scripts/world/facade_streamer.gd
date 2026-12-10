@@ -77,8 +77,18 @@ func setup(p_map: MapBuilder) -> void:
 			elif v is Array:
 				for nm in v:
 					FacadeBuilder._piece(nm)
-	for nm in ["Floor_BayWindow", "Prop_FireEscape_Bottom", "Prop_FireEscape_Center", "Prop_FireEscape_Top"]:
+	for nm in ["Floor_BayWindow", "Prop_FireEscape_Bottom", "Prop_FireEscape_Center", "Prop_FireEscape_Top",
+			"Proc_GarageDoor", "Model_WaterTank", "Model_StorageTank"]:
 		FacadeBuilder._piece(nm)
+	# Wall decals and shop signs are pieces too ("Chicago_" + decal name).
+	var decals: Array = FacadeBuilder.WALL_DECALS.duplicate()
+	for list in FacadeBuilder.BIZ_SIGNS.values():
+		decals.append_array(list)
+	for dn: String in decals:
+		if FacadeBuilder.decal_exists(dn):
+			FacadeBuilder._piece("Chicago_" + dn)
+	for nm in ROOF_SURFACES:
+		_roof_material(nm)
 	model_fits.clear()
 	if use_models:
 		var lots := {}

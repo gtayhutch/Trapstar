@@ -172,8 +172,12 @@ func _build_body() -> void:
 	_model.start_animation = &"walk"
 	add_child(_model)
 
-	var hit := StaticBody3D.new()
+	# A moving body (it walks with the customer): AnimatableBody3D, not a StaticBody3D
+	# that the physics engine is told never moves.
+	var hit := AnimatableBody3D.new()
+	hit.sync_to_physics = false
 	hit.collision_layer = PhysicsLayers.NPCS
+	hit.collision_mask = 0
 	var shape := CollisionShape3D.new()
 	var cap_shape := CapsuleShape3D.new()
 	cap_shape.radius = 0.35

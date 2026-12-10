@@ -20,6 +20,13 @@ var _label_text := ""
 func _ready() -> void:
 	# Saved per station, so a save made while bagging keeps the batch.
 	SaveManager.register("station:%s" % get_path(), self)
+	# A batch takes seconds; a night's sleep (game time skipped at once) finishes it.
+	Needs.sleep_finished.connect(_on_slept)
+
+
+func _on_slept(_minutes: int) -> void:
+	if state == State.WORKING:
+		time_left = 0.0
 
 
 func _process(delta: float) -> void:

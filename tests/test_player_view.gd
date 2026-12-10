@@ -94,4 +94,6 @@ func _initialize() -> void:
 	if backup != "":
 		var f := FileAccess.open(settings.PATH, FileAccess.WRITE)
 		f.store_string(backup)
+	else:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(settings.PATH))
 	finish()

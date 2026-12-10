@@ -92,16 +92,19 @@ func _initialize() -> void:
 	for mmi in holder.find_children("*", "MultiMeshInstance3D", true, false):
 		if mmi.multimesh.mesh.resource_path.ends_with("chicago_lantern_mesh.res") or mmi.multimesh.mesh.get_aabb().size.y > 5.0 and mmi.multimesh.mesh.get_aabb().size.y < 5.5:
 			sd_pieces += mmi.multimesh.instance_count
-	# a bus at a stop pulls over to the curb
+	# a bus at a stop pulls over to the curb (a visible one if there is one)
+	var bus = null
 	for o in ts.vehicles:
-		if o.kind == "bus" and o.visible:
-			o.stop_timer = 10.0
-			for i in 90:
-				await physics_frame
-			var at: Array = ts.point_on(o.road, o.dist)
-			var off := Vector2(o.global_position.x, o.global_position.z).distance_to(at[0])
-			check(off > ts.road_half(o.road) - 2.5, "bus pulls in to the curb at a stop (%.1f m off center)" % off)
-			break
+		if o.kind == "bus" and (bus == null or (o.visible and not bus.visible)):
+			bus = o
+	check(bus != null, "traffic has a bus to check")
+	if bus:
+		bus.stop_timer = 10.0
+		for i in 90:
+			await physics_frame
+		var at: Array = ts.point_on(bus.road, bus.dist)
+		var off := Vector2(bus.global_position.x, bus.global_position.z).distance_to(at[0])
+		check(off > ts.road_half(bus.road) - 2.5, "bus pulls in to the curb at a stop (%.1f m off center)" % off)
 	check(sd_pieces > 300, "Chicago lantern posts on the streets (%d)" % sd_pieces)
 	var props := {}
 	for mmi in holder.find_children("*", "MultiMeshInstance3D", true, false):

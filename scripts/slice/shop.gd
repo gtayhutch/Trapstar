@@ -11,6 +11,7 @@ extends Node3D
 @export var price_multiplier := 1.0
 
 var _menu: ShopMenu
+var _customer: Node  # who is at the counter while the menu is open
 
 
 func get_prompt(_player: Node) -> String:
@@ -20,8 +21,9 @@ func get_prompt(_player: Node) -> String:
 func interact(player: Node) -> void:
 	if _menu == null:
 		_menu = ShopMenu.new()
-		_menu.closed.connect(_on_menu_closed.bind(player))
-		get_tree().current_scene.add_child(_menu)
+		_menu.closed.connect(_on_menu_closed)
+		add_child(_menu)  # a CanvasLayer draws on screen wherever it sits; it goes when the shop goes
+	_customer = player
 	_menu.open(self)
 	if player.has_method("set_input_locked"):
 		player.set_input_locked(true)
@@ -54,6 +56,8 @@ func buy(item_id: StringName, qty := 1) -> String:
 	return "Bought %dx %s for %s." % [added, SliceUtil.item_name(item_id), SliceUtil.money(price_of(item_id) * added)]
 
 
-func _on_menu_closed(player: Node) -> void:
+func _on_menu_closed() -> void:
+	var player := _customer
+	_customer = null
 	if is_instance_valid(player) and player.has_method("set_input_locked"):
 		player.set_input_locked(false)

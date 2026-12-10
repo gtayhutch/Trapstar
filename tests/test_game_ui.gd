@@ -86,6 +86,7 @@ func _initialize() -> void:
 	check(phone.get_deal(id).is_empty(), "reset clears deals")
 	saves.load_game(3)
 	check(phone.get_deal(id).status == "done" and phone.contacts.tone.deals_done == 1, "deals and contacts load")
+	saves.delete_save(3)
 	check(phone.threads.tone.size() >= 3, "threads load")
 
 	# Loading or resetting doesn't pop a banner for the welcome text.

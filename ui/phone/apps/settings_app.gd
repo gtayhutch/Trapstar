@@ -56,4 +56,4 @@ func refresh() -> void:
 	section("About")
 	add_child(UiKit.label("Burner phone", 19, Color.WHITE, true))
 	add_child(UiKit.label("Owner: %s" % PlayerProfile.display_name, 17, UiKit.DIM))
-	add_child(UiKit.label("Tab opens and closes the phone", 17, UiKit.DIM))
+	add_child(UiKit.label(Settings.keys("{phone} opens and closes the phone"), 17, UiKit.DIM))

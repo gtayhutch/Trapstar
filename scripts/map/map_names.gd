@@ -41,6 +41,24 @@ static func street_short(id: String) -> String:
 	return n
 
 
+## Just the name part, for directions in dialogue: "S Pauline St" -> "Pauline", "W 47th St" -> "47th".
+static func street_word(id: String) -> String:
+	var n := street_short(id)
+	for suffix in [" St", " Ave", " Pl", " Blvd", " Rd", " Dr", " Ct"]:
+		if n.ends_with(suffix):
+			return n.left(n.length() - suffix.length())
+	return n
+
+
+## Fills {pauline}-style street placeholders in a line of text from street_word().
+## `streets` maps placeholder -> street id in the map data.
+static func fill_streets(text: String, streets: Dictionary) -> String:
+	var words := {}
+	for key: String in streets:
+		words[key] = street_word(streets[key])
+	return text.format(words)
+
+
 static func landmark(id: String, fallback := "") -> String:
 	return String(_labels().get("landmarks", {}).get(id, fallback if fallback != "" else id.capitalize()))
 

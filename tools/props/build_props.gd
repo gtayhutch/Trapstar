@@ -173,7 +173,7 @@ func _lantern(fbx: String) -> void:
 	var lit := AABB()
 	var n := 0
 	for i in v.size():
-		var px := Vector2i(clampi(int(uv[i].x * em.get_width()), 0, em.get_width() - 1),
+		var px := Vector2i(clampi(int((uv[i].x - floorf(uv[i].x)) * em.get_width()), 0, em.get_width() - 1),
 				clampi(int((uv[i].y - floorf(uv[i].y)) * em.get_height()), 0, em.get_height() - 1))
 		if em.get_pixelv(px).get_luminance() > 0.5:
 			lit = AABB(v[i], Vector3.ZERO) if n == 0 else lit.expand(v[i])

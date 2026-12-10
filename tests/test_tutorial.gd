@@ -169,6 +169,9 @@ func _initialize() -> void:
 	inv.add_item(&"packaging_bag", 3)
 	check(tut.STEPS[tut._resume_step()] == &"hideout", "resume with herb and bags goes to the garage")
 	inv.add_item(station.recipe.output_id, 1)
+	check(tut.STEPS[tut._resume_step()] == &"hideout", "resume partway through bagging goes back to the table")
+	inv.clear()
+	inv.add_item(station.recipe.output_id, 1)
 	check(tut.STEPS[tut._resume_step()] == &"corner", "resume with product goes to the corner")
 
 	# Profile survives a save and load; older saves without it skip the tutorial.

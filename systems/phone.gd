@@ -371,13 +371,15 @@ func _meet_place() -> String:
 
 func _on_minute(_day: int, hour: int, _minute: int) -> void:
 	var t := now()
-	var changed := false
 	for d in deals:
-		if d.status in ["offered", "accepted"] and t >= int(d.expires) and not d.get("sent", false):
-			fail_deal(int(d.id))
-			changed = true
-	if changed:
-		deals_changed.emit()
+		if not d.status in ["offered", "accepted"] or d.get("sent", false):
+			continue
+		if Needs.sleeping:
+			# Deal clocks stand still while you sleep, so a night's rest doesn't
+			# quietly cost every open deal (and the relationship hit that goes with it).
+			d.expires = int(d.expires) + 1
+		elif t >= int(d.expires):
+			fail_deal(int(d.id))  # emits deals_changed
 	if not requests_enabled() or Needs.sleeping:
 		return  # nobody texts a new order while you're asleep
 	if hour < REQUEST_HOURS.x or hour >= REQUEST_HOURS.y:
