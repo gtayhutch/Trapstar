@@ -1,8 +1,6 @@
-extends SceneTree
+extends "res://tests/_base.gd"
 ## Headless test for the full map (M), the minimap and map labels.
 ## Run: godot --headless --path . -s res://tests/test_city_map.gd
-
-var _failures := 0
 
 
 func _initialize() -> void:
@@ -96,13 +94,4 @@ func _initialize() -> void:
 	m = MapMarkers.collect(self)
 	check(m.objectives.is_empty(), "done deal leaves the map")
 
-	print("city map tests: %s (%d failures)" % ["PASS" if _failures == 0 else "FAIL", _failures])
-	quit(1 if _failures > 0 else 0)
-
-
-func check(cond: bool, label: String) -> void:
-	if cond:
-		print("  ok   ", label)
-	else:
-		_failures += 1
-		print("  FAIL ", label)
+	finish()

@@ -1,10 +1,8 @@
-extends SceneTree
+extends "res://tests/_base.gd"
 ## Headless test for SceneLook: the look config reaches the Environment, the
 ## colour grade LUT is built, and graphics settings switch GI, eye adaptation
 ## and camera effects.
 ## Run: godot --headless --path . -s res://tests/test_scene_look.gd
-
-var _failures := 0
 
 
 func _initialize() -> void:
@@ -67,13 +65,4 @@ func _initialize() -> void:
 		f.store_string(backup)
 	else:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(settings.PATH))
-	print("test_scene_look: %s" % ("PASS" if _failures == 0 else "%d FAILED" % _failures))
-	quit(1 if _failures else 0)
-
-
-func check(cond: bool, what: String) -> void:
-	if cond:
-		print("  ok   ", what)
-	else:
-		_failures += 1
-		print("  FAIL ", what)
+	finish()

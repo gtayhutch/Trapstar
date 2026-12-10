@@ -1,8 +1,6 @@
-extends SceneTree
+extends "res://tests/_base.gd"
 ## Headless test for splash -> menu -> character creation -> game, and load game.
 ## Run: godot --headless --path . -s res://tests/test_screen_flow.gd
-
-var _failures := 0
 
 
 func _initialize() -> void:
@@ -33,13 +31,13 @@ func _initialize() -> void:
 	check(menu.get_node("%SlotList").get_child_count() == saves.SLOT_COUNT, "one row per slot")
 	await process_frame
 	menu.get_node("%SlotList").get_slot_button(1).pressed.emit()
-	await _wait_for_scene(router.CHARACTER_SCENE, 5.0)
+	await _wait_for_scene(router.CHARACTER_SCENE)
 	check(current_scene.scene_file_path == router.CHARACTER_SCENE, "new game opens character creation")
 	check(clock.paused, "clock paused in character creation")
 	check(not saves.has_save(1), "nothing saved before the character is made")
 	current_scene.set_tutorial_enabled(false)
 	current_scene.confirm()
-	await _wait_for_scene(router.game_scene(), 5.0)
+	await _wait_for_scene(router.game_scene())
 	check(current_scene.scene_file_path == router.game_scene(), "new game opens game scene")
 	check(not clock.paused, "clock runs in game")
 	check(router.last_warmup.sec > 0.0 and not router.last_warmup.timed_out, "warm-up ran behind the loading screen")
@@ -51,7 +49,7 @@ func _initialize() -> void:
 	econ.add_cash(1234)
 	saves.save_game()
 	router.go_to_menu()
-	await _wait_for_scene(router.MENU_SCENE, 5.0)
+	await _wait_for_scene(router.MENU_SCENE)
 	menu = current_scene
 	await process_frame
 	check(not menu.get_node("%ContinueButton").disabled, "continue enabled after save")
@@ -62,27 +60,9 @@ func _initialize() -> void:
 
 	saves.new_game(0)  # scramble state, then continue should restore it
 	menu.get_node("%ContinueButton").pressed.emit()
-	await _wait_for_scene(router.game_scene(), 5.0)
+	await _wait_for_scene(router.game_scene())
 	check(econ.cash == 1734, "continue restores the save")
 
 	for s in saves.SLOT_COUNT:
 		saves.delete_save(s)
-	print("\n%s (%d failures)" % ["PASS" if _failures == 0 else "FAIL", _failures])
-	quit(1 if _failures else 0)
-
-
-func _wait_for_scene(path: String, timeout: float) -> void:
-	var t := 0.0
-	while t < timeout:
-		await process_frame
-		t += root.get_process_delta_time()
-		if current_scene and current_scene.scene_file_path == path and not root.get_node("SceneRouter")._busy:
-			return
-
-
-func check(cond: bool, label: String) -> void:
-	if cond:
-		print("  ok   ", label)
-	else:
-		_failures += 1
-		printerr("  FAIL ", label)
+	finish()

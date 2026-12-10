@@ -1,18 +1,15 @@
-extends SceneTree
+extends "res://tests/_base.gd"
 ## Headless test for city vehicles and street lanterns: the road network links up, police
 ## SUVs and the garbage truck spawn near the camera on their road classes, sit on the road,
 ## keep driving (and turn), brake for the player, the truck goes home outside pickup hours,
 ## and streets carry the Chicago lantern posts.
 ## Run: godot --headless --path . -s res://tests/test_traffic.gd
 
-var _failures := 0
-
 
 func _initialize() -> void:
 	await process_frame
-	var clock = root.get_node_or_null("GameClock")
-	if clock:
-		clock.minute_of_day = 9 * 60
+	var clock = root.get_node("GameClock")
+	clock.minute_of_day = 9 * 60
 	var level: Node = load("res://scenes/world/back_of_the_yards.tscn").instantiate()
 	root.add_child(level)
 	current_scene = level
@@ -73,17 +70,17 @@ func _initialize() -> void:
 		if o.kind == "police" and o.visible:
 			v = o
 	var player := root.get_tree().get_first_node_in_group("player") as Node3D
+	check(v != null and player != null, "a police SUV and the player to test braking")
 	if v and player:
 		v.stop_timer = 0.0
 		player.global_position = v.global_position + v.global_basis.z * 5.0 + Vector3.UP
 		check(ts.clear_ahead(v) < 1.0, "police SUV brakes for the player")
-	if clock:
-		clock.minute_of_day = 20 * 60
-		for i in 40:
-			await process_frame
-		for o in ts.vehicles:
-			if o.kind == "garbage":
-				check(not o.visible, "garbage truck off duty at 8 PM")
+	clock.minute_of_day = 20 * 60
+	for i in 40:
+		await process_frame
+	for o in ts.vehicles:
+		if o.kind == "garbage":
+			check(not o.visible, "garbage truck off duty at 8 PM")
 	var sd_pieces := 0
 	var holder: Node = map.get_node("StreetPieces")
 	for mmi in holder.find_children("*", "MultiMeshInstance3D", true, false):
@@ -113,7 +110,8 @@ func _initialize() -> void:
 	check(not holder.find_children("PropColliders_*", "StaticBody3D", false, false).is_empty(), "dumpsters and mailboxes are solid")
 	# whole-building models on footprints they fit
 	var fs = map.facade_streamer
-	if fs:
+	check(fs != null, "facade streamer present")
+	if fs:  # guards the null access only; the check above fails the test
 		for key in fs._cells.keys():
 			fs._build_cell(key)
 		print("  building models placed: %d %s" % [fs.stats.models, fs.model_spots])
@@ -121,17 +119,8 @@ func _initialize() -> void:
 		var used := {}
 		for f: Dictionary in fs.model_fits.values():
 			used[f.name] = true
-		var total := BuildingModels.models().size()
+		var total: int = load("res://scripts/world/building_models.gd").models().size()
 		print("  main-street leftovers: %d, models used %d of %d" % [fs.stats.leftovers, used.size(), total])
 		check(fs.stats.leftovers > 20, "leftover models on 47th and Ashland (%d)" % fs.stats.leftovers)
 		check(used.size() >= total - 3, "nearly every building model is used (%d of %d)" % [used.size(), total])
-	print("done: %d failure(s)" % _failures)
-	quit(1 if _failures > 0 else 0)
-
-
-func check(ok: bool, what: String) -> void:
-	if ok:
-		print("ok: ", what)
-	else:
-		_failures += 1
-		print("FAIL: ", what)
+	finish()

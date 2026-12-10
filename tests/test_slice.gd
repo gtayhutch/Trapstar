@@ -1,9 +1,8 @@
-extends SceneTree
+extends "res://tests/_base.gd"
 ## Headless test for the playable slice: buy at the store, bag at the packing
 ## table, sell to a customer on the corner.
 ## Run: godot --headless --path . -s res://tests/test_slice.gd
 
-var _failures := 0
 
 # Enum values from CraftingStation.State and Customer.State. Kept as ints so this
 # script compiles before the autoloads the slice classes depend on exist.
@@ -82,13 +81,4 @@ func _initialize() -> void:
 
 	level.queue_free()
 	await process_frame
-	print("slice tests: %s" % ("PASS" if _failures == 0 else "%d FAILED" % _failures))
-	quit(1 if _failures > 0 else 0)
-
-
-func check(cond: bool, label: String) -> void:
-	if not cond:
-		_failures += 1
-		printerr("FAIL: ", label)
-	else:
-		print("ok: ", label)
+	finish()

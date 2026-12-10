@@ -1,9 +1,7 @@
-extends SceneTree
+extends "res://tests/_base.gd"
 ## Headless test for the Settings autoload, the settings screen, the splash
 ## skip and Settings inside the pause menu.
 ## Run: godot --headless --path . -s res://tests/test_settings.gd
-
-var _failures := 0
 
 
 func _initialize() -> void:
@@ -110,7 +108,7 @@ func _initialize() -> void:
 	await _seconds(0.4)
 	check(splash.current_card() == 1, "skip moves to the advisory card")
 	splash._finish()
-	await _wait_for_scene(router.MENU_SCENE, 5.0)
+	await _wait_for_scene(router.MENU_SCENE)
 
 	# Main menu Settings button opens the screen; Esc closes it.
 	var menu = current_scene
@@ -139,7 +137,12 @@ func _initialize() -> void:
 
 	# Pause menu Settings.
 	router.start_new_game(0)
-	await _wait_for_scene(router.game_scene(), 5.0)
+	await _wait_for_scene(router.CHARACTER_SCENE)
+	current_scene.set_tutorial_enabled(false)
+	check(current_scene.confirm(), "character select starts the game")
+	if not await _wait_for_scene(router.game_scene()):
+		finish()
+		return
 	pause.open()
 	await _frames(1)
 	pause.get_node("%SettingsButton").pressed.emit()
@@ -151,26 +154,27 @@ func _initialize() -> void:
 	check(pause.is_open and not pscreen.visible and pause.get_node("%MainPanel").visible,
 		"Esc closes pause settings, menu stays open")
 	pause.close()
-	var player = get_first_node_in_group("player") if has_method("get_first_node_in_group") else null
-	if player == null and get_nodes_in_group("player").size() > 0:
-		player = get_nodes_in_group("player")[0]
-	if player:
-		settings.set_value("controls", "fov", 82.0)
-		check(is_equal_approx(player.camera.fov, 82.0), "player camera follows the FOV setting")
-		settings.set_value("graphics", "view_distance", 0)
-		check(is_equal_approx(player.camera.far, settings.VIEW_DISTANCES[0].far), "camera far follows view distance")
+	var player = get_first_node_in_group("player")
+	check(player != null, "game scene has the player")
+	settings.set_value("controls", "fov", 82.0)
+	check(player != null and is_equal_approx(player.camera.fov, 82.0), "player camera follows the FOV setting")
+	settings.set_value("graphics", "view_distance", 0)
+	check(player != null and is_equal_approx(player.camera.far, settings.VIEW_DISTANCES[0].far), "camera far follows view distance")
 	var streamers := get_nodes_in_group(settings.VIEW_DISTANCE_GROUP)
-	if streamers.size() > 0:
-		check(is_equal_approx(streamers[0].radius, settings.VIEW_DISTANCES[0].facades), "facade radius follows view distance")
+	check(not streamers.is_empty() and is_equal_approx(streamers[0].radius, settings.VIEW_DISTANCES[0].facades),
+		"facade radius follows view distance")
 	settings.set_value("graphics", "shadows", 0)
 	await _frames(2)
+	await _seconds(1.0)  # let the day/night cycle tick: it must not turn the shadow back on
+	var suns := current_scene.find_children("*", "DirectionalLight3D", true, false)
 	var lit := false
-	for l in current_scene.find_children("*", "DirectionalLight3D", true, false):
+	for l in suns:
 		lit = lit or l.shadow_enabled
-	check(not lit, "shadows off keeps the sun's shadow off")
-	var env: Environment = current_scene.find_children("*", "WorldEnvironment", true, false)[0].environment
+	check(not suns.is_empty() and not lit, "shadows off keeps the sun's shadow off (%d lights)" % suns.size())
+	var envs := current_scene.find_children("*", "WorldEnvironment", true, false)
+	check(not envs.is_empty(), "game scene has a WorldEnvironment")
 	settings.set_value("graphics", "fog", false)
-	check(not env.fog_enabled, "fog toggle reaches the scene environment")
+	check(not envs.is_empty() and not envs[0].environment.fog_enabled, "fog toggle reaches the scene environment")
 	var gscreen = pause.get_node("%Settings")
 	check(gscreen.find_child("Upscaler", true, false) != null and gscreen.find_child("ViewDistance", true, false) != null,
 		"graphics rows built")
@@ -183,42 +187,4 @@ func _initialize() -> void:
 	else:
 		var f := FileAccess.open(settings.PATH, FileAccess.WRITE)
 		f.store_string(backup)
-	print("\n%s (%d failures)" % ["PASS" if _failures == 0 else "FAIL", _failures])
-	quit(1 if _failures else 0)
-
-
-func _press(action: StringName) -> void:
-	var ev := InputEventAction.new()
-	ev.action = action
-	ev.pressed = true
-	root.push_input(ev)
-	var up := InputEventAction.new()
-	up.action = action
-	up.pressed = false
-	root.push_input(up)
-
-
-func _frames(n: int) -> void:
-	for i in n:
-		await process_frame
-
-
-func _seconds(s: float) -> void:
-	await create_timer(s, true).timeout
-
-
-func _wait_for_scene(path: String, timeout: float) -> void:
-	var t := 0.0
-	while t < timeout:
-		await process_frame
-		t += root.get_process_delta_time()
-		if current_scene and current_scene.scene_file_path == path and not root.get_node("SceneRouter").is_busy():
-			return
-
-
-func check(cond: bool, label: String) -> void:
-	if cond:
-		print("  ok   ", label)
-	else:
-		_failures += 1
-		printerr("  FAIL ", label)
+	finish()

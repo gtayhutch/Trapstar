@@ -1,10 +1,8 @@
-extends SceneTree
+extends "res://tests/_base.gd"
 ## Headless test for DayNightCycle: sun path, moon, night lights and the map's lamp pool.
 ## Untyped on purpose: the classes under test use autoloads, so they can't be
 ## compiled before this script runs.
 ## Run: godot --headless --path . -s res://tests/test_day_night.gd
-
-var _failures := 0
 
 
 func _initialize() -> void:
@@ -85,18 +83,4 @@ func _initialize() -> void:
 	level.queue_free()
 	await process_frame
 	check(float(win.get_shader_parameter("night_glow")) == 0.0, "window material reset on exit")
-	print("done: %d failure(s)" % _failures)
-	quit(1 if _failures > 0 else 0)
-
-
-func _frames(n: int) -> void:
-	for i in n:
-		await process_frame
-
-
-func check(cond: bool, label: String) -> void:
-	if cond:
-		print("PASS ", label)
-	else:
-		_failures += 1
-		print("FAIL ", label)
+	finish()

@@ -1,8 +1,6 @@
-extends SceneTree
+extends "res://tests/_base.gd"
 ## Headless test for the Needs autoload: drain, eating, sleeping, passing out, save.
 ## Run: godot --headless --path . -s res://tests/test_needs.gd
-
-var _failures := 0
 
 
 func _initialize() -> void:
@@ -98,13 +96,4 @@ func _initialize() -> void:
 	check(is_equal_approx(needs.health, 61) and is_equal_approx(needs.food, 42), "needs restored from save")
 	saves.delete_save(2)
 
-	print("\n%s (%d failures)" % ["PASS" if _failures == 0 else "FAIL", _failures])
-	quit(1 if _failures else 0)
-
-
-func check(cond: bool, label: String) -> void:
-	if cond:
-		print("  ok   ", label)
-	else:
-		_failures += 1
-		printerr("  FAIL ", label)
+	finish()

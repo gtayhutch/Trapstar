@@ -1,8 +1,6 @@
-extends SceneTree
+extends "res://tests/_base.gd"
 ## Headless smoke test for the core autoloads.
 ## Run: godot --headless --path . -s res://tests/test_core_systems.gd
-
-var _failures := 0
 
 
 func _initialize() -> void:
@@ -118,16 +116,7 @@ func _initialize() -> void:
 	check(t1 == t0 + 20 and t2 == t1 + 300, "phone time is steady across midnight and 4 AM (%d %d %d)" % [t0, t1, t2])
 	check(phone.stamp(t2).ends_with("5:10 AM"), "stamp shows the clock time (%s)" % phone.stamp(t2))
 
-	print("\n%s (%d failures)" % ["PASS" if _failures == 0 else "FAIL", _failures])
-	quit(1 if _failures else 0)
-
-
-func check(cond: bool, label: String) -> void:
-	if cond:
-		print("  ok   ", label)
-	else:
-		_failures += 1
-		printerr("  FAIL ", label)
+	finish()
 
 
 class LateNode:
