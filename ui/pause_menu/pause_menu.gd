@@ -165,8 +165,11 @@ func _ask_quit(to_desktop: bool) -> void:
 		else:
 			SceneRouter.go_to_menu()
 	var save_then_leave := func():
-		SaveManager.save_game()
-		leave.call()
+		if SaveManager.save_game():
+			leave.call()
+		else:
+			# Don't quit on a failed write: the player would lose everything since the last save.
+			_message_label.text = "Couldn't save the game. Check disk space, or quit without saving."
 	var where := "the desktop" if to_desktop else "the main menu"
 	_ask("Quit to %s? Save first so you don't lose progress." % where,
 		"Save and Quit", save_then_leave, leave)

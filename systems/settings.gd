@@ -6,7 +6,8 @@ extends Node
 
 signal changed(section: String, key: String, value: Variant)
 
-const PATH := "user://settings.cfg"
+## Where settings are saved. Test runs use their own file (see RunMode).
+var PATH := RunMode.user_path("user://settings.cfg")
 ## Nodes with set_view_distance(facade_radius) that follow the view distance.
 const VIEW_DISTANCE_GROUP := &"view_distance"
 
@@ -326,6 +327,7 @@ func save() -> bool:
 			cfg.set_value(section, key, _values[section][key])
 	for action in _bindings:
 		cfg.set_value("bindings", String(action), _encode_event(_bindings[action]))
+	DirAccess.make_dir_recursive_absolute(PATH.get_base_dir())
 	return cfg.save(PATH) == OK
 
 

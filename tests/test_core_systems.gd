@@ -73,6 +73,51 @@ func _initialize() -> void:
 	check(not saves.has_save(2), "delete save")
 	check(not saves.load_game(2), "load missing slot fails cleanly")
 
+	# Tests never touch the player's real saves or settings.
+	check(saves.SAVE_DIR.begins_with("user://test/"), "test runs save under user://test/")
+	check(r.get_node("Settings").PATH.begins_with("user://test/"), "test runs keep settings under user://test/")
+
+	# Scene nodes that register after a load still get their saved part.
+	var late := LateNode.new()
+	late.value = 7
+	saves.register("late", late)
+	check(saves.save_game(1), "save with a late node")
+	saves.unregister("late")
+	late.free()
+	check(saves.load_game(1), "load without the node")
+	var again := LateNode.new()
+	saves.register("late", again)
+	check(again.value == 7, "a node registering after the load gets its data")
+	saves.unregister("late")
+	again.free()
+
+	# Autosave: only in a game, to the slot being played, holding the new day.
+	saves.autosave_slot = 0
+	saves.new_game(1)
+	var level := Node.new()
+	level.add_to_group(&"game_level")
+	r.add_child(level)
+	var before: int = clock.day
+	clock.advance_minutes(posmod(clock.config.day_rollover_hour * 60 - clock.minute_of_day, 1440))
+	var info: Dictionary = saves.get_slot_info(1)
+	check(saves.current_slot == 1, "autosave keeps the slot being played")
+	check(int(info.get("day", 0)) == before + 1, "autosave holds the new day (%s)" % info.get("day"))
+	check(not saves.has_save(0), "autosave didn't touch slot 0")
+	level.free()
+	saves.autosave_slot = -1
+	saves.delete_save(1)
+
+	# Phone time only goes forward, also across midnight.
+	var phone = r.get_node("Phone")
+	clock.advance_minutes(posmod(23 * 60 + 50 - clock.minute_of_day, 1440))
+	var t0: int = phone.now()
+	clock.advance_minutes(20)  # 12:10 AM, same game day until 4 AM
+	var t1: int = phone.now()
+	clock.advance_minutes(5 * 60)  # 5:10 AM, next game day
+	var t2: int = phone.now()
+	check(t1 == t0 + 20 and t2 == t1 + 300, "phone time is steady across midnight and 4 AM (%d %d %d)" % [t0, t1, t2])
+	check(phone.stamp(t2).ends_with("5:10 AM"), "stamp shows the clock time (%s)" % phone.stamp(t2))
+
 	print("\n%s (%d failures)" % ["PASS" if _failures == 0 else "FAIL", _failures])
 	quit(1 if _failures else 0)
 
@@ -83,3 +128,12 @@ func check(cond: bool, label: String) -> void:
 	else:
 		_failures += 1
 		printerr("  FAIL ", label)
+
+
+class LateNode:
+	extends Node
+	var value := 0
+	func get_save_data() -> Dictionary:
+		return {"value": value}
+	func load_save_data(data: Dictionary) -> void:
+		value = int(data.get("value", 0))

@@ -80,14 +80,30 @@ func _ready() -> void:
 
 # --- Time ---
 
+## Game minutes since day 1 began. Counted from the day rollover (4 AM), not
+## midnight, so it only ever goes up: the day number changes at 4 AM, and a
+## midnight-based count would jump back 24 hours at 12:00 AM every night.
 static func now() -> int:
-	return (GameClock.day - 1) * GameClock.MINUTES_PER_DAY + GameClock.minute_of_day
+	return (GameClock.day - 1) * GameClock.MINUTES_PER_DAY + _since_rollover(GameClock.minute_of_day)
+
+
+static func _rollover_minute() -> int:
+	return GameClock.config.day_rollover_hour * 60 if GameClock.config else 0
+
+
+static func _since_rollover(minute_of_day: int) -> int:
+	return posmod(minute_of_day - _rollover_minute(), GameClock.MINUTES_PER_DAY)
+
+
+## Game day a now() value falls on.
+static func day_of(at: int) -> int:
+	return at / GameClock.MINUTES_PER_DAY + 1
 
 
 ## "3:05 PM", plus "Yesterday" or "Day 4" when not today.
 static func stamp(at: int) -> String:
-	var day := at / GameClock.MINUTES_PER_DAY + 1
-	var m := at % GameClock.MINUTES_PER_DAY
+	var day := day_of(at)
+	var m := (at % GameClock.MINUTES_PER_DAY + _rollover_minute()) % GameClock.MINUTES_PER_DAY
 	var h := m / 60
 	var t := "%d:%02d %s" % [(h + 11) % 12 + 1, m % 60, "AM" if h < 12 else "PM"]
 	if day == GameClock.day:
@@ -352,8 +368,8 @@ func _on_minute(_day: int, hour: int, _minute: int) -> void:
 			changed = true
 	if changed:
 		deals_changed.emit()
-	if not requests_enabled():
-		return
+	if not requests_enabled() or Needs.sleeping:
+		return  # nobody texts a new order while you're asleep
 	if hour < REQUEST_HOURS.x or hour >= REQUEST_HOURS.y:
 		return
 	if open_deals().size() >= MAX_OPEN_DEALS:

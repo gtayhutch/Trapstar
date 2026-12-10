@@ -8,20 +8,36 @@ extends Node
 ##   func reset_to_defaults() -> void   # optional, used by new_game()
 ## Values must be JSON friendly (numbers, strings, bools, arrays, dictionaries).
 ## JSON turns every number into a float, so cast with int() when loading.
+##
+## Nodes in the game scene (the level, work stations) register after a load has
+## already run, because the save is read before the scene opens. Their part of
+## the save is held and handed to them as soon as they register.
 
 signal game_saved(slot: int)
 signal game_loaded(slot: int)
 signal new_game_started
 
-const SAVE_DIR := "user://saves"
 const SAVE_VERSION := 1
 const SLOT_COUNT := 3
 
-## Autosave to this slot when a day ends. Set to -1 to turn off.
-var autosave_slot: int = 0
+## Folder the slots live in. Test runs get their own (see RunMode), so running
+## the tests never touches the player's saves.
+var SAVE_DIR := RunMode.user_path("user://saves")
+
+## Autosave the current slot when a new day starts (4 AM) during play.
+var autosave := true
+## Old switch kept for scripts and tests: -1 turns autosave off. Autosave always
+## writes the slot being played.
+var autosave_slot: int = 0:
+	set(value):
+		autosave_slot = value
+		autosave = value >= 0
 var current_slot: int = 0
 
 var _participants: Dictionary = {}  # key -> Node
+## Saved data for keys whose node hasn't registered yet (scene nodes after a load).
+var _pending: Dictionary = {}
+var _autosave_after_sleep := false
 
 
 func _ready() -> void:
@@ -31,9 +47,13 @@ func _ready() -> void:
 func register(key: String, node: Node) -> void:
 	assert(node.has_method("get_save_data") and node.has_method("load_save_data"),
 		"%s must implement get_save_data() and load_save_data()" % key)
-	if _participants.has(key) and _participants[key] != node:
+	if _participants.has(key) and is_instance_valid(_participants[key]) and _participants[key] != node:
 		push_warning("SaveManager: key '%s' re-registered by another node" % key)
 	_participants[key] = node
+	if _pending.has(key):
+		var data: Variant = _pending[key]
+		_pending.erase(key)
+		node.load_save_data(data)
 
 
 func unregister(key: String) -> void:
@@ -51,6 +71,7 @@ func has_save(slot: int = current_slot) -> bool:
 ## Resets every system to its defaults. Does not touch save files.
 func new_game(slot: int = 0) -> void:
 	current_slot = slot
+	_pending.clear()
 	for node in _live_participants().values():
 		if node.has_method("reset_to_defaults"):
 			node.reset_to_defaults()
@@ -58,7 +79,8 @@ func new_game(slot: int = 0) -> void:
 
 
 func save_game(slot: int = current_slot) -> bool:
-	var data := {}
+	# Parts whose node isn't in the scene right now keep what was loaded.
+	var data := _pending.duplicate(true)
 	for key in _live_participants():
 		data[key] = _participants[key].get_save_data()
 	var payload := {
@@ -70,6 +92,7 @@ func save_game(slot: int = current_slot) -> bool:
 	# Write to a temp file first so a crash mid-write can't corrupt the slot.
 	var path := slot_path(slot)
 	var tmp_path := path + ".tmp"
+	DirAccess.make_dir_recursive_absolute(SAVE_DIR)
 	var file := FileAccess.open(tmp_path, FileAccess.WRITE)
 	if file == null:
 		push_error("SaveManager: can't write %s (%s)" % [tmp_path, error_string(FileAccess.get_open_error())])
@@ -91,6 +114,10 @@ func load_game(slot: int = current_slot) -> bool:
 		return false
 	payload = _migrate(payload)
 	var data: Dictionary = payload.get("data", {})
+	_pending.clear()
+	for key in data:
+		if not _live_participants().has(key):
+			_pending[key] = data[key]
 	for key in _live_participants():
 		var node: Node = _participants[key]
 		if data.has(key):
@@ -161,6 +188,27 @@ func _live_participants() -> Dictionary:
 	return _participants
 
 
-func _on_day_ended(_day: int) -> void:
-	if autosave_slot >= 0:
-		save_game(autosave_slot)
+## Hooked to GameClock.day_started, so the save holds the new day (and its
+## fresh daily totals), not 4:00 AM of the day that just ended.
+func _on_day_started(_day: int) -> void:
+	if not autosave or not _in_gameplay():
+		return
+	var needs := get_node_or_null("/root/Needs")
+	if needs and needs.sleeping:
+		# Sleeping skips the night in one go: save once the player is awake.
+		if not _autosave_after_sleep:
+			_autosave_after_sleep = true
+			needs.sleep_finished.connect(_on_sleep_finished, CONNECT_ONE_SHOT)
+		return
+	save_game(current_slot)
+
+
+func _on_sleep_finished(_minutes: int) -> void:
+	_autosave_after_sleep = false
+	if autosave and _in_gameplay():
+		save_game(current_slot)
+
+
+## Autosave only while a game is being played (not on menus or in tests' bare trees).
+func _in_gameplay() -> bool:
+	return is_inside_tree() and get_tree().get_first_node_in_group(&"game_level") != null

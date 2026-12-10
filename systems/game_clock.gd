@@ -38,7 +38,7 @@ func _ready() -> void:
 		config = ClockConfig.new()
 	reset_to_defaults()
 	SaveManager.register("clock", self)
-	day_ended.connect(SaveManager._on_day_ended)
+	day_started.connect(SaveManager._on_day_started)
 
 
 func _process(delta: float) -> void:
