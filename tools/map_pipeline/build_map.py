@@ -26,8 +26,10 @@ def r1(v):
 
 
 def main(area_path, names_path, raw, out_path):
-    area = json.load(open(area_path))
-    names = json.load(open(names_path))
+    with open(area_path) as f:
+        area = json.load(f)
+    with open(names_path) as f:
+        names = json.load(f)
     lon0, lat0 = area["origin_lonlat"]
     to_local = pyproj.Transformer.from_crs(
         4326, pyproj.CRS.from_proj4(f"+proj=tmerc +lat_0={lat0} +lon_0={lon0} +k=1 +x_0=0 +y_0=0 +ellps=WGS84 +units=m"),
@@ -110,7 +112,8 @@ def main(area_path, names_path, raw, out_path):
     lg = enrich.Grid(px, pz, py, cls, ret, (x0, z0, x1, z1), lambda x, z: ground_at(x, z) + base)
     chi, demolished = [], []
     if os.path.exists(f"{raw}/chicago_buildings.json"):
-        chi = enrich.chicago_polys(json.load(open(f"{raw}/chicago_buildings.json")), proj)
+        with open(f"{raw}/chicago_buildings.json") as f:
+            chi = enrich.chicago_polys(json.load(f), proj)
         added, demolished = enrich.missing_from_chicago(polys, chi, lg, play)
         for p, r in added:
             polys.append(p.simplify(0.4, preserve_topology=True))
