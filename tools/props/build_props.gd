@@ -160,7 +160,11 @@ func _lantern(fbx: String) -> void:
 	var c := ab.get_center()
 	_transform(arrays, Transform3D(Basis(), Vector3(-c.x, -ab.position.y, -c.z)))
 	# light position: average of vertices whose UV lands on a bright part of the emissive map
-	var em := (load(LANTERN_OUT + "chicago_lantern_Emissive.png") as Texture2D).get_image()
+	var em_path := LANTERN_OUT + "chicago_lantern_Emissive.png"
+	if not ResourceLoader.exists(em_path):
+		push_error("%s isn't imported yet: run godot --headless --import first" % em_path)
+		return
+	var em := (load(em_path) as Texture2D).get_image()
 	if em.is_compressed():
 		em.decompress()
 	var v: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]

@@ -70,6 +70,8 @@ class Grid:
 def chicago_polys(rows, proj):
     out = []
     for r in rows:
+        if not r.get("the_geom"):
+            continue  # a footprint row with no outline
         g = proj(shapely.geometry.shape(r["the_geom"]))
         for p in (g.geoms if isinstance(g, MultiPolygon) else [g]):
             p = Polygon(p.exterior)
@@ -218,7 +220,7 @@ BIZ_ORDER = ["church", "school", "bar", "liquor", "taqueria", "bakery", "grocery
 
 
 def biz_from_license(desc, act):
-    d, a = desc.lower(), act.lower()
+    d, a = (desc or "").lower(), (act or "").lower()
     if "tavern" in d or "consumption on premises" in d:
         return "bar"
     if "package goods" in d:

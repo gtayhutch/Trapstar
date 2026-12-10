@@ -59,6 +59,12 @@ python tools/map_pipeline/build_all.py
 
 This downloads into `tools/map_pipeline/raw/` (git ignored) and writes
 `data/map/back_of_the_yards.json` (about 1 MB, committed). Use `--refetch` to download again.
+Downloads are written atomically, so an interrupted run never leaves a half file that a
+later run would skip. If the City of Chicago portal is down the build stops; pass
+`--without-chicago` to build without that data. `build_all.py` also refreshes
+`tools/map_pipeline/last_report.json`; running `build_map.py` by hand only does with `--report`.
+
+The texture and sky tools need `pip install -r tools/requirements.txt` (numpy, Pillow).
 
 ## How it is built
 

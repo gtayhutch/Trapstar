@@ -69,12 +69,17 @@ var OUT := NPC_OUT
 var _all_clips := false
 
 
+var _failed := false
+
+
 func _init() -> void:
 	var args := OS.get_cmdline_user_args()
 	var src_dir: String = args[0]
 	var i := args.find("--out")
 	if i >= 0:
 		OUT = args[i + 1]
+		if not OUT.ends_with("/"):
+			OUT += "/"  # paths below are built as OUT + name + "/"
 	_all_clips = args.has("--all-clips")
 	var qs: Skeleton3D
 	var anims := {}
@@ -95,7 +100,7 @@ func _init() -> void:
 			print("skip ", d, " (no fbx)")
 			continue
 		_build(d, fbx, qs, anims)
-	quit()
+	quit(1 if _failed else 0)
 
 
 func _build(name: String, fbx: String, qs: Skeleton3D, anims: Dictionary) -> void:
@@ -212,6 +217,9 @@ func _build(name: String, fbx: String, qs: Skeleton3D, anims: Dictionary) -> voi
 	var ps := PackedScene.new()
 	ps.pack(root)
 	var err := ResourceSaver.save(ps, dir + name + ".scn", ResourceSaver.FLAG_COMPRESS)
+	if err != OK:
+		push_error("can't save %s.scn (error %d)" % [dir + name, err])
+		_failed = true
 	print("%s: %d tris, %d LODs, raw height %.3f -> scale %.3f, %s %s, walk %.2f m/s, %d bad keys fixed, save %d" % [name, tris, im.get_surface_lod_count(0), aabb.size.y, s, source, lib.get_animation_list(), walk_speed, spikes, err])
 	src_root.free()
 	if borrowed:

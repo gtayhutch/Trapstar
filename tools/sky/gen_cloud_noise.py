@@ -4,17 +4,20 @@ Output: a 2048x1024 RGBA PNG atlas of 128 slices (16 x 8), each 128x128.
   R: Perlin-Worley (cloud base shape)
   G, B, A: inverted Worley fBm at 4, 8 and 16 cells (erosion detail)
 Usage: python3 gen_cloud_noise.py out.png
+Grids are float32 (half the memory of float64; 128^3 cells add up).
 """
 import sys
+
 import numpy as np
+from PIL import Image
 
 N = 128
 rng = np.random.default_rng(1906)
 
 
 def worley(cells):
-    pts = rng.random((cells, cells, cells, 3))
-    c = np.arange(N) * cells / N
+    pts = rng.random((cells, cells, cells, 3), dtype=np.float32)
+    c = (np.arange(N) * cells / N).astype(np.float32)
     gx, gy, gz = np.meshgrid(c, c, c, indexing="ij")
     ix, iy, iz = np.floor(gx).astype(int), np.floor(gy).astype(int), np.floor(gz).astype(int)
     best = np.full(gx.shape, 9.0, np.float32)
@@ -29,9 +32,9 @@ def worley(cells):
 
 
 def perlin(cells):
-    ang = rng.normal(size=(cells, cells, cells, 3))
+    ang = rng.standard_normal(size=(cells, cells, cells, 3), dtype=np.float32)
     g = ang / np.linalg.norm(ang, axis=-1, keepdims=True)
-    c = np.arange(N) * cells / N
+    c = (np.arange(N) * cells / N).astype(np.float32)
     gx, gy, gz = np.meshgrid(c, c, c, indexing="ij")
     ix, iy, iz = np.floor(gx).astype(int), np.floor(gy).astype(int), np.floor(gz).astype(int)
     fx, fy, fz = gx - ix, gy - iy, gz - iz
@@ -61,26 +64,31 @@ def worley_fbm(cells):
     return worley(cells) * 0.625 + worley(cells * 2) * 0.25 + worley(cells * 4) * 0.125
 
 
-p = perlin(4) * 1.0 + perlin(8) * 0.5 + perlin(16) * 0.25
-p = np.clip(p / 1.4 * 0.5 + 0.5, 0, 1)
-w4 = worley_fbm(4)
-pw = np.clip(remap(p, w4 - 1.0, 1.0, 0.0, 1.0), 0, 1)
-pw = (pw - pw.min()) / (pw.max() - pw.min())
-g = worley_fbm(4)
-b = worley_fbm(8)
-a = worley_fbm(16)
-vol = np.stack([pw, g, b, a], axis=-1)
-for ch in range(4):
-    x = vol[..., ch]
-    vol[..., ch] = (x - x.min()) / (x.max() - x.min())
-vol8 = (vol * 255.0 + 0.5).astype(np.uint8)  # [x, y, z, c]
+def main(out_path):
+    p = perlin(4) * 1.0 + perlin(8) * 0.5 + perlin(16) * 0.25
+    p = np.clip(p / 1.4 * 0.5 + 0.5, 0, 1)
+    w4 = worley_fbm(4)
+    pw = np.clip(remap(p, w4 - 1.0, 1.0, 0.0, 1.0), 0, 1)
+    g = worley_fbm(4)
+    b = worley_fbm(8)
+    a = worley_fbm(16)
+    vol = np.stack([pw, g, b, a], axis=-1).astype(np.float32)
+    # Each channel stretched to the full 0..1 range (once, here).
+    for ch in range(4):
+        x = vol[..., ch]
+        vol[..., ch] = (x - x.min()) / (x.max() - x.min())
+    vol8 = (vol * 255.0 + 0.5).astype(np.uint8)  # [x, y, z, c]
 
-from PIL import Image
+    atlas = np.zeros((8 * N, 16 * N, 4), np.uint8)
+    for z in range(N):
+        r, cidx = divmod(z, 16)
+        # image rows = y, columns = x
+        atlas[r * N:(r + 1) * N, cidx * N:(cidx + 1) * N] = vol8[:, :, z].transpose(1, 0, 2)
+    Image.fromarray(atlas, "RGBA").save(out_path, optimize=True)
+    print("saved", out_path)
 
-atlas = np.zeros((8 * N, 16 * N, 4), np.uint8)
-for z in range(N):
-    r, cidx = divmod(z, 16)
-    # image rows = y, columns = x
-    atlas[r * N:(r + 1) * N, cidx * N:(cidx + 1) * N] = vol8[:, :, z].transpose(1, 0, 2)
-Image.fromarray(atlas, "RGBA").save(sys.argv[1], optimize=True)
-print("saved", sys.argv[1])
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        sys.exit(__doc__)
+    main(sys.argv[1])

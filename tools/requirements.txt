@@ -1,0 +1,6 @@
+# Art tools: tools/npcs/prep_textures.py, tools/props/prep_textures.py,
+# tools/sky/gen_cloud_noise.py, tools/trees/process_tree_art.py.
+# The map pipeline has its own list in tools/map_pipeline/requirements.txt.
+# pip install -r tools/requirements.txt
+numpy>=1.26,<3
+Pillow>=10,<14

@@ -9,6 +9,10 @@ const SIZE := Vector2i(276, 368)
 
 
 func _initialize() -> void:
+	if DisplayServer.get_name() == "headless":
+		push_error("portraits.gd needs a renderer: run it without --headless")
+		quit(1)
+		return
 	await process_frame
 	for id in PlayerCharacters.unlocked_ids():
 		var vp := SubViewport.new()
@@ -39,9 +43,13 @@ func _initialize() -> void:
 		body.start_clip = &"idle"
 		body.rotation_degrees.y = 12
 		vp.add_child(body)
+		await process_frame
+		# Frame on this rig's head, so short and tall characters both fill the card.
+		var head: Vector3 = body.bone_offset(&"mixamorig_Head")
+		var eye_y := head.y + 0.05 if head != Vector3.INF else 1.52
 		var cam := Camera3D.new()
 		cam.fov = 24
-		cam.position = Vector3(0, 1.52, 2.0)
+		cam.position = Vector3(0, eye_y, 2.0)
 		cam.rotation_degrees.x = 0
 		vp.add_child(cam)
 		cam.current = true

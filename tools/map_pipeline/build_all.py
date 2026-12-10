@@ -2,6 +2,7 @@
 
     python tools/map_pipeline/build_all.py            # from the repo root
     python tools/map_pipeline/build_all.py --refetch  # download everything again
+    python tools/map_pipeline/build_all.py --without-chicago  # skip the City of Chicago data
 """
 import os, sys, subprocess
 
@@ -18,16 +19,29 @@ def run(*args):
     subprocess.check_call([sys.executable, *args])
 
 
+# Every file a fetch writes. A fetch is skipped only when all of its files exist
+# (they're written atomically, so an existing file is a whole one).
+OVERTURE_FILES = ["segments.parquet", "buildings.parquet", "land_use.parquet", "places.parquet"]
+CHICAGO_FILES = ["chicago_buildings.json", "chicago_licenses.json"]
+
+
+def have(names):
+    return all(os.path.exists(os.path.join(RAW, n)) for n in names)
+
+
 if __name__ == "__main__":
     os.makedirs(RAW, exist_ok=True)
     refetch = "--refetch" in sys.argv
-    if refetch or not os.path.exists(os.path.join(RAW, "buildings.parquet")):
+    without_chicago = "--without-chicago" in sys.argv
+    if refetch or not have(OVERTURE_FILES):
         run(os.path.join(HERE, "fetch_overture.py"), AREA, RAW)
-    if refetch or not os.path.exists(os.path.join(RAW, "lidar.npz")):
+    if refetch or not have(["lidar.npz"]):
         run(os.path.join(HERE, "fetch_lidar.py"), AREA, os.path.join(RAW, "lidar.npz"))
-    if refetch or not os.path.exists(os.path.join(RAW, "chicago_buildings.json")):
+    if not without_chicago and (refetch or not have(CHICAGO_FILES)):
         try:
             run(os.path.join(HERE, "fetch_chicago.py"), AREA, RAW)
         except subprocess.CalledProcessError:
-            print("City of Chicago data not reachable; building without it", flush=True)
-    run(os.path.join(HERE, "build_map.py"), AREA, NAMES, RAW, OUT)
+            # Without it the map loses year built, storeys and business types: stop
+            # rather than quietly ship a poorer map.
+            sys.exit("City of Chicago fetch failed. Try again later, or pass --without-chicago to build without it.")
+    run(os.path.join(HERE, "build_map.py"), AREA, NAMES, RAW, OUT, "--report")
