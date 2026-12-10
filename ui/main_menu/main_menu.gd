@@ -107,13 +107,18 @@ func _play_intro() -> void:
 
 
 func _open_credits() -> void:
-	_close_slots()
+	_hide_slots()  # the credits take the focus: no need to re-read the saves or refocus the menu
 	_credits.open()
 
 
 func _open_settings() -> void:
-	_close_slots()
+	_hide_slots()
 	_settings.open()
+
+
+func _hide_slots() -> void:
+	_mode = PanelMode.NONE
+	_slot_panel.hide()
 
 
 func _unhandled_input(event: InputEvent) -> void:

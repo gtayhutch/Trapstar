@@ -383,10 +383,17 @@ func _add_slider(parent: Control, label_text: String, lo: float, hi: float, step
 	slider.scrollable = false
 	# Graphics settings rebuild materials and buffers: apply them when a drag ends,
 	# not on every tick of it. Keys and other sections apply at once.
+	# Brightness is cheap (one environment value), so it previews live while dragging.
 	var dragging := [false]
-	slider.drag_started.connect(func(): dragging[0] = section == "graphics")
-	slider.drag_ended.connect(func(_changed: bool):
+	slider.drag_started.connect(func(): dragging[0] = section == "graphics" and key != "brightness")
+	slider.drag_ended.connect(func(changed: bool):
 		if dragging[0]:
+			dragging[0] = false
+			if changed:
+				Settings.set_value(section, key, slider.value))
+	# Closed (Esc) mid-drag: no drag_ended comes, so apply what the slider shows now.
+	slider.visibility_changed.connect(func():
+		if dragging[0] and not slider.is_visible_in_tree():
 			dragging[0] = false
 			Settings.set_value(section, key, slider.value))
 	slider.value_changed.connect(func(v):

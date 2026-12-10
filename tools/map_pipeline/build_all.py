@@ -44,4 +44,5 @@ if __name__ == "__main__":
             # Without it the map loses year built, storeys and business types: stop
             # rather than quietly ship a poorer map.
             sys.exit("City of Chicago fetch failed. Try again later, or pass --without-chicago to build without it.")
-    run(os.path.join(HERE, "build_map.py"), AREA, NAMES, RAW, OUT, "--report")
+    run(os.path.join(HERE, "build_map.py"), AREA, NAMES, RAW, OUT, "--report",
+        *(["--without-chicago"] if without_chicago else []))

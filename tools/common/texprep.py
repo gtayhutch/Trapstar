@@ -47,5 +47,7 @@ def fit_normal(path, size):
 
 
 def save(im, path):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
+    parent = os.path.dirname(path)
+    if parent:  # a bare file name goes in the current folder
+        os.makedirs(parent, exist_ok=True)
     im.save(path, optimize=True)

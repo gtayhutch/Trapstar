@@ -118,8 +118,8 @@ func _initialize() -> void:
 			roofs += 1
 		# from 20 m outside the nearest wall, aimed at the middle
 		var edge := Geometry2D.get_closest_point_to_segment(c, poly[0], poly[1])
-		for i in poly.size() - 1:
-			var e := Geometry2D.get_closest_point_to_segment(c, poly[i], poly[i + 1])
+		for i in poly.size():  # every edge, the closing one too
+			var e := Geometry2D.get_closest_point_to_segment(c, poly[i], poly[(i + 1) % poly.size()])
 			if e.distance_to(c) < edge.distance_to(c):
 				edge = e
 		var out := edge + (edge - c).normalized() * 20.0

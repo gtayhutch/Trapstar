@@ -70,6 +70,8 @@ func _ready() -> void:
 func _snap_markers() -> void:
 	await get_tree().physics_frame
 	await get_tree().physics_frame
+	if not is_inside_tree():
+		return  # the level was left before the colliders were ready
 	for m in floor_markers:
 		if is_instance_valid(m):
 			MapSite.drop_to_floor(m)

@@ -144,5 +144,5 @@ func _road_at(map: Node, p: Vector2) -> String:
 		for i in pts.size() - 1:
 			var c := Geometry2D.get_closest_point_to_segment(p, pts[i], pts[i + 1])
 			if c.distance_to(p) < half:
-				return str(r.get("n", r.get("c", "road")))
+				return str(r.get("name", r.get("c", "road")))
 	return ""

@@ -61,14 +61,7 @@ func _ground_y(p: Vector3) -> float:
 		return NAN
 	var q := PhysicsRayQueryParameters3D.create(p + Vector3.UP * 1.5, p + Vector3.DOWN * 3.0)
 	q.collide_with_areas = false
-	q.collision_mask = PhysicsLayers.WORLD
-	var player := get_tree().get_first_node_in_group("player") as CollisionObject3D
-	var skip: Array[RID] = []
-	for b in find_children("*", "CollisionObject3D", true, false):
-		skip.append((b as CollisionObject3D).get_rid())
-	if player:
-		skip.append(player.get_rid())
-	q.exclude = skip
+	q.collision_mask = PhysicsLayers.WORLD  # people (this one and the player) aren't on it
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
 	return NAN if hit.is_empty() else float(hit.position.y)
 

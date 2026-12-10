@@ -114,12 +114,14 @@ func _change(path: String, gameplay: bool, before_load := Callable()) -> void:
 			push_error("SceneRouter: loading the save failed; back to the menu")
 			path = MENU_SCENE
 			gameplay = false
+			_loading_card.hide()
 	var err := get_tree().change_scene_to_file(path)
 	if err != OK and path != MENU_SCENE:
 		# scene_changed never fires for a scene that failed to open: fall back to the menu.
 		push_error("SceneRouter: can't open %s (%s); back to the menu" % [path, error_string(err)])
 		path = MENU_SCENE
 		gameplay = false
+		_loading_card.hide()
 		err = get_tree().change_scene_to_file(path)
 	if err != OK:
 		push_error("SceneRouter: can't open %s (%s)" % [path, error_string(err)])

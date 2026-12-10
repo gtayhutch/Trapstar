@@ -9,20 +9,29 @@ def replace(tmp, path):
     os.replace(tmp, path)
 
 
-def write_json(obj, path):
+def _write(path, dump):
+    parent = os.path.dirname(path)
+    if parent:
+        os.makedirs(parent, exist_ok=True)
     tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(obj, f)
-        f.write("\n")
-    replace(tmp, path)
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            dump(f)
+            f.write("\n")
+        replace(tmp, path)
+    except BaseException:
+        # A failed write leaves neither a half file nor a stray .tmp behind.
+        if os.path.exists(tmp):
+            os.remove(tmp)
+        raise
+
+
+def write_json(obj, path):
+    _write(path, lambda f: json.dump(obj, f))
 
 
 def write_json_pretty(obj, path):
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(obj, f, indent=1)
-        f.write("\n")
-    replace(tmp, path)
+    _write(path, lambda f: json.dump(obj, f, indent=1))
 
 
 def tmp_path(path):

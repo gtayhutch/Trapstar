@@ -683,6 +683,7 @@ static func collision_faces(mesh: ArrayMesh) -> PackedVector3Array:
 		var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 		var norms: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
 		var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+		var uvs: PackedVector2Array = arr[Mesh.ARRAY_TEX_UV] if arr[Mesh.ARRAY_TEX_UV] != null else PackedVector2Array()
 		var count := idx.size() if not idx.is_empty() else verts.size()
 		for t in range(0, count, 3):
 			var ids := [idx[t], idx[t + 1], idx[t + 2]] if not idx.is_empty() else [t, t + 1, t + 2]
@@ -690,10 +691,13 @@ static func collision_faces(mesh: ArrayMesh) -> PackedVector3Array:
 			var n: Vector3 = norms[ids[0]]
 			if absf(n.y) < 0.2:
 				# a curb face: its normal points to the street side; move the bottom edge out
+				# _walls() marks the bottom edge with v = 0 (top v = 0.06); that holds on a slope,
+				# where comparing heights would pick the wrong corner. Heights only as a fallback.
 				var top := maxf(tri[0].y, maxf(tri[1].y, tri[2].y))
 				var out := Vector3(n.x, 0, n.z).normalized() * CURB_RAMP
 				for k in 3:
-					if tri[k].y < top - 0.05:
+					var bottom: bool = uvs[ids[k]].y < 0.03 if not uvs.is_empty() else tri[k].y < top - 0.05
+					if bottom:
 						tri[k] += out
 			faces.append(tri[0])
 			faces.append(tri[1])

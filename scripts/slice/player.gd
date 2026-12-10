@@ -239,7 +239,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("toggle_view"):
 		toggle_view()
 	elif event.is_action_pressed("interact"):
-		if _current_target != null:
+		if _current_target != null and is_instance_valid(_current_target):
 			_current_target.interact(self)
 			_refresh_prompt(true)
 

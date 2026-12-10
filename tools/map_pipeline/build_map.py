@@ -111,7 +111,7 @@ def main(area_path, names_path, raw, out_path):
     # lidar heights are absolute; ground_at is relative to the base elevation
     lg = enrich.Grid(px, pz, py, cls, ret, (x0, z0, x1, z1), lambda x, z: ground_at(x, z) + base)
     chi, demolished = [], []
-    if os.path.exists(f"{raw}/chicago_buildings.json"):
+    if USE_CHICAGO and os.path.exists(f"{raw}/chicago_buildings.json"):
         with open(f"{raw}/chicago_buildings.json") as f:
             chi = enrich.chicago_polys(json.load(f), proj)
         added, demolished = enrich.missing_from_chicago(polys, chi, lg, play)
@@ -263,7 +263,7 @@ def main(area_path, names_path, raw, out_path):
     # ---------- what each building is: businesses, schools, churches, garages ----------
     bpolys = [b["_poly"] for b in buildings]
     pts = []
-    if os.path.exists(f"{raw}/chicago_licenses.json"):
+    if USE_CHICAGO and os.path.exists(f"{raw}/chicago_licenses.json"):
         with open(f"{raw}/chicago_licenses.json") as f:
             licenses = json.load(f)
         for L_ in licenses:
@@ -354,7 +354,7 @@ def main(area_path, names_path, raw, out_path):
         "trees": {"stride": 5, "fields": "x,z,ground,height,crown_radius", "v": tl},
     }
     # The committed report only changes on a real build: pass --report.
-    if "--report" in sys.argv:
+    if WRITE_REPORT:
         atomic.write_json_pretty(report, os.path.join(os.path.dirname(os.path.abspath(__file__)), "last_report.json"))
     tmp = out_path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
@@ -363,5 +363,19 @@ def main(area_path, names_path, raw, out_path):
     print("wrote", out_path, file=sys.stderr)
 
 
+WRITE_REPORT = False
+USE_CHICAGO = True
+
 if __name__ == "__main__":
-    main(*sys.argv[1:5])
+    import argparse
+    ap = argparse.ArgumentParser(description="Build the game's map JSON from the fetched raw data.")
+    ap.add_argument("area")
+    ap.add_argument("names")
+    ap.add_argument("raw")
+    ap.add_argument("out")
+    ap.add_argument("--report", action="store_true", help="also rewrite last_report.json")
+    ap.add_argument("--without-chicago", action="store_true", help="ignore cached City of Chicago data")
+    args = ap.parse_args()
+    WRITE_REPORT = args.report
+    USE_CHICAGO = not args.without_chicago
+    main(args.area, args.names, args.raw, args.out)

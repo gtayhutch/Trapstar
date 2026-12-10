@@ -37,6 +37,14 @@
       ]
     },
     {
+      "title": "Fonts (SIL Open Font License 1.1)",
+      "lines": [
+        "Oswald, Copyright 2016 The Oswald Project Authors (https://github.com/googlefonts/OswaldFont).",
+        "Barlow, Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow).",
+        "The licence texts are packed with the game (assets/fonts/*-OFL.txt)."
+      ]
+    },
+    {
       "title": "Made with",
       "lines": [
         "Godot Engine (godotengine.org), MIT license. Jolt Physics, MIT license."

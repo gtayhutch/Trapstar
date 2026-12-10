@@ -100,7 +100,17 @@ static func flat_button(text: String, color: Color, size := 20, text_color := Co
 	b.add_theme_stylebox_override("pressed", pressed)
 	b.add_theme_stylebox_override("hover_pressed", pressed)
 	b.add_theme_stylebox_override("disabled", disabled)
-	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	# A visible ring for keyboard and pad focus, so Enter/Space never fires an unseen button.
+	var focus := StyleBoxFlat.new()
+	focus.draw_center = false
+	focus.border_color = AMBER
+	focus.set_border_width_all(2)
+	focus.set_corner_radius_all(10)
+	focus.expand_margin_left = 2
+	focus.expand_margin_right = 2
+	focus.expand_margin_top = 2
+	focus.expand_margin_bottom = 2
+	b.add_theme_stylebox_override("focus", focus)
 	b.add_theme_color_override("font_disabled_color", Color(text_color, 0.4))
 	return b
 
