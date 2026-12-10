@@ -19,8 +19,9 @@ void fragment() {
 	vec2 d = uv - 0.5;
 	// Aspect-correct distance from the centre, 1.0 at the corners.
 	float aspect = SCREEN_PIXEL_SIZE.y / SCREEN_PIXEL_SIZE.x;
-	vec2 da = vec2(d.x * aspect, d.y) / vec2(0.5 * aspect, 0.5);
-	float r2 = dot(da, da) * 0.5;
+	// Distance in screen heights, so the falloff is round; divided by the corner's.
+	vec2 da = vec2(d.x * aspect, d.y);
+	float r2 = dot(da, da) / (0.25 * (aspect * aspect + 1.0));
 
 	vec3 col;
 	if (aberration > 0.0) {

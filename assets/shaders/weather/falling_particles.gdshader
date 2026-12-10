@@ -37,16 +37,17 @@ void process() {
 	vec3 p = TRANSFORM[3].xyz;
 	vec2 d = mod(p.xz - o.xz + half_size, 2.0 * half_size) - half_size;
 	p.xz = o.xz + d;
+	// Wrap in y with mod as well, so a teleport (many spans away) lands inside the box.
 	float span = top - bottom;
-	if (p.y < o.y + bottom) {
-		p.y += span;
-	} else if (p.y > o.y + top) {
-		p.y -= span;
-	}
+	p.y = o.y + bottom + mod(p.y - (o.y + bottom), span);
 	TRANSFORM[3].xyz = p;
 	if (sway > 0.0) {
 		VELOCITY.xz = fall_velocity.xz + vec2(sin(TIME * 1.3 + CUSTOM.x), cos(TIME * 0.9 + CUSTOM.x * 1.7)) * sway;
 		VELOCITY.y = fall_velocity.y * (0.85 + 0.3 * CUSTOM.y);
+	} else {
+		// Follow wind changes after start(), keeping each drop's speed jitter.
+		float k = VELOCITY.y / min(fall_velocity.y, -0.001);
+		VELOCITY = fall_velocity * k;
 	}
 	CUSTOM.z = min(1.0, CUSTOM.z + DELTA / LIFETIME);
 }

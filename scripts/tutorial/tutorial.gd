@@ -42,10 +42,10 @@ const OBJECTIVE_FONT := preload("res://assets/fonts/Oswald-Variable.ttf")
 const ACCENT := Color("f0a030")
 
 const TIPS: Array[String] = [
-	"Hold Shift to run.",
+	"Hold {sprint} to run.",
 	"The orange marker shows your next turn. Its number is the distance left.",
 	"When the marker is off screen, the arrow at the edge points to it.",
-	"F5 saves your game. Esc opens the menu.",
+	"{quicksave} saves your game. Esc opens the menu.",
 	"Pedestrians won't move for you. Step around them.",
 ]
 
@@ -272,7 +272,7 @@ func _help_with_bags(delta: float) -> void:
 	var no_room := Inventory.space_for(BAGS) < need
 	if no_room:
 		_bag_help_time = 20.0
-		say("Clerk", "Your pockets are stuffed. Open them (I) and drop something you don't need.")
+		say("Clerk", Settings.keys("Your pockets are stuffed. Open them ({inventory}) and drop something you don't need."))
 	elif short:
 		_bag_help_time = 20.0
 		Inventory.add_item(BAGS, need)
@@ -386,7 +386,7 @@ func _objective() -> Array[String]:
 				return ["Make the sale", "Look at the customer and press E to sell your %s.   %s" % [product, sold]]
 			return ["Wait for customers", "Hang by the corner. Someone's on the way up Laughlin.   %s" % sold]
 		&"done":
-			return ["That's the hustle", "Buy from %s, bag it in the garage, sell on the corner. Repeat, stack cash, move up. F5 saves." % plug]
+			return ["That's the hustle", "Buy from %s, bag it in the garage, sell on the corner. Repeat, stack cash, move up. %s saves." % [plug, Settings.action_label(&"quicksave")]]
 	return ["", ""]
 
 
@@ -414,7 +414,7 @@ func _update_tip(delta: float) -> void:
 	_tip_time -= delta
 	if _tip_time <= 0.0:
 		_tip_time = TIP_SECONDS
-		_tip.text = "TIP   " + TIPS[_tip_index % TIPS.size()]
+		_tip.text = "TIP   " + Settings.keys(TIPS[_tip_index % TIPS.size()])
 		_tip_index += 1
 
 
@@ -677,6 +677,8 @@ func _build_panel() -> void:
 
 	_panel = PanelContainer.new()
 	_panel.name = "Objective"
+	# Phone banners stack below anything in this group.
+	_panel.add_to_group(&"hud_top_right")
 	_panel.theme_type_variation = &"AccentPanel"
 	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_panel.custom_minimum_size = Vector2(480, 0)

@@ -249,13 +249,14 @@ func _on_message(contact_id: String, text: String) -> void:
 	var n := UiKit.label(Phone.contact_name(contact_id), 19, Color.WHITE, true)
 	n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(n)
-	top.add_child(UiKit.label("Tab", 15, UiKit.AMBER, true))
+	top.add_child(UiKit.label(Settings.action_label(&"phone"), 15, UiKit.AMBER, true))
 	col.add_child(top)
 	var body := UiKit.label(text, 17, UiKit.TEXT)
 	body.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	body.custom_minimum_size.x = 320
 	col.add_child(body)
 	p.modulate.a = 0.0
+	_place_banners()
 	_banners.add_child(p)
 	while _banners.get_child_count() > 3:
 		_banners.get_child(0).free()
@@ -264,6 +265,17 @@ func _on_message(contact_id: String, text: String) -> void:
 	t.tween_interval(BANNER_SECONDS)
 	t.tween_property(p, "modulate:a", 0.0, 0.4)
 	t.tween_callback(p.queue_free)
+
+
+## Banners start under the minimap row, or under the tutorial's objective panel
+## while it's showing, so they never cover it.
+func _place_banners() -> void:
+	var top := 80.0
+	for n in get_tree().get_nodes_in_group(&"hud_top_right"):
+		var c := n as Control
+		if c and c.is_visible_in_tree() and c.modulate.a > 0.05:
+			top = maxf(top, c.get_global_rect().end.y + 12.0)
+	_banners.offset_top = top
 
 
 func _clear_banners() -> void:

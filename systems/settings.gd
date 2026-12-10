@@ -289,6 +289,30 @@ static func events_match(a: InputEvent, b: InputEvent) -> bool:
 	return false
 
 
+## The key or button bound to an action, as the player sees it ("Tab", "Mouse 4").
+func action_label(action: StringName) -> String:
+	return event_label(get_binding(action))
+
+
+## Fills {action} tokens with the bound keys: "Press {phone} for your phone" reads
+## "Press Tab for your phone", and follows any rebind.
+func keys(text: String) -> String:
+	var out := text
+	var start := out.find("{")
+	while start >= 0:
+		var end := out.find("}", start)
+		if end < 0:
+			break
+		var action := out.substr(start + 1, end - start - 1)
+		if InputMap.has_action(action):
+			var label := action_label(StringName(action))
+			out = out.substr(0, start) + label + out.substr(end + 1)
+			start = out.find("{", start + label.length())
+		else:
+			start = out.find("{", end)
+	return out
+
+
 static func event_label(event: InputEvent) -> String:
 	if event == null:
 		return "Unbound"
@@ -602,7 +626,14 @@ func _set_fps_counter(on: bool) -> void:
 		_fps_layer.layer = 120
 		_fps_label = Label.new()
 		_fps_label.name = "FpsCounter"
-		_fps_label.position = Vector2(12, 8)
+		# Bottom right: clear of the cash, clock, minimap, needs and hotbar.
+		_fps_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+		_fps_label.offset_left = -220
+		_fps_label.offset_top = -34
+		_fps_label.offset_right = -12
+		_fps_label.offset_bottom = -8
+		_fps_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		_fps_label.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 		_fps_label.add_theme_font_size_override("font_size", 18)
 		_fps_label.add_theme_color_override("font_outline_color", Color.BLACK)
 		_fps_label.add_theme_constant_override("outline_size", 6)

@@ -78,6 +78,7 @@ var _flash_light: DirectionalLight3D
 var _flash := 0.0
 var _flash_timer := 0.0
 var _thunder_queue: Array = []
+var _thunder_streams: Array[AudioStream] = []
 var _day_night: Node
 var _world_env: WorldEnvironment
 var _pending: Array = []
@@ -357,6 +358,10 @@ func _setup_audio() -> void:
 	_thunder_audio.name = "ThunderAudio"
 	_thunder_audio.bus = BUS
 	add_child(_thunder_audio)
+	# Load the claps up front, not mid-storm on the main thread.
+	for path in THUNDER:
+		if ResourceLoader.exists(path):
+			_thunder_streams.append(load(path))
 
 
 func _loop_player(n: String, path: String) -> AudioStreamPlayer:
@@ -467,10 +472,9 @@ func strike() -> void:
 
 
 func _play_thunder(loudness: float) -> void:
-	var path: String = THUNDER[randi() % THUNDER.size()]
-	if not ResourceLoader.exists(path):
+	if _thunder_streams.is_empty():
 		return
-	_thunder_audio.stream = load(path)
+	_thunder_audio.stream = _thunder_streams[randi() % _thunder_streams.size()]
 	_thunder_audio.volume_db = linear_to_db(clampf(loudness, 0.05, 1.0) * lerpf(1.0, 0.6, _indoor))
 	_thunder_audio.pitch_scale = randf_range(0.85, 1.1)
 	_thunder_audio.play()

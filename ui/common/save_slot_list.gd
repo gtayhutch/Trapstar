@@ -72,7 +72,7 @@ func slot_text(slot: int, info: Dictionary) -> String:
 	if info.is_empty():
 		return "Slot %d    Empty%s" % [slot + 1, tag]
 	var who: String = info.get("name", "")
-	return "Slot %d    %sDay %d, %s    $%s%s\n%s" % [
+	return "Slot %d    %sDay %d, %s    %s%s\n%s" % [
 		slot + 1,
 		(who + "    ") if who != "" else "",
 		int(info.get("day", 1)),
@@ -98,13 +98,9 @@ static func latest_slot() -> int:
 	return best
 
 
+## "$1,250", "-$50".
 static func format_money(n: int) -> String:
-	var s := str(absi(n))
-	var out := ""
-	while s.length() > 3:
-		out = "," + s.right(3) + out
-		s = s.left(s.length() - 3)
-	return ("-" if n < 0 else "") + s + out
+	return UiKit.money(n)
 
 
 ## "2026-12-07T10:25:00" -> "Saved 2026-12-07 10:25"

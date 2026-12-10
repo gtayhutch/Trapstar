@@ -170,11 +170,18 @@ class _Grower:
 		var rings: Array = []
 		var v_len := 0.0
 		var reps := maxf(1.0, roundf(TAU * r_a / 0.9))
+		var u := Vector3.ZERO
 		for i in pts.size():
 			var t := float(i) / (pts.size() - 1)
 			var fwd := (pts[mini(i + 1, pts.size() - 1)] - pts[maxi(i - 1, 0)]).normalized()
-			var ref := Vector3.RIGHT if absf(fwd.x) < 0.9 else Vector3.FORWARD
-			var u := fwd.cross(ref).normalized()
+			# Carry the ring's frame along the branch (parallel transport) so the
+			# rings never twist when the branch bends past a fixed reference axis.
+			var carried := u - fwd * u.dot(fwd)
+			if i == 0 or carried.length_squared() < 1e-6:
+				var ref := Vector3.RIGHT if absf(fwd.x) < 0.9 else Vector3.FORWARD
+				u = fwd.cross(ref).normalized()
+			else:
+				u = carried.normalized()
 			var w := fwd.cross(u)
 			var r := lerpf(r_a, r_b, t)
 			if depth == 0 and i == 0:

@@ -100,6 +100,7 @@ func _play_intro() -> void:
 		delay += 0.07
 	if _background.texture:
 		_background.pivot_offset = _background.size / 2.0
+		_background.resized.connect(func(): _background.pivot_offset = _background.size / 2.0)
 		var drift := create_tween().set_loops().set_trans(Tween.TRANS_SINE)
 		drift.tween_property(_background, "scale", Vector2.ONE * 1.06, 30.0)
 		drift.tween_property(_background, "scale", Vector2.ONE, 30.0)

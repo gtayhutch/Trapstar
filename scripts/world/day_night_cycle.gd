@@ -300,7 +300,17 @@ func _setup_sky() -> void:
 
 ## Builds the 3D cloud noise from its atlas (128 slices of 128x128, 16 per row).
 ## Made by tools: gen_cloud_noise.py (Perlin-Worley in R, Worley fBm in G, B, A).
+static var _cloud_noise: ImageTexture3D
+
+
+## The 3D cloud noise, built once from its atlas and kept for later loads.
 static func _load_cloud_noise_3d() -> ImageTexture3D:
+	if _cloud_noise == null:
+		_cloud_noise = _build_cloud_noise_3d()
+	return _cloud_noise
+
+
+static func _build_cloud_noise_3d() -> ImageTexture3D:
 	var atlas: Image = null
 	if ResourceLoader.exists(CLOUD_NOISE_ATLAS):
 		atlas = load(CLOUD_NOISE_ATLAS) as Image

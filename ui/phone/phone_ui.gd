@@ -90,6 +90,13 @@ func back() -> void:
 	_show_app(prev[0], prev[1])
 
 
+## Width an app's content can use: the screen inside the bezel, less the 14 px
+## margin each side and room for the scroll bar.
+func inner_width() -> float:
+	var inset := BODY_ART_INSET if UiIcons.tex("phone/phone_body") else SCREEN_INSET
+	return PHONE_SIZE.x - inset * 2.0 - 28.0 - 12.0
+
+
 func scroll_to_bottom() -> void:
 	_scroll_ticket += 1
 	var ticket := _scroll_ticket

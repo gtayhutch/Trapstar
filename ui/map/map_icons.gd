@@ -8,7 +8,6 @@ extends RefCounted
 ## UiIcons.tex("map/<name>"). Canvas items drawing these should use
 ## TEXTURE_FILTER_LINEAR_WITH_MIPMAPS (the project default is nearest).
 
-const ICON_DIR := "res://assets/ui/map/"
 const COLORS := {
 	"home": Color(0.3, 0.58, 0.9),
 	"plug": Color(0.35, 0.7, 0.36),
@@ -26,22 +25,14 @@ const FILES := {
 	"corner": "lm_corner", "metro": "lm_metro", "objective": "objective", "deal": "customer",
 }
 
-static var _textures := {}
-
-
 static func color_of(id: String) -> Color:
 	return COLORS.get(id, Color(0.6, 0.6, 0.65))
 
 
 ## Art for a file name in assets/ui/map/, or null when there is none yet.
 static func texture(file: String) -> Texture2D:
-	if not _textures.has(file):
-		_textures[file] = null
-		for ext in [".webp", ".png"]:
-			if ResourceLoader.exists(ICON_DIR + file + ext):
-				_textures[file] = load(ICON_DIR + file + ext)
-				break
-	return _textures[file]
+	# Same loader and cache as the rest of the UI art.
+	return UiIcons.tex("map/" + file)
 
 
 ## Draws the pin for id centered at `at`, `r` pixels in radius.

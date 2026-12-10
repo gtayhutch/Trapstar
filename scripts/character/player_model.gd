@@ -37,6 +37,11 @@ func _ready() -> void:
 ## Swaps the shown model. Keeps the current clip playing on the new one.
 func show_outfit(id: String, outfit_index: int) -> void:
 	var path := PlayerCharacters.scene_path(id, outfit_index)
+	# Load the new one first: a bad id or a missing file keeps the current model.
+	var ps := load(path) as PackedScene if path != "" and ResourceLoader.exists(path) else null
+	if ps == null:
+		push_warning("PlayerModel: can't load outfit %s/%d (%s)" % [id, outfit_index, path])
+		return
 	character_id = id
 	outfit = outfit_index
 	if model != null:
@@ -45,12 +50,6 @@ func show_outfit(id: String, outfit_index: int) -> void:
 		_anim = null
 		_tree = null
 		_skeleton = null
-	if path == "":
-		return
-	var ps := load(path) as PackedScene
-	if ps == null:
-		push_warning("PlayerModel: can't load " + path)
-		return
 	model = ps.instantiate()
 	add_child(model)
 	_apply_shadow_mode()

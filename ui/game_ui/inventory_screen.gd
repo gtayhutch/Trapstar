@@ -112,7 +112,7 @@ func _ready() -> void:
 	_summary = UiKit.label("", 18, UiKit.DIM)
 	_summary.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bottom.add_child(_summary)
-	bottom.add_child(UiKit.label("Drag to move   Right-click to split   1-9 to hold   I / Esc to close", 18, UiKit.DIM))
+	bottom.add_child(UiKit.label(Settings.keys("Drag to move   Right-click to split   1-9 to hold   {inventory} / Esc to close"), 18, UiKit.DIM))
 
 	Inventory.inventory_changed.connect(refresh)
 	Inventory.selected_changed.connect(func(_i: int) -> void: refresh())

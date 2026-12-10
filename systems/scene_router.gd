@@ -231,7 +231,7 @@ func _fade_to(alpha: float) -> void:
 const LOADING_TIPS: Array[String] = [
 	"Customers text between 9 AM and 11 PM. Answer fast or they find someone else.",
 	"The 47th St Food Mart sells baggies. Every sale needs one.",
-	"Press Tab to pull out your phone and I to check your pockets.",
+	"Press {phone} to pull out your phone and {inventory} to check your pockets.",
 	"Keep an eye on the clock. Meet-ups expire if you take too long.",
 	"Bagging at the hideout turns loose product into something you can sell.",
 ]
@@ -283,4 +283,4 @@ func _show_loading_card(gameplay: bool) -> void:
 	_loading_card.visible = gameplay and not pics.is_empty()
 	if _loading_card.visible:
 		_loading_pic.texture = pics.pick_random()
-		_loading_tip.text = LOADING_TIPS.pick_random()
+		_loading_tip.text = Settings.keys(LOADING_TIPS.pick_random())

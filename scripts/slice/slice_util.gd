@@ -10,7 +10,7 @@ static func item_name(item_id: StringName) -> String:
 
 
 static func money(amount: int) -> String:
-	return "$%d" % amount
+	return UiKit.money(amount)
 
 
 ## Shows a short message on the HUD, if one is present.
