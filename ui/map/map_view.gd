@@ -52,6 +52,27 @@ func _ready() -> void:
 	add_child(_overlay)
 	resized.connect(_apply)
 	_apply()
+	# The map UI is made at boot, before a level has cleared buildings off its gameplay
+	# sites: pick up the level's own geometry once it's loaded.
+	var router := get_node_or_null("/root/SceneRouter")
+	if router:
+		router.scene_changed.connect(func(_p: String) -> void: _refresh_geometry())
+	visibility_changed.connect(_refresh_geometry)
+
+
+## Swaps to the current shared geometry if it changed (a level loaded or unloaded).
+func _refresh_geometry() -> void:
+	if not is_inside_tree():
+		return
+	var g := CityMapGeometry.get_shared(get_tree())
+	if g == geometry:
+		return
+	geometry = g
+	for c in _world.get_children():
+		c.queue_free()
+	geometry.instance_into(_world)
+	_label_key = []
+	_view_key = []
 
 
 func _process(delta: float) -> void:

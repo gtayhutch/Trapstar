@@ -100,7 +100,7 @@ func _ready() -> void:
 	cruise = cfg.speed
 	_rng.randomize()
 	sync_to_physics = false
-	collision_layer = 1
+	collision_layer = PhysicsLayers.VEHICLES
 	collision_mask = 0
 	_mesh = MeshInstance3D.new()
 	_mesh.mesh = load(cfg.mesh)
@@ -173,6 +173,8 @@ func place(p_road: int, p_dist: float, p_dirn: float) -> void:
 	_placed = false
 	odometer = 0.0
 	_to_next_stop = _rng.randf_range(BUS_STOP_EVERY.x, BUS_STOP_EVERY.y) if kind == "bus" else _rng.randf_range(15.0, 35.0)
+	if system and is_inside_tree():
+		_pose(0.0)  # stand at the new spot before showing, not one frame at the old one
 
 
 func set_night_amount(amount: float) -> void:
@@ -203,7 +205,8 @@ func _drive(delta: float) -> void:
 				_:
 					_to_next_stop = 0.0
 	else:
-		want = minf(want, system.clear_ahead(self) * 0.9)
+		# the speed it can still stop from in the free road ahead: v = sqrt(2 a d)
+		want = minf(want, sqrt(2.0 * float(cfg.brake) * system.clear_ahead(self)))
 	var rate: float = cfg.accel if want > speed else cfg.brake
 	speed = move_toward(speed, want, rate * delta)
 	var moved := speed * delta

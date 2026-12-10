@@ -83,9 +83,12 @@ func enter_new_game() -> void:
 func continue_game(slot: int) -> bool:
 	if _busy:
 		return true  # already loading (a double click)
-	if not SaveManager.load_game(slot):
-		return false
-	_change(game_scene(), true)
+	if SaveManager.get_slot_info(slot).is_empty():
+		return false  # missing or unreadable: stay where we are
+	# The save is applied behind the fade, after the old scene is gone, so nothing in the
+	# scene being left reacts to the loaded data (a player rebuilding its body, customers
+	# leaving for deals).
+	_change(game_scene(), true, func() -> bool: return SaveManager.load_game(slot))
 	return true
 
 
@@ -93,7 +96,9 @@ func quit_game() -> void:
 	get_tree().quit()
 
 
-func _change(path: String, gameplay: bool) -> void:
+## `before_load`, if given, runs behind the fade once the old scene is freed and before the
+## new one loads; if it returns false the game goes to the main menu instead.
+func _change(path: String, gameplay: bool, before_load := Callable()) -> void:
 	if _busy:
 		return
 	_busy = true
@@ -103,6 +108,13 @@ func _change(path: String, gameplay: bool) -> void:
 	_fade_rect.mouse_filter = Control.MOUSE_FILTER_STOP
 	await _fade_to(1.0)
 	get_tree().paused = false
+	if before_load.is_valid():
+		get_tree().unload_current_scene()
+		await get_tree().process_frame  # the old scene is freed at the end of this frame
+		if not before_load.call():
+			push_error("SceneRouter: loading the save failed; back to the menu")
+			path = MENU_SCENE
+			gameplay = false
 	var err := get_tree().change_scene_to_file(path)
 	if err != OK:
 		push_error("SceneRouter: can't open %s (%s)" % [path, error_string(err)])

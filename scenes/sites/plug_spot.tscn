@@ -34,7 +34,8 @@ script = ExtResource("3_qlvsd")
 model_name = "bmale_puffer"
 start_animation = &"idle"
 
-[node name="Hit" type="StaticBody3D" parent="Dre" unique_id=97826197]
+[node name="Hit" type="StaticBody3D" parent="Dre" groups=["camera_ignore"] unique_id=97826197]
+collision_layer = 4
 
 [node name="Collision" type="CollisionShape3D" parent="Dre/Hit" unique_id=1767741919]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
@@ -74,7 +75,7 @@ transform = Transform3D(0.8660254, 0, 0.5, 0, 1, 0, -0.5, 0, 0.8660254, 0.6, 0.2
 [node name="Model" type="Node3D" parent="PalletTop" unique_id=1646287031 instance=ExtResource("6_g51hh")]
 transform = Transform3D(1.4, 0, 0, 0, 1.4, 0, 0, 0, 1.4, 0, 0, 0)
 
-[node name="BackDoorLight" type="OmniLight3D" parent="." unique_id=311142609]
+[node name="BackDoorLight" type="OmniLight3D" parent="." groups=["night_lights"] unique_id=311142609]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.6, 3.2, 0.5)
 light_color = Color(1, 0.78, 0.5, 1)
 light_energy = 1.6

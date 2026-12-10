@@ -64,9 +64,13 @@ func _initialize() -> void:
 	list.get_slot_button(1).pressed.emit()
 	await _frames(1)
 	check(pause.get_node("%ConfirmDialog").visible, "loading asks to confirm")
+	var old_scene := current_scene
+	var old_id := old_scene.get_instance_id()
 	pause.get_node("%ConfirmDialog").confirmed.emit()
+	check(econ.cash == 50, "the save isn't applied before the old scene is gone")
 	await _wait_for_scene(router.game_scene())
 	await _frames(2)
+	check(current_scene.get_instance_id() != old_id and not is_instance_id_valid(old_id), "a fresh game scene")
 	check(econ.cash == 750, "load restores saved cash (got %d)" % econ.cash)
 	check(not pause.is_open and not paused, "game resumes after load")
 

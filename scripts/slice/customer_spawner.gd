@@ -22,10 +22,6 @@ extends Node3D
 ## When false, only customers with a phone deal show up.
 @export var walk_ups := true
 
-const BODY_COLORS: Array[Color] = [
-	Color(0.75, 0.25, 0.25), Color(0.25, 0.45, 0.75), Color(0.3, 0.6, 0.35),
-	Color(0.85, 0.65, 0.2), Color(0.55, 0.35, 0.7), Color(0.35, 0.35, 0.35),
-]
 
 var current: Customer
 ## When false no new customers come (the tutorial holds them back until it
@@ -83,7 +79,7 @@ func spawn_customer() -> void:
 	c.name = "Customer"
 	add_child(c)
 	c.global_position = spawn_point.global_position
-	c.setup(item_id, qty, price, BODY_COLORS.pick_random())
+	c.setup(item_id, qty, price)
 	if not deal.is_empty():
 		c.deal_id = int(deal.id)
 		c.contact_name = Phone.contact_name(deal.contact)

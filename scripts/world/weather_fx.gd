@@ -377,6 +377,7 @@ func _update_indoor(delta: float, cam: Camera3D) -> void:
 	var space := cam.get_world_3d().direct_space_state
 	var from := cam.global_position
 	var q := PhysicsRayQueryParameters3D.create(from + Vector3.UP * 0.3, from + Vector3.UP * 40.0)
+	q.collision_mask = PhysicsLayers.WORLD
 	var player := cam.get_parent()
 	while player and not (player is CollisionObject3D):
 		player = player.get_parent()

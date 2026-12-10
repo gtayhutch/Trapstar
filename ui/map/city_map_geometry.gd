@@ -50,7 +50,9 @@ static func get_shared(tree: SceneTree = null) -> CityMapGeometry:
 	var map := MapSite.find_map(tree) if tree else null
 	if map and not map.data.is_empty():
 		data = map.data
-	var key: int = (data.get("buildings", []) as Array).size() if not data.is_empty() else 0
+	# Keyed on the building list's contents (count plus a sample of positions), so a level
+	# that cleared different sites gets its own geometry.
+	var key: int = _data_key(data)
 	if _cache and (_cache_key == key or data.is_empty()):
 		return _cache
 	if data.is_empty():
@@ -60,6 +62,17 @@ static func get_shared(tree: SceneTree = null) -> CityMapGeometry:
 	_cache._build(data)
 	_cache_key = key
 	return _cache
+
+
+static func _data_key(data: Dictionary) -> int:
+	if data.is_empty():
+		return 0
+	var b: Array = data.get("buildings", [])
+	var h := b.size()
+	for i in range(0, b.size(), maxi(1, b.size() / 64)):
+		var pts: Array = b[i].pts
+		h = hash([h, pts[0], pts[1]])
+	return h
 
 
 static func _pts(flat: Array) -> PackedVector2Array:

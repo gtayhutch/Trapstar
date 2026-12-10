@@ -246,6 +246,10 @@ static func _pts(flat: Array) -> PackedVector2Array:
 # ---------------------------------------------------------------- terrain
 
 func _build_terrain() -> void:
+	if street_kit:
+		# GroundMesher draws the ground and gives its collision too, per chunk, at the drawn
+		# height (asphalt sits 14 cm below the sidewalks)
+		return
 	var w: int = _terrain.w
 	var h: int = _terrain.h
 	var cell: float = _terrain.cell
@@ -266,13 +270,6 @@ func _build_terrain() -> void:
 			var n2 := (p01 - p10).cross(p11 - p10).normalized()
 			_tri(st, p00, p10, p01, n1, col)
 			_tri(st, p10, p11, p01, n2, col)
-	if street_kit:
-		# GroundMesher draws the ground; the terrain only gives the collision
-		var holder := Node3D.new()
-		holder.name = "Terrain"
-		add_child(holder)
-		_add_collision(holder, st.commit())
-		return
 	_add_mesh("Terrain", st, "ground", true)
 
 
@@ -605,7 +602,14 @@ func _build_buildings() -> void:
 	for key in chunks:
 		_add_mesh("Buildings_%d_%d" % [key.x, key.y], chunks[key], "building", inset == 0.0)
 	for key in colliders:
-		_add_collision(get_node("Buildings_%d_%d" % [key.x, key.y]), colliders[key].commit())
+		var holder := get_node_or_null("Buildings_%d_%d" % [key.x, key.y]) as Node3D
+		if holder == null:
+			# every building in this chunk is a whole-building model: no massing mesh, but
+			# the colliders still need a home
+			holder = Node3D.new()
+			holder.name = "Buildings_%d_%d" % [key.x, key.y]
+			add_child(holder)
+		_add_collision(holder, colliders[key].commit())
 
 
 func _prism(st: SurfaceTool, b: Dictionary, poly: PackedVector2Array, seed_i: int, inset := 0.0) -> void:

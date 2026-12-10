@@ -17,7 +17,7 @@ func _initialize() -> void:
 	var ts = map.traffic_system # untyped: see test_pedestrians.gd
 	check(ts != null, "traffic system created")
 	check(ts.stats.links > 500, "roads linked at crossings (%d)" % ts.stats.links)
-	for i in 30:
+	for i in 70:  # two spawn ticks: a spot already taken waits for the next one
 		await physics_frame
 	var cam := level.get_viewport().get_camera_3d()
 	var count := {}

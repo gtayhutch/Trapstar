@@ -30,7 +30,7 @@ var _shape: CollisionShape3D
 
 func _ready() -> void:
 	sync_to_physics = false
-	collision_layer = 1
+	collision_layer = PhysicsLayers.NPCS
 	collision_mask = 0
 	_shape = CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()

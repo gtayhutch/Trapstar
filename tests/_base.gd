@@ -10,7 +10,7 @@ extends SceneTree
 ## at run time with load("res://...") instead.
 
 ## Seconds of real time before the watchdog fails the test.
-var watchdog_seconds := 600.0
+var watchdog_seconds := 300.0
 
 var _failures := 0
 var _started_ms := Time.get_ticks_msec()
