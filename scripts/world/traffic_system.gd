@@ -68,6 +68,9 @@ func _add(kind: String) -> void:
 	add_child(v)
 	vehicles.append(v)
 	v.visible = false
+	# Out of physics until spawned (a disabled body is removed from physics), so
+	# unspawned and off-duty vehicles don't leave an invisible wall at the origin.
+	v.process_mode = Node.PROCESS_MODE_DISABLED
 
 
 # ------------------------------------------------------------------ network

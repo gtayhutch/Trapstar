@@ -31,7 +31,7 @@ stock = Array[StringName]([&"dried_herb"])
 
 [node name="Body" type="Node3D" parent="Dre" unique_id=259600935]
 script = ExtResource("3_qlvsd")
-model_name = "Casual3_Male"
+model_name = "bmale_puffer"
 start_animation = &"idle"
 
 [node name="Hit" type="StaticBody3D" parent="Dre" unique_id=97826197]

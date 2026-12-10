@@ -13,6 +13,8 @@ const SELL := "confirmation_002.ogg"
 const ERROR := "error_004.ogg"
 const DONE := "drop_002.ogg"
 const CLICK := "click_002.ogg"
+## Every one-shot plays on this bus, so the Effects volume setting reaches it.
+const BUS := &"SFX"
 
 static var _cache := {}
 
@@ -28,9 +30,13 @@ static func stream(file: String) -> AudioStream:
 static func play_ui(from: Node, file: String, volume_db := -6.0) -> void:
 	if from == null or not from.is_inside_tree():
 		return
+	var s := stream(file)
+	if s == null:
+		return  # a missing file would leave a player that never finishes
 	var tree := from.get_tree()
 	var p := AudioStreamPlayer.new()
-	p.stream = stream(file)
+	p.stream = s
+	p.bus = BUS
 	p.volume_db = volume_db
 	p.finished.connect(p.queue_free)
 	tree.root.add_child(p)
@@ -41,8 +47,12 @@ static func play_ui(from: Node, file: String, volume_db := -6.0) -> void:
 static func play_at(at: Node3D, file: String, volume_db := 0.0, pitch_jitter := 0.08) -> void:
 	if at == null or not at.is_inside_tree():
 		return
+	var s := stream(file)
+	if s == null:
+		return
 	var p := AudioStreamPlayer3D.new()
-	p.stream = stream(file)
+	p.stream = s
+	p.bus = BUS
 	p.volume_db = volume_db
 	p.pitch_scale = 1.0 + randf_range(-pitch_jitter, pitch_jitter)
 	p.finished.connect(p.queue_free)

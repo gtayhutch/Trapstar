@@ -28,6 +28,10 @@ var _fade_label: Label
 var _busy := false
 var _warn: Label
 var _warn_tween: Tween
+## The sleep / blackout fade sits on its own layer above every GameUI screen,
+## the hotbar and the minimap (GameUI is layer 20; SceneRouter's fade is 128).
+var _fade_layer: CanvasLayer
+const FADE_LAYER := 40
 
 
 func _ready() -> void:
@@ -61,7 +65,10 @@ func _ready() -> void:
 	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_fade.modulate.a = 0.0
 	_fade.hide()
-	add_child(_fade)
+	_fade_layer = CanvasLayer.new()
+	_fade_layer.layer = FADE_LAYER
+	add_child(_fade_layer)
+	_fade_layer.add_child(_fade)
 	_fade_label = UiKit.header("", 44, UiKit.TEXT)
 	_fade_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_fade_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -131,7 +138,7 @@ func sleep_at_home() -> void:
 	await _fade_to(1.0, "Sleeping...")
 	Needs.sleep_now(minutes)
 	_fade_label.text = "Day %d  %s" % [GameClock.day, GameClock.get_time_string()]
-	await get_tree().create_timer(0.9).timeout
+	await get_tree().create_timer(0.9, false).timeout
 	await _fade_to(0.0)
 	_unlock_player(player)
 	_busy = false
@@ -153,7 +160,7 @@ func _on_passed_out(reason: StringName) -> void:
 	await _fade_to(1.0, "You blacked out..." if reason == &"health" else "You collapsed...", 1.6)
 	var msg := Needs.recover_from(reason)
 	get_tree().call_group(&"game_level", &"send_player_home")
-	await get_tree().create_timer(1.2).timeout
+	await get_tree().create_timer(1.2, false).timeout
 	await _fade_to(0.0)
 	_unlock_player(player)
 	_busy = false
@@ -172,6 +179,10 @@ func _fade_to(alpha: float, text := "", seconds := FADE_SECONDS) -> void:
 
 
 func _lock_player() -> Node:
+	# Close any open screen first: closing it later would hand movement back mid-fade.
+	var ui := get_node_or_null("/root/GameUI")
+	if ui and ui.has_method("close"):
+		ui.close()
 	var p := get_tree().get_first_node_in_group("player")
 	if p and p.has_method("set_input_locked") and not p.input_locked:
 		p.set_input_locked(true)

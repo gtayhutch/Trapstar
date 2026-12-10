@@ -38,7 +38,11 @@ var active := true:
 var _timer: Timer
 
 
+const GROUP := &"customer_spawner"
+
+
 func _ready() -> void:
+	add_to_group(GROUP)
 	_timer = Timer.new()
 	_timer.one_shot = true
 	_timer.timeout.connect(spawn_customer)

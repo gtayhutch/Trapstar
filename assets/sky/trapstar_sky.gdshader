@@ -402,8 +402,8 @@ vec4 moon_disk(vec3 dir, vec3 bg) {
 	float r2 = dot(mxy, mxy);
 	if (dot(dir, mc) <= 0.0 || r2 > 1.2) return vec4(0.0);
 	float r2c = min(r2, 1.0);
+	// Outward normal of the visible (Earth-facing) hemisphere.
 	vec3 n = m_right * mxy.x + m_up * mxy.y - mc * sqrt(1.0 - r2c);
-	n = -n; // outward normal, facing us
 	// Phase: light from the sun's side; the shadowed side keeps faint earthshine.
 	vec3 sd = normalize(sun_dir);
 	// Fake the sun's position relative to the moon from the phase so the terminator reads

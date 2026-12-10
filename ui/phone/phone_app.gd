@@ -22,6 +22,20 @@ func refresh() -> void:
 	pass
 
 
+## Rebuilds an open app on a timer (live boards) without jumping the scroll.
+## Does nothing while the app isn't on screen.
+func live_refresh() -> void:
+	if not is_visible_in_tree():
+		return
+	var scroll := get_parent()
+	while scroll and not scroll is ScrollContainer:
+		scroll = scroll.get_parent()
+	var keep := (scroll as ScrollContainer).scroll_vertical if scroll else 0
+	refresh()
+	if scroll:
+		scroll.set_deferred("scroll_vertical", keep)
+
+
 ## Width of the usable screen area, for wrapped labels.
 func content_width() -> float:
 	return 360.0

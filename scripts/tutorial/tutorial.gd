@@ -92,7 +92,16 @@ func _ready() -> void:
 	_build_subtitle()
 	_build_marker.call_deferred()
 	Economy.cash_changed.connect(_on_cash_changed)
-	_find_parts.call_deferred()
+	_start.call_deferred()
+
+
+## Waits for the loading screen to clear first, so the title card and Dre's
+## first text aren't played behind it.
+func _start() -> void:
+	var router := get_node_or_null("/root/SceneRouter")
+	if router and router.is_busy():
+		await router.scene_changed
+	_find_parts()
 
 
 func _find_parts() -> void:
@@ -113,6 +122,7 @@ func _find_parts() -> void:
 		}
 		_spawner.active = false
 	var resume := PlayerProfile.tutorial_step
+	_sales = PlayerProfile.tutorial_sales if resume > 0 else 0
 	if resume > 0:
 		# Coming back from a save: start from what the player has on them.
 		resume = _resume_step()
@@ -231,11 +241,11 @@ func _exit_tree() -> void:
 
 ## Picks a step from the player's pockets when a save is loaded mid-tutorial.
 func _resume_step() -> int:
-	if _product() > 0:
+	if _product() > 0 or _sales > 0:
 		return STEPS.find(&"corner")
-	if Inventory.count(HERB) > 0 and Inventory.count(BAGS) > 0:
+	if _herb_units() >= TARGET and _bag_units() >= TARGET:
 		return STEPS.find(&"hideout")
-	if Inventory.count(HERB) > 0:
+	if _herb_units() >= TARGET:
 		return STEPS.find(&"store")
 	return STEPS.find(&"plug")
 
@@ -243,6 +253,7 @@ func _resume_step() -> int:
 func _on_cash_changed(_amount: int, delta: int, reason: String) -> void:
 	if delta > 0 and reason.begins_with("sale:"):
 		_sales += 1
+		PlayerProfile.tutorial_sales = _sales
 
 
 # --- State checks ----------------------------------------------------------
@@ -471,10 +482,27 @@ func _update_route() -> void:
 	var gp := goal.global_position
 	while _turn < route.size():
 		var tp: Vector3 = (route[_turn] as Node3D).global_position
-		if _flat_distance(pp, tp) < TURN_DISTANCE or _flat_distance(pp, gp) < _flat_distance(tp, gp):
+		var nxt: Vector3 = (route[_turn + 1] as Node3D).global_position if _turn + 1 < route.size() else gp
+		if _flat_distance(pp, tp) < TURN_DISTANCE or _past_turn(pp, tp, nxt):
 			_turn += 1
 		else:
 			break
+
+
+## True once the player is out on the leg after turn `tp` (heading for `nxt`):
+## past the corner along that street and close to it. Being merely nearer the
+## goal isn't enough, or a start just beside a turn would skip it and aim the
+## arrow through buildings.
+func _past_turn(pp: Vector3, tp: Vector3, nxt: Vector3) -> bool:
+	var a := Vector2(tp.x, tp.z)
+	var b := Vector2(nxt.x, nxt.z)
+	var p := Vector2(pp.x, pp.z)
+	var leg := b - a
+	if leg.length() < 0.01:
+		return true
+	var along := (p - a).dot(leg.normalized())
+	var side := absf(leg.normalized().cross(p - a))
+	return along > TURN_DISTANCE and along < leg.length() + TURN_DISTANCE and side < 9.0
 
 
 ## Where the current step leads (the map shows it as the objective), or null.
@@ -743,8 +771,15 @@ func _show_intro() -> void:
 		l.add_theme_font_size_override("font_size", line[2])
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		v.add_child(l)
+	# Hold the player still while the card is up.
+	var player := _player if _player and _player.has_method("set_input_locked") and not _player.get("input_locked") else null
+	if player:
+		player.set_input_locked(true)
 	var t := create_tween()
 	t.tween_interval(2.4)
+	t.tween_callback(func() -> void:
+		if is_instance_valid(player):
+			player.set_input_locked(false))
 	t.tween_property(card, "modulate:a", 0.0, 1.2)
 	t.tween_callback(card.queue_free)
 	# Dre's first text lands as the card fades.

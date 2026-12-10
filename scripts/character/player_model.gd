@@ -131,6 +131,9 @@ func _apply_shadow_mode() -> void:
 		mode = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for mi: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		mi.cast_shadow = mode
+		# Visual layer 2 only: people stay out of the weather cover map (WeatherFX),
+		# so they don't stamp dry, snow-free silhouettes onto the ground.
+		mi.layers = WeatherFX.NO_COVER_LAYER
 
 
 # --- Locomotion -------------------------------------------------------------------------

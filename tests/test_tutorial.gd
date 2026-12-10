@@ -148,6 +148,7 @@ func _initialize() -> void:
 		if i < 2:
 			check(tut.current_id() == &"sell", "keep selling after %d" % (i + 1))
 	check(tut.sales() == 3, "three sales counted")
+	check(profile.tutorial_sales == 3, "tutorial sales kept in the profile for saves")
 	check(tut.current_id() == &"done", "three sales -> done")
 	check(not profile.is_tutorial_active(), "tutorial marked finished")
 	check(spawner.max_qty == 2, "spawner settings restored")
@@ -155,6 +156,7 @@ func _initialize() -> void:
 	# Loading a save from mid-tutorial resumes at the right step.
 	profile.start_tutorial()
 	profile.set_tutorial_step(5)
+	tut._sales = profile.tutorial_sales  # what a reload does: sales come from the save
 	inv.clear()
 	check(tut.STEPS[tut._resume_step()] == &"plug", "resume with empty pockets goes to the plug")
 	inv.add_item(&"dried_herb", 3)
