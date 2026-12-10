@@ -140,7 +140,7 @@ func _on_settings_closed() -> void:
 
 
 func _refresh_status() -> void:
-	_status_label.text = "Day %d, %s    $%s    Slot %d" % [
+	_status_label.text = "Day %d, %s    %s    Slot %d" % [
 		GameClock.day, GameClock.get_time_string(),
 		SaveSlotList.format_money(Economy.cash), SaveManager.current_slot + 1]
 

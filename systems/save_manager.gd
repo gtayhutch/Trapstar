@@ -205,6 +205,12 @@ func _on_day_started(_day: int) -> void:
 
 func _on_sleep_finished(_minutes: int) -> void:
 	_autosave_after_sleep = false
+	# Wait for the end of the frame: after a blackout the player is sent home right
+	# after waking, and the save should hold the home position, not where they fell.
+	_save_after_wake.call_deferred()
+
+
+func _save_after_wake() -> void:
 	if autosave and _in_gameplay():
 		save_game(current_slot)
 

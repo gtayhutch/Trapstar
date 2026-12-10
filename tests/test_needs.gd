@@ -57,8 +57,14 @@ func _initialize() -> void:
 	econ.cash = 1000
 	needs.set_value(&"health", 0.1)
 	needs.set_value(&"sleep", 50)
+	# Anything listening for the wake-up (the autosave) must see the recovered state.
+	var woke: Array = []
+	var on_wake := func(_m: int) -> void: woke.append(needs.health)
+	needs.sleep_finished.connect(on_wake)
 	clock.advance_minutes(5)
 	await process_frame
+	needs.sleep_finished.disconnect(on_wake)
+	check(woke.size() == 1 and woke[0] >= cfg.blackout_health, "wake-up is announced once, after the blackout top-ups")
 	check(needs.health >= cfg.blackout_health, "blackout restores some health")
 	check(econ.cash == 1000 - floori(1000 * cfg.blackout_cash_loss), "blackout costs cash")
 	check(not needs.is_passed_out(), "back on your feet")
