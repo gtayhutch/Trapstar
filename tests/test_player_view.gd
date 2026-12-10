@@ -1,8 +1,6 @@
-extends SceneTree
+extends "res://tests/_base.gd"
 ## Headless test for the player body and the first / third-person camera.
 ## Run: godot --headless --path . -s res://tests/test_player_view.gd
-
-var _failures := 0
 
 
 func _initialize() -> void:
@@ -96,11 +94,4 @@ func _initialize() -> void:
 	if backup != "":
 		var f := FileAccess.open(settings.PATH, FileAccess.WRITE)
 		f.store_string(backup)
-	print("player view tests: ", "PASS" if _failures == 0 else "FAIL (%d)" % _failures)
-	quit(1 if _failures else 0)
-
-
-func check(cond: bool, label: String) -> void:
-	print(("  ok   " if cond else "  FAIL ") + label)
-	if not cond:
-		_failures += 1
+	finish()

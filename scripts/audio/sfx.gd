@@ -21,7 +21,7 @@ static var _cache := {}
 
 static func stream(file: String) -> AudioStream:
 	if not _cache.has(file):
-		_cache[file] = load(DIR + file)
+		_cache[file] = load(DIR + file) if ResourceLoader.exists(DIR + file) else null
 	return _cache[file]
 
 

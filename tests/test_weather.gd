@@ -1,10 +1,8 @@
-extends SceneTree
+extends "res://tests/_base.gd"
 ## Headless test for the Weather autoload and the material layer: forecasts are
 ## stable per seed and follow the season, rain soaks and dries, snow builds and
 ## melts, saves round-trip, and props' StandardMaterial3D get the weather shader.
 ## Run: godot --headless --path . -s res://tests/test_weather.gd
-
-var _failures := 0
 
 
 func _initialize() -> void:
@@ -93,13 +91,4 @@ func _initialize() -> void:
 	same.albedo_color = Color.RED
 	check(wm.convert_material(same).shader == conv.shader, "same features share one shader")
 
-	print("test_weather: %s (%d failures)" % ["PASS" if _failures == 0 else "FAIL", _failures])
-	quit(1 if _failures > 0 else 0)
-
-
-func check(ok: bool, what: String) -> void:
-	if not ok:
-		_failures += 1
-		print("  FAIL: ", what)
-	else:
-		print("  ok: ", what)
+	finish()

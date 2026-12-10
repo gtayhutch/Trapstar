@@ -1,8 +1,6 @@
-extends SceneTree
+extends "res://tests/_base.gd"
 ## Headless test for the pause menu.
 ## Run: godot --headless --path . -s res://tests/test_pause_menu.gd
-
-var _failures := 0
 
 
 func _initialize() -> void:
@@ -24,11 +22,11 @@ func _initialize() -> void:
 	check(not pause.is_open, "pause menu doesn't open on the main menu")
 
 	router.start_new_game(1)
-	await _wait_for_scene(router.CHARACTER_SCENE, 5.0)
+	await _wait_for_scene(router.CHARACTER_SCENE)
 	check(not root.get_node("PauseMenu").can_open(), "no pause menu in character creation")
 	current_scene.set_tutorial_enabled(false)
 	current_scene.confirm()
-	await _wait_for_scene(router.game_scene(), 5.0)
+	await _wait_for_scene(router.game_scene())
 	check(not clock.paused, "clock runs in game")
 
 	_press_pause()
@@ -67,7 +65,7 @@ func _initialize() -> void:
 	await _frames(1)
 	check(pause.get_node("%ConfirmDialog").visible, "loading asks to confirm")
 	pause.get_node("%ConfirmDialog").confirmed.emit()
-	await _wait_for_scene(router.game_scene(), 5.0)
+	await _wait_for_scene(router.game_scene())
 	await _frames(2)
 	check(econ.cash == 750, "load restores saved cash (got %d)" % econ.cash)
 	check(not pause.is_open and not paused, "game resumes after load")
@@ -79,15 +77,14 @@ func _initialize() -> void:
 	check(pause.get_node("%ConfirmDialog").visible, "quit asks to confirm")
 	econ.add_cash(5)
 	pause._on_confirm_alt(&"alt")
-	await _wait_for_scene(router.MENU_SCENE, 5.0)
+	await _wait_for_scene(router.MENU_SCENE)
 	check(current_scene.scene_file_path == router.MENU_SCENE, "Quit Without Saving goes to menu")
 	check(not paused and clock.paused, "tree unpaused, clock paused on menu")
 	check(int(saves.get_slot_info(1).get("cash", 0)) == 750, "quit without saving didn't save")
 
 	for s in saves.SLOT_COUNT:
 		saves.delete_save(s)
-	print("\n%s (%d failures)" % ["PASS" if _failures == 0 else "FAIL", _failures])
-	quit(1 if _failures else 0)
+	finish()
 
 
 func _press_pause() -> void:
@@ -99,29 +96,3 @@ func _press_pause() -> void:
 	up.action = &"pause"
 	up.pressed = false
 	root.push_input(up)
-
-
-func _frames(n: int) -> void:
-	for i in n:
-		await process_frame
-
-
-func _seconds(s: float) -> void:
-	await create_timer(s, true).timeout
-
-
-func _wait_for_scene(path: String, timeout: float) -> void:
-	var t := 0.0
-	while t < timeout:
-		await process_frame
-		t += root.get_process_delta_time()
-		if current_scene and current_scene.scene_file_path == path and not root.get_node("SceneRouter").is_busy():
-			return
-
-
-func check(cond: bool, label: String) -> void:
-	if cond:
-		print("  ok   ", label)
-	else:
-		_failures += 1
-		printerr("  FAIL ", label)

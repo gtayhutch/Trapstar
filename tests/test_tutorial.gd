@@ -1,8 +1,6 @@
-extends SceneTree
+extends "res://tests/_base.gd"
 ## Headless test for Character Select and the first-time tutorial.
 ## Run: godot --headless --path . -s res://tests/test_tutorial.gd
-
-var _failures := 0
 
 
 func _initialize() -> void:
@@ -18,7 +16,7 @@ func _initialize() -> void:
 
 	# --- Character Select ---
 	router.start_new_game(2)
-	await _wait_for_scene(router.CHARACTER_SCENE, 5.0)
+	await _wait_for_scene(router.CHARACTER_SCENE)
 	var cc = current_scene
 	check(cc.scene_file_path == router.CHARACTER_SCENE, "character select opens")
 	check(not profile.created, "profile starts blank")
@@ -31,9 +29,16 @@ func _initialize() -> void:
 	for c: Array in PlayerCharacters.CLIPS:
 		check(cc._character.has_clip(c[0]), "outfit 5 (borrowed clips) has clip " + str(c[0]))
 	check(cc.select_character("hmale_mustache"), "third character can be picked")
-	cc.select_outfit(2)
-	check(cc.outfit == 0, "an outfit that isn't made yet can't be picked")
-	check(cc._outfit_buttons[1].disabled and not cc._outfit_buttons[0].disabled, "missing outfits are locked")
+	# Lock checks follow the data, so making a new outfit doesn't break the test.
+	for id: String in PlayerCharacters.unlocked_ids():
+		var made := PlayerCharacters.outfit_count(id)
+		if made >= PlayerCharacters.OUTFITS_PER_CHARACTER:
+			continue
+		check(cc.select_character(id), "%s can be picked" % id)
+		cc.select_outfit(made)
+		check(cc.outfit == 0, "%s: an outfit that isn't made yet can't be picked" % id)
+		check(cc._outfit_buttons[made].disabled and not cc._outfit_buttons[made - 1].disabled,
+			"%s: missing outfits are locked" % id)
 	check(cc.select_character("bmale_dreads"), "back to the first character")
 	cc.select_outfit(3)
 	check(cc.outfit == 3, "outfit picked")
@@ -53,7 +58,7 @@ func _initialize() -> void:
 	check(not cc.get_node("%StartButton").disabled, "start enabled with a name")
 	cc.set_tutorial_enabled(true)
 	check(cc.confirm(), "confirm starts the game")
-	await _wait_for_scene(router.game_scene(), 5.0)
+	await _wait_for_scene(router.game_scene())
 	check(profile.display_name == "Big Lou", "name saved and tidied: '%s'" % profile.display_name)
 	check(profile.character_id == "bmale_dreads" and profile.outfit == 4, "character and outfit saved")
 	check(profile.is_tutorial_active(), "tutorial on")
@@ -184,8 +189,7 @@ func _initialize() -> void:
 func _end() -> void:
 	for s in root.get_node("SaveManager").SLOT_COUNT:
 		root.get_node("SaveManager").delete_save(s)
-	print("\n%s (%d failures)" % ["PASS" if _failures == 0 else "FAIL", _failures])
-	quit(1 if _failures else 0)
+	finish()
 
 
 func _teleport(player, target) -> void:
@@ -196,25 +200,3 @@ func _teleport(player, target) -> void:
 func _find_tutorial():
 	var list := get_nodes_in_group("tutorial")
 	return list[0] if list.size() > 0 else null
-
-
-func _frames(n: int) -> void:
-	for i in n:
-		await process_frame
-
-
-func _wait_for_scene(path: String, timeout: float) -> void:
-	var t := 0.0
-	while t < timeout:
-		await process_frame
-		t += root.get_process_delta_time()
-		if current_scene and current_scene.scene_file_path == path and not root.get_node("SceneRouter")._busy:
-			return
-
-
-func check(cond: bool, label: String) -> void:
-	if cond:
-		print("  ok   ", label)
-	else:
-		_failures += 1
-		printerr("  FAIL ", label)

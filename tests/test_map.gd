@@ -1,9 +1,7 @@
-extends SceneTree
+extends "res://tests/_base.gd"
 ## Headless test for the Back of the Yards blockout: map data loads, meshes and collision
 ## are built, and the player lands on the ground at the spawn corner.
 ## Run: godot --headless --path . -s res://tests/test_map.gd
-
-var _failures := 0
 
 
 func _initialize() -> void:
@@ -36,14 +34,38 @@ func _initialize() -> void:
 	check(player.is_on_floor(), "player standing (y=%.2f, ground=%.2f)" % [player.global_position.y, gy])
 	check(absf(player.global_position.y - gy) < 1.0, "player near ground height")
 
-	# a tall building should block a horizontal ray somewhere along 47th St's north side
-	print("done: %d failure(s)" % _failures)
-	quit(1 if _failures > 0 else 0)
-
-
-func check(cond: bool, label: String) -> void:
-	if cond:
-		print("PASS ", label)
-	else:
-		_failures += 1
-		print("FAIL ", label)
+	# Buildings are solid: a ray dropped on a tall building's middle lands on its roof, and
+	# one fired at its wall from the street side stops at the wall.
+	var tall := 0
+	var roofs := 0
+	var walls := 0
+	for b: Dictionary in map.data.buildings:
+		if float(b.h) < 8.0 or tall >= 40:
+			continue
+		var poly: PackedVector2Array = map._pts(b.pts)
+		var c := Vector2.ZERO
+		for p in poly:
+			c += p
+		c /= poly.size()
+		if not Geometry2D.is_point_in_polygon(c, poly):
+			continue
+		tall += 1
+		var base: float = float(b.b)
+		var down := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(c.x, base + 80.0, c.y), Vector3(c.x, base - 5.0, c.y)))
+		if not down.is_empty() and down.position.y > base + 4.0:
+			roofs += 1
+		# from 20 m outside the nearest wall, aimed at the middle
+		var edge := Geometry2D.get_closest_point_to_segment(c, poly[0], poly[1])
+		for i in poly.size() - 1:
+			var e := Geometry2D.get_closest_point_to_segment(c, poly[i], poly[i + 1])
+			if e.distance_to(c) < edge.distance_to(c):
+				edge = e
+		var out := edge + (edge - c).normalized() * 20.0
+		var y := base + 3.0
+		var side := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(out.x, y, out.y), Vector3(c.x, y, c.y)))
+		if not side.is_empty() and Vector2(side.position.x, side.position.z).distance_to(out) < out.distance_to(c) - 0.5:
+			walls += 1
+	check(tall >= 20, "tall buildings sampled (%d)" % tall)
+	check(roofs >= tall * 0.9, "rays land on building roofs (%d of %d)" % [roofs, tall])
+	check(walls >= tall * 0.9, "building walls stop a ray from the street (%d of %d)" % [walls, tall])
+	finish()

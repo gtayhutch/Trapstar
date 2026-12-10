@@ -1,17 +1,14 @@
-extends SceneTree
+extends "res://tests/_base.gd"
 ## Headless test for the sidewalk pedestrians: lanes are built from the map, the crowd fills
 ## up to the hour's target around the camera, people stay near the ground and keep walking,
 ## and the crowd thins out at night.
 ## Run: godot --headless --path . -s res://tests/test_pedestrians.gd
 
-var _failures := 0
-
 
 func _initialize() -> void:
 	await process_frame
-	var clock = root.get_node_or_null("GameClock")
-	if clock:
-		clock.minute_of_day = 13 * 60
+	var clock = root.get_node("GameClock")
+	clock.minute_of_day = 13 * 60
 	var level: Node = load("res://scenes/world/back_of_the_yards.tscn").instantiate()
 	root.add_child(level)
 	current_scene = level
@@ -58,15 +55,6 @@ func _initialize() -> void:
 	p0.spawn(p0.lane, p0.k, RandomNumberGenerator.new())
 	var ap1: AnimationPlayer = p0.get_node("Look").animation_player()
 	check(ap1.callback_mode_process == AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE, "respawned pedestrian animates on its own again")
-	if clock:
-		clock.minute_of_day = 3 * 60
-		check(ps.target_count() < want / 3, "fewer people at 3 AM (%d)" % ps.target_count())
-	print("done: %d failure(s)" % _failures)
-	quit(1 if _failures > 0 else 0)
-
-
-func check(ok: bool, what: String) -> void:
-	if ok:
-		return
-	_failures += 1
-	print("FAIL ", what)
+	clock.minute_of_day = 3 * 60
+	check(ps.target_count() < want / 3, "fewer people at 3 AM (%d)" % ps.target_count())
+	finish()

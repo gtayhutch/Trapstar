@@ -1,8 +1,6 @@
-extends SceneTree
+extends "res://tests/_base.gd"
 ## Headless test for the pockets screen, hotbar, phone apps and texted deals.
 ## Run: godot --headless --path . -s res://tests/test_game_ui.gd
-
-var _failures := 0
 
 
 func _initialize() -> void:
@@ -95,7 +93,7 @@ func _initialize() -> void:
 	check(ui.inventory.visible and player.input_locked, "pockets open and lock the player")
 	ui.toggle("phone")
 	check(ui.open_screen == "phone" and not ui.inventory.visible, "phone replaces pockets")
-	for app in ["messages", "contacts", "deals", "bank", "map", "settings"]:
+	for app in ["messages", "contacts", "deals", "bank", "map", "transit", "weather", "settings"]:
 		ui.phone.open_app(app)
 		await process_frame
 		check(ui.phone.current_app == app, "opens %s" % app)
@@ -110,6 +108,44 @@ func _initialize() -> void:
 	await process_frame
 	check(ui.open_screen == "" and not player.input_locked, "closing frees the player")
 
+	# Hotbar follows the selected slot and shows the item's name.
+	var hotbar = null
+	for n in ui.find_children("*", "Control", true, false):
+		if n.get_script() and n.get_script().resource_path.ends_with("hotbar.gd"):
+			hotbar = n
+	check(hotbar != null, "hotbar exists")
+	if hotbar:
+		inv.selected = 4
+		await process_frame
+		var picked := []
+		for sl in hotbar._slots:
+			if sl.selected:
+				picked.append(sl.index)
+		check(picked == [4], "hotbar highlights the slot in hand (%s)" % [picked])
+		check(hotbar._name.text != "" and hotbar._name.modulate.a > 0.5, "hotbar shows the item name")
+
+	# Shop menu: opens on interact, locks the player, closes when the player passes out.
+	var shop = level.get_node("Store/Shop")
+	shop.interact(player)
+	await process_frame
+	check(shop._menu != null and shop._menu.visible and player.input_locked, "shop menu opens and locks the player")
+	root.get_node("Needs").passed_out.emit(&"exhaustion")
+	await process_frame
+	check(not shop._menu.visible and not player.input_locked, "passing out closes the shop menu")
+	inv.clear()
+	inv.add_item(&"dried_herb", 1)
+	while inv.space_for(&"dried_herb") > 0:
+		inv.add_item(&"dried_herb", inv.space_for(&"dried_herb"))
+	var full_cash: int = econ.cash
+	check(shop.buy(&"dried_herb", 3) == "Your pockets are full." and econ.cash == full_cash, "full pockets: no charge")
+	inv.clear()
+
+	# Sfx: a missing sound is skipped, not an error.
+	var sfx_script: Script = load("res://scripts/audio/sfx.gd")
+	sfx_script.play_ui(player, "does_not_exist.ogg")
+	sfx_script.play_at(player, "does_not_exist.ogg")
+	check(true, "missing sounds don't crash")
+
 	# Bank buttons.
 	var bank0: int = econ.bank
 	econ.deposit(20)
@@ -117,13 +153,4 @@ func _initialize() -> void:
 
 	level.queue_free()
 	await process_frame
-	print("game ui tests: %s (%d failures)" % ["PASS" if _failures == 0 else "FAIL", _failures])
-	quit(1 if _failures else 0)
-
-
-func check(cond: bool, what: String) -> void:
-	if cond:
-		print("  ok   " + what)
-	else:
-		_failures += 1
-		print("  FAIL " + what)
+	finish()

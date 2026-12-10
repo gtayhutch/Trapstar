@@ -1,14 +1,17 @@
-extends SceneTree
+extends "res://tests/_base.gd"
 ## Headless test: solid street props (lantern posts, cobra-head poles, stop signs, street-name
 ## sign poles, dumpsters, mailboxes, chain-link lot fences, iron front fences) stop a walking
 ## player-sized capsule, and their colliders are batched per chunk.
 ## Run: godot --headless --path . -s res://tests/test_prop_collision.gd
 
-var _failures := 0
+## Loaded at run time: naming the class here would compile the world scripts before the
+## autoloads exist, and the whole test would fail to load.
+var _dresser: Script
 
 
 func _initialize() -> void:
 	await process_frame
+	_dresser = load("res://scripts/world/street_dresser.gd")
 	var level: Node = load("res://scenes/world/back_of_the_yards.tscn").instantiate()
 	root.add_child(level)
 	current_scene = level
@@ -71,13 +74,12 @@ func _initialize() -> void:
 			tried += 1
 			if not r.is_empty() and r[0] < 0.95:
 				blocked += 1
-		check(tried == 0 or blocked == tried, "%s stops the player (%d of %d)" % [lbl, blocked, tried])
+		check(tried > 0 and blocked == tried, "%s stops the player (%d of %d)" % [lbl, blocked, tried])
 	# a stoop ramp is gentle enough to walk up
 	if kinds.has("stoop"):
 		var xf: Transform3D = kinds.stoop[0][1]
 		check(xf.basis.y.normalized().angle_to(Vector3.UP) < deg_to_rad(45.0), "stoop ramp is walkable (%.0f deg)" % rad_to_deg(xf.basis.y.normalized().angle_to(Vector3.UP)))
-	print("done: %d failure(s)" % _failures)
-	quit(1 if _failures > 0 else 0)
+	finish()
 
 
 func _label(body_name: String, shape: Shape3D) -> String:
@@ -91,14 +93,14 @@ func _label(body_name: String, shape: Shape3D) -> String:
 		return "name sign"
 	if shape is CylinderShape3D:
 		var r: float = (shape as CylinderShape3D).radius
-		for piece in StreetDresser.PIECE_POST:
-			if is_equal_approx(r, StreetDresser.PIECE_POST[piece][0]):
+		for piece in _dresser.PIECE_POST:
+			if is_equal_approx(r, _dresser.PIECE_POST[piece][0]):
 				return {"Lantern": "lantern", "StopSign": "stop sign", "StreetLamp": "cobra lamp"}[piece]
 	if shape is BoxShape3D:
 		var s: Vector3 = (shape as BoxShape3D).size
-		if s.is_equal_approx(StreetDresser.PROP_BOX.Dumpster):
+		if s.is_equal_approx(_dresser.PROP_BOX.Dumpster):
 			return "dumpster"
-		if s.is_equal_approx(StreetDresser.PROP_BOX.Mailbox):
+		if s.is_equal_approx(_dresser.PROP_BOX.Mailbox):
 			return "mailbox"
 	return "other"
 
@@ -107,11 +109,3 @@ func check_group(body: Node) -> void:
 	if not body.is_in_group(&"camera_ignore"):
 		_failures += 1
 		print("FAIL %s is not in camera_ignore" % body.name)
-
-
-func check(cond: bool, label: String) -> void:
-	if cond:
-		print("PASS ", label)
-	else:
-		_failures += 1
-		print("FAIL ", label)

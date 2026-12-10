@@ -13,6 +13,14 @@ A single player, low poly business sim with a grindy loop: produce, sell, earn, 
 2. Open Godot, choose **Import**, and select `project.godot`.
 3. Press **F5** to run the main scene.
 
+## Tests
+
+Run every headless test with `python tools/run_tests.py` (set `GODOT` to your Godot binary if it
+isn't on PATH), or name some: `python tools/run_tests.py settings metro`. Tests run at a fixed
+60 fps and keep their saves and settings under `user://test/`, so they never touch your own saves.
+A test fails on any failed check, a script error, a timeout, or if it never finishes. Logs go to
+`.godot/test_logs/`. New tests extend `tests/_base.gd` for `check()`, `finish()` and the scene waits.
+
 ## Playable slice
 
 `scenes/slice/slice.tscn` is a small block with three spots:
