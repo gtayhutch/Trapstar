@@ -14,7 +14,11 @@ extends RefCounted
 
 const ROAD_Y := -0.14 ## street asphalt below the sidewalk/yard grade (curb height)
 const CURB_RADIUS := 3.5 ## rounded curb corners at street junctions
-const PROBE := 0.05
+const PROBE := 0.05 ## how far past an edge to look for the surface beside it
+## Where the first probe finds another street, closer looks for a sliver of sidewalk squeezed
+## between two overlapping streets (a few millimetres to a couple of centimetres wide).
+const SLIVER_PROBES := [0.01, 0.004]
+const TOP_PROBE := 0.004 ## where a curb face reads the height of the ground beside it
 
 enum Layer { ROAD, APRON, ALLEY, WALK, RAIL, AREA, YARD }
 
@@ -552,12 +556,13 @@ func _emit_piece(job: GroundJob, poly: PackedVector2Array, si: int, col: Color) 
 	buf.c.append_array(cs)
 	for k in count:
 		buf.t.append_array(tw)
-	# front faces are clockwise seen from above; triangulation keeps the polygon's winding
-	var p0 := poly[idx[0]]
-	var flip := (poly[idx[1]] - p0).cross(poly[idx[2]] - p0) < 0.0
+	# front faces are clockwise seen from above. Ear clipping keeps the polygon's winding, but
+	# the Delaunay fallback in _triangulate() does not, so each triangle is checked on its own
+	# (a triangle wound the wrong way is culled: a see-through hole from above).
 	for t in range(0, idx.size(), 3):
+		var p0 := poly[idx[t]]
 		buf.i.append(start + idx[t])
-		if flip:
+		if (poly[idx[t + 1]] - p0).cross(poly[idx[t + 2]] - p0) < 0.0:
 			buf.i.append(start + idx[t + 2])
 			buf.i.append(start + idx[t + 1])
 		else:
@@ -623,6 +628,10 @@ func _uv(shape: Dictionary, p: Vector2) -> Vector2:
 
 
 ## Curb faces along the edges of a sunken piece where the neighbouring ground is higher.
+## One edge can run past several neighbours (a street edge passes an alley apron and then a
+## sidewalk), so each edge is split where the surface beside it changes and every run gets
+## its own face. Judging a whole edge by the surface at its middle left a see-through crack
+## where the curb carries on past an apron.
 func _walls(job: GroundJob, poly: PackedVector2Array, v: PackedVector3Array, layer: int) -> void:
 	var n := poly.size()
 	var ccw := _signed_area(poly) > 0.0
@@ -637,41 +646,101 @@ func _walls(job: GroundJob, poly: PackedVector2Array, v: PackedVector3Array, lay
 		# grid line would lose its face. The layer probe below already skips edges where the
 		# next triangle carries on the same surface.)
 		var out := Vector2(e.y, -e.x) / length if ccw else Vector2(-e.y, e.x) / length
-		var probe := (p + q) * 0.5 + out * PROBE
-		var nl := layer_at(probe)
-		if nl == layer or nl == Layer.ROAD:
+		var vp := v[k]
+		var vq := v[(k + 1) % n]
+		for run in _neighbour_runs(p, q, out):
+			var t0: float = run[0]
+			var t1: float = run[1]
+			var nl: int = run[2]
+			if nl == layer or nl == Layer.ROAD:
+				continue
+			var a2 := p.lerp(q, t0)
+			var b2 := p.lerp(q, t1)
+			var top_a := _plane_y(job, a2) + layer_offset(nl, a2 + out * TOP_PROBE)
+			var top_b := _plane_y(job, b2) + layer_offset(nl, b2 + out * TOP_PROBE)
+			var bot_a := vp.lerp(vq, t0)
+			var bot_b := vp.lerp(vq, t1)
+			if top_a - bot_a.y < 0.005 and top_b - bot_b.y < 0.005:
+				continue
+			_curb_face(job, a2, b2, bot_a, bot_b, top_a, top_b, out)
+
+
+## Splits the edge p..q into runs by the surface just outside it, as [t0, t1, layer] with t
+## from 0 at p to 1 at q. Changes are found to about a centimetre.
+func _neighbour_runs(p: Vector2, q: Vector2, out: Vector2) -> Array:
+	var length := p.distance_to(q)
+	var steps := maxi(1, ceili(length / RUN_STEP))
+	var at := func(t: float) -> int:
+		var m := p.lerp(q, t)
+		var l := layer_at(m + out * PROBE)
+		for d in SLIVER_PROBES:
+			if l != Layer.ROAD:
+				break
+			l = layer_at(m + out * float(d))
+		return l
+	var runs: Array = []
+	var t0 := 0.0
+	var l0: int = at.call(0.5 / steps)
+	for s in range(1, steps):
+		var tm := (s + 0.5) / steps
+		var lm: int = at.call(tm)
+		if lm == l0:
 			continue
-		var top_p := _plane_y(job, p) + layer_offset(nl, p + out * PROBE)
-		var top_q := _plane_y(job, q) + layer_offset(nl, q + out * PROBE)
-		if top_p - v[k].y < 0.005 and top_q - v[(k + 1) % n].y < 0.005:
-			continue
-		var bot_p := v[k] - Vector3(0, 0.03, 0)
-		var bot_q := v[(k + 1) % n] - Vector3(0, 0.03, 0)
-		var a := Vector3(p.x, maxf(top_p, bot_p.y), p.y)
-		var b := Vector3(q.x, maxf(top_q, bot_q.y), q.y)
-		var facing := Vector3(-out.x, 0, -out.y) # toward the sunken side, where it is seen from
-		var buf := _buf(job, "MI_Sidewalk")
-		var u0 := (p.x + p.y) / StreetDresser.SLAB
-		var u1 := u0 + length / StreetDresser.SLAB
-		var quad := [[bot_p, Vector2(u0, 0.0)], [bot_q, Vector2(u1, 0.0)],
-				[b, Vector2(u1, 0.06)], [a, Vector2(u0, 0.06)]]
-		var tan := Vector3(e.x, 0, e.y) / length
-		var w := -signf(facing.cross(tan).dot(Vector3.UP))
-		var start := buf.v.size()
-		var tw := PackedFloat32Array([tan.x, tan.y, tan.z, w])
-		for qv in quad:
-			buf.v.append(qv[0])
-			buf.n.append(facing)
-			buf.t.append_array(tw)
-			buf.c.append(Color(1, 0.6, 0.6))
-			buf.uv.append(qv[1])
-			buf.uv2.append(qv[1] * 0.25)
-		var order: Array = [0, 1, 2, 0, 2, 3]
-		if (bot_q - bot_p).cross(b - bot_p).dot(facing) >= 0.0:
-			order = [0, 2, 1, 0, 3, 2]
-		for qi in order:
-			buf.i.append(start + qi)
-		job.walls += 1
+		# the change lies between the two sample points: bisect it
+		var lo := (s - 0.5) / steps
+		var hi := tm
+		while (hi - lo) * length > 0.01:
+			var mid := (lo + hi) * 0.5
+			if at.call(mid) == l0:
+				lo = mid
+			else:
+				hi = mid
+		var cut := (lo + hi) * 0.5
+		runs.append([t0, cut, l0])
+		t0 = cut
+		l0 = lm
+	runs.append([t0, 1.0, l0])
+	return runs
+
+
+const RUN_STEP := 0.5 ## spacing of the neighbour probes along a curb edge, in metres (1.5 m
+## missed short runs of sidewalk between an apron and a corner)
+
+
+## One curb face along p..q: bottoms vp, vq on the sunken piece, tops top_p, top_q on the
+## higher ground beside it, facing the sunken side.
+func _curb_face(job: GroundJob, p: Vector2, q: Vector2, vp: Vector3, vq: Vector3, top_p: float, top_q: float, out: Vector2) -> void:
+	var e := q - p
+	var length := e.length()
+	if length < 0.002:
+		return
+	var bot_p := vp - Vector3(0, 0.03, 0)
+	var bot_q := vq - Vector3(0, 0.03, 0)
+	var a := Vector3(p.x, maxf(top_p, bot_p.y), p.y)
+	var b := Vector3(q.x, maxf(top_q, bot_q.y), q.y)
+	var facing := Vector3(-out.x, 0, -out.y) # toward the sunken side, where it is seen from
+	var buf := _buf(job, "MI_Sidewalk")
+	var u0 := (p.x + p.y) / StreetDresser.SLAB
+	var u1 := u0 + length / StreetDresser.SLAB
+	var quad := [[bot_p, Vector2(u0, 0.0)], [bot_q, Vector2(u1, 0.0)],
+			[b, Vector2(u1, 0.06)], [a, Vector2(u0, 0.06)]]
+	var tan := Vector3(e.x, 0, e.y) / length
+	var w := -signf(facing.cross(tan).dot(Vector3.UP))
+	var start := buf.v.size()
+	var tw := PackedFloat32Array([tan.x, tan.y, tan.z, w])
+	for qv in quad:
+		buf.v.append(qv[0])
+		buf.n.append(facing)
+		buf.t.append_array(tw)
+		buf.c.append(Color(1, 0.6, 0.6))
+		buf.uv.append(qv[1])
+		buf.uv2.append(qv[1] * 0.25)
+	var order: Array = [0, 1, 2, 0, 2, 3]
+	if (bot_q - bot_p).cross(b - bot_p).dot(facing) >= 0.0:
+		order = [0, 2, 1, 0, 3, 2]
+	for qi in order:
+		buf.i.append(start + qi)
+	job.walls += 1
 
 
 # ---------------------------------------------------------------- commit
@@ -760,7 +829,7 @@ static func collision_faces(mesh: ArrayMesh) -> PackedVector3Array:
 
 # ---------------------------------------------------------------- cache
 
-const VERSION := 4 ## bump when the meshing changes, to drop old caches
+const VERSION := 5 ## bump when the meshing changes, to drop old caches
 const CACHE_DIR := "user://cache/ground/"
 
 
